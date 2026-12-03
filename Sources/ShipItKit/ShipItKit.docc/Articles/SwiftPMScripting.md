@@ -16,7 +16,6 @@ Use ShipItSwifty as regular Swift packages when you want typed release scripts i
 ## Gradle-only script
 
 ```swift
-// Package.swift
 // swift-tools-version: 6.2
 import PackageDescription
 
@@ -56,7 +55,6 @@ print(output.stdout)
 AndroidCLIKit is independent of the Gradle build pipeline and can be used without ShipItKit:
 
 ```swift
-// Package.swift target dependency
 .product(name: "AndroidCLIKit", package: "cli-wrappers")
 ```
 
@@ -114,8 +112,7 @@ still available for unsupported or newly introduced `xcodebuild` arguments.
 ## ShipItKit workflow script
 
 ```swift
-// Package.swift target dependency
-.package(url: "https://github.com/ShipItSwifty/shipitswifty.git", branch: "main")
+.package(url: "https://github.com/ShipItSwifty/shipitswifty.git", .upToNextMinor(from: "0.8.0"))
 .product(name: "ShipItKit", package: "shipitswifty")
 ```
 
