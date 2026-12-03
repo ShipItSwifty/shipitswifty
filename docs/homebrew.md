@@ -48,64 +48,34 @@ the version. For a new version, the workflow builds the selected commit and crea
 when publishing, after both builds succeed. For an existing tag, it rebuilds that tag's commit
 regardless of the selected branch. All jobs and release notes use the same resolved commit.
 
-## Tap Update Is Automated
+## Update the Tap
 
-The tap formula points at the **prebuilt binary tarballs** attached to each GitHub Release
-(`shipit-<version>-macos-universal.tar.gz` and `shipit-<version>-linux-static.tar.gz`), not a
-source tarball. The release workflow updates the tap automatically:
+The [Homebrew tap repository](https://github.com/ShipItSwifty/homebrew-tap) owns the formula
+and updates it from the published macOS and Linux release archives. Its **Update Formula**
+workflow checks upstream releases every six hours and uses the tap repository's GitHub token.
 
-1. After the macOS + Linux binaries are built and the GitHub Release is created, the
-   `Update Homebrew tap` step computes each tarball's SHA256.
-2. It renders `Formula/shipit.rb` (this repo's template), substituting the version and both
-   SHA256 values. The download URLs use the **bare** tag (no `v` prefix), matching the release.
-3. It commits the rendered formula to `ShipItSwifty/homebrew-tap` (`Formula/shipit.rb`).
-
-This requires a repository secret **`HOMEBREW_TAP_TOKEN`** — a fine-grained PAT (or classic token)
-with `contents: write` on `ShipItSwifty/homebrew-tap`. If the secret is absent the step logs a
-notice and skips; complete the [manual fallback](#manual-fallback) below.
-
-### Manual Fallback
-
-If the automated step was skipped, render and publish the formula by hand from this repo, using
-the SHA256 of the **release binary** tarballs (not a source tarball):
+After the release assets are available, run the tap workflow manually to update Homebrew
+without waiting for the next scheduled run:
 
 ```bash
-VERSION=<version>
-gh release download "$VERSION" -p 'shipit-*-macos-universal.tar.gz' -p 'shipit-*-linux-static.tar.gz'
-macos_sha=$(shasum -a 256 "shipit-${VERSION}-macos-universal.tar.gz" | awk '{print $1}')
-linux_sha=$(shasum -a 256 "shipit-${VERSION}-linux-static.tar.gz" | awk '{print $1}')
-sed -e "s/VERSION_PLACEHOLDER/${VERSION}/g" \
-    -e "s/MACOS_SHA256_PLACEHOLDER/${macos_sha}/g" \
-    -e "s/LINUX_SHA256_PLACEHOLDER/${linux_sha}/g" \
-    Formula/shipit.rb > ../homebrew-tap/Formula/shipit.rb
+VERSION=0.8.0
+gh workflow run update-formula.yml --repo ShipItSwifty/homebrew-tap --field version="$VERSION"
+gh run list --repo ShipItSwifty/homebrew-tap --workflow update-formula.yml --limit 3
 ```
 
-## Validate the Formula Locally
+Check that the run succeeds and that the formula points at the new release. If the workflow
+fails, follow the manual update instructions in the
+[tap's maintainer guide](https://github.com/ShipItSwifty/homebrew-tap/blob/main/AGENTS.md).
 
-Homebrew 5.1+ requires the formula to live in a tap. For local testing, create or update a tap and copy the formula into it:
+## Verify the Published Formula
 
 ```bash
-brew tap-new shipitswifty/tap
-TAP_DIR="$(brew --repository)/Library/Taps/shipitswifty/homebrew-tap"
-mkdir -p "$TAP_DIR/Formula"
-cp ../homebrew-tap/Formula/shipit.rb "$TAP_DIR/Formula/shipit.rb"
-brew uninstall --force shipit || true
+brew tap shipitswifty/tap
+brew update
 brew install shipitswifty/tap/shipit
 brew test shipitswifty/tap/shipit
 shipit --version
 ```
 
-For pre-tag formula testing only, use `--HEAD` or a local `file://` tarball in the tap copy:
-
-```bash
-brew install --HEAD shipitswifty/tap/shipit
-```
-
-## Publish the Tap Update
-
-Commit and push the formula change in `shipitswifty/homebrew-tap`, then users can install with:
-
-```bash
-brew tap shipitswifty/tap
-brew install shipit
-```
+If ShipIt is already installed, use `brew upgrade shipitswifty/tap/shipit` in place of the
+install command. Compare the reported version with the new release.

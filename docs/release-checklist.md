@@ -50,9 +50,9 @@ git push origin <version>
 
 ## After Tagging
 
-- The release workflow creates the GitHub Release and (when `HOMEBREW_TAP_TOKEN` is configured)
-  auto-updates `ShipItSwifty/homebrew-tap` with the rendered formula. See `docs/homebrew.md`.
-- If the tap secret is not configured, complete the manual fallback in `docs/homebrew.md`.
+- The release workflow publishes the GitHub Release. The Homebrew tap then picks up the
+  release on its own schedule. To update the tap immediately, dispatch **Update Formula**
+  in `ShipItSwifty/homebrew-tap` with the new version. See [the Homebrew checklist](homebrew.md#update-the-tap).
 - Verify stable Homebrew install:
 
 ```bash
