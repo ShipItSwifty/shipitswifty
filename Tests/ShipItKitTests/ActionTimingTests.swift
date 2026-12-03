@@ -78,13 +78,14 @@ struct ActionTimingTests {
         let executor = MockExecutor { _, _ in ShellOutput(stdout: "", stderr: "", exitCode: 0) }
 
         let humanContext = ActionContext.mock(executor: executor, platform: .android, jsonOutput: false)
-        #expect(humanContext.streamingGradle().stdoutDestination == .tee)
-        #expect(humanContext.streamingGradle().stderrDestination == .tee)
+        let humanCommand = humanContext.streamingGradle().command()
+        #expect(humanCommand.stdoutDestination == .tee)
+        #expect(humanCommand.stderrDestination == .tee)
 
         let jsonContext = ActionContext.mock(executor: executor, platform: .android, jsonOutput: true)
-        // In JSON mode it must not stream to stdout — fall back to capture so the JSON result is clean.
-        #expect(jsonContext.streamingGradle().stdoutDestination == .teeTo(.stderr))
-        #expect(jsonContext.streamingGradle().stderrDestination == .teeTo(.stderr))
+        let jsonCommand = jsonContext.streamingGradle().command()
+        #expect(jsonCommand.stdoutDestination == .teeTo(.stderr))
+        #expect(jsonCommand.stderrDestination == .teeTo(.stderr))
     }
 
     #if os(macOS)
@@ -93,12 +94,14 @@ struct ActionTimingTests {
         let executor = MockExecutor { _, _ in ShellOutput(stdout: "", stderr: "", exitCode: 0) }
 
         let humanContext = ActionContext.mock(executor: executor, jsonOutput: false)
-        #expect(humanContext.streamingXcodeBuild().stdoutDestination == .tee)
-        #expect(humanContext.streamingXcodeBuild().stderrDestination == .tee)
+        let humanCommand = humanContext.streamingXcodeBuild().command()
+        #expect(humanCommand.stdoutDestination == .tee)
+        #expect(humanCommand.stderrDestination == .tee)
 
         let jsonContext = ActionContext.mock(executor: executor, jsonOutput: true)
-        #expect(jsonContext.streamingXcodeBuild().stdoutDestination == .teeTo(.stderr))
-        #expect(jsonContext.streamingXcodeBuild().stderrDestination == .teeTo(.stderr))
+        let jsonCommand = jsonContext.streamingXcodeBuild().command()
+        #expect(jsonCommand.stdoutDestination == .teeTo(.stderr))
+        #expect(jsonCommand.stderrDestination == .teeTo(.stderr))
     }
     #endif
 }
