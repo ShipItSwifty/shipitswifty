@@ -1,4 +1,4 @@
-// swift-tools-version: 6.0
+// swift-tools-version: 6.3
 import PackageDescription
 
 let package = Package(
@@ -8,7 +8,8 @@ let package = Package(
         .library(name: "BuildTimingPlugin", targets: ["BuildTimingPlugin"])
     ],
     dependencies: [
-        .package(url: "https://github.com/shipitswifty/shipitswifty", branch: "main")
+        .package(url: "https://github.com/shipitswifty/shipitswifty", .upToNextMinor(from: "0.8.0")),
+        .package(url: "https://github.com/maniramezan/SwiftyShell.git", from: "0.7.0"),
     ],
     targets: [
         .target(

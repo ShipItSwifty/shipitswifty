@@ -20,8 +20,7 @@ All code in this guide is verified to compile against the public `ShipItKit` API
 Create a Swift package depending on `ShipItKit`:
 
 ```swift
-// Package.swift
-// swift-tools-version: 6.0
+// swift-tools-version: 6.3
 import PackageDescription
 
 let package = Package(
@@ -31,8 +30,7 @@ let package = Package(
         .library(name: "ExamplePlugin", targets: ["ExamplePlugin"])
     ],
     dependencies: [
-        // Replace with the version / branch / path you want to track.
-        .package(url: "https://github.com/shipitswifty/shipitswifty", branch: "main")
+        .package(url: "https://github.com/shipitswifty/shipitswifty", .upToNextMinor(from: "0.8.0"))
     ],
     targets: [
         .target(

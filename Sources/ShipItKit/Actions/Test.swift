@@ -2208,9 +2208,10 @@ public struct TestAction: Action {
             allDestinations = try await discoverer.availableDestinations(
                 scheme: scheme,
                 workspace: context.config.appWorkspace,
-                project: context.config.appProject
+                project: context.config.appProject,
+                includeGeneric: true
             )
-            iPhoneSimulators = allDestinations.filter { $0.isSimulator && $0.name.contains("iPhone") }
+            iPhoneSimulators = allDestinations.filter { $0.isSimulator && !$0.isGeneric && $0.name.contains("iPhone") }
             // Placeholders carry no OS version. Only a list with a simulator placeholder and no real simulator is
             // the cold-CoreSimulator answer; anything else is final.
             let onlyPlaceholders =

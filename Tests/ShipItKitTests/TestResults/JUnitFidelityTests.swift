@@ -14,7 +14,7 @@ struct JUnitFidelityTests {
         let url = scratch.url.appendingPathComponent(file)
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try xml.write(to: url, atomically: true, encoding: .utf8)
-        return try await AndroidJUnitTestParser().parse(
+        return try await JUnitTestParser().parse(
             reportDirectory: url.path, runner: runner, identityRoot: scratch.url.path)
     }
 
@@ -195,7 +195,7 @@ struct JUnitFidelityTests {
                 "<testsuite name=\"S\"><properties><property name=\"device\" value=\"\(device)\"/></properties><testcase classname=\"C\" name=\"m\"/></testsuite>"
                 .write(to: directory.appendingPathComponent("TEST-\(device).xml"), atomically: true, encoding: .utf8)
         }
-        let run = try await AndroidJUnitTestParser().parse(reportDirectory: directory.path, identityRoot: scratch.url.path)
+        let run = try await JUnitTestParser().parse(reportDirectory: directory.path, identityRoot: scratch.url.path)
         #expect(Set(run.testCases.map(\.stableID)).count == 2)
         #expect(Set(run.testCases.compactMap { $0.metadata?["device"] }) == ["pixel", "tablet"])
     }

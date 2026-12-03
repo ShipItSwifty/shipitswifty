@@ -31,7 +31,7 @@ For where to start on a given task and what changes together, see [`docs/agent-i
    `xcodebuild` / `gradlew` / `adb` / … argument strings in ShipItKit; add the flag to the wrapper first (below).
 3. **Terminal UX comes from [`SwiftyTerminal`](https://github.com/maniramezan/SwiftyTerminal)** (colors, prompts,
    menus, spinners, progress, formatted output), shared with Amoo. `HumanFormatter` and `GenerateCommand`'s prompts
-   are thin adapters. Add new terminal UX there, not in `Sources/CLI`. It tracks `main` until `0.1.0`.
+   are thin adapters. Add new terminal UX there, not in `Sources/CLI`.
 4. **All App Store Connect calls go through `AppStoreConnectClient`** (the external `AppStoreConnectKit`), never raw HTTP.
 5. **All public types are `Sendable`**: Swift 6 strict concurrency throughout.
 6. **All async work uses structured concurrency** (`async let`, `TaskGroup`); never detached tasks.
@@ -110,8 +110,7 @@ Shipfile.yml / CLI flags / env vars
 Config priority: CLI flags > `Shipfile.yml` > `SHIPIT_*` env vars > `.env` (next to the Shipfile) > defaults.
 The Shipfile supports `${ENV_VAR}` expansion.
 
-ShipItKit builds on external packages and imports each module explicitly; nothing is re-exported. Those
-tracking `main` do so until 1.0.
+ShipItKit builds on external packages and imports each module explicitly; nothing is re-exported. Use versioned dependencies for releases.
 
 | Package | Provides | Boundary in this repo |
 |---|---|---|

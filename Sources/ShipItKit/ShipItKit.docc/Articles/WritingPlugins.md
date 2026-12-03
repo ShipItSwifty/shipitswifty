@@ -15,8 +15,7 @@ This article covers the protocol contract; for two complete, end-to-end runnable
 Create a new package (or add a target to an existing one) that depends on `ShipItKit`:
 
 ```swift
-// Package.swift
-.package(url: "https://github.com/shipitswifty/shipitswifty", branch: "main"),
+.package(url: "https://github.com/shipitswifty/shipitswifty", .upToNextMinor(from: "0.8.0")),
 
 .target(
     name: "MyPlugin",

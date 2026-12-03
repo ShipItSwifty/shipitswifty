@@ -168,6 +168,6 @@ the `MobileTesting` product of [`mobile-kits`](https://github.com/ShipItSwifty/m
 classification, evidence, and coverage built on them.
 
 - `IOSXCResultTestParser`
-- `AndroidJUnitTestParser`
+- `JUnitTestParser`
 - `JestJSONTestParser`
 - `FlutterMachineOutputParser`

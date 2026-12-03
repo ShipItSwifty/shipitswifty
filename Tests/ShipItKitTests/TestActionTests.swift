@@ -375,8 +375,11 @@ struct TestActionTests {
 
     @Test("Parses failure count from bulk summary line")
     func parsesFailureCountFromSummary() async throws {
-        let executor = MockExecutor { _, _ in
-            ShellOutput(
+        let executor = MockExecutor { command, _ in
+            guard command.arguments.contains("test") else {
+                return ShellOutput(stdout: "", stderr: "", exitCode: 0)
+            }
+            return ShellOutput(
                 stdout: "** TEST FAILED ** (3 failures)\n",
                 stderr: "",
                 exitCode: 65
@@ -402,8 +405,11 @@ struct TestActionTests {
 
     @Test("Parses failure count from singular form '(1 failure)'")
     func parsesFailureCountSingular() async throws {
-        let executor = MockExecutor { _, _ in
-            ShellOutput(
+        let executor = MockExecutor { command, _ in
+            guard command.arguments.contains("test") else {
+                return ShellOutput(stdout: "", stderr: "", exitCode: 0)
+            }
+            return ShellOutput(
                 stdout: "** TEST FAILED ** (1 failure)\n",
                 stderr: "",
                 exitCode: 65
@@ -428,8 +434,11 @@ struct TestActionTests {
 
     @Test("Counts per-test FAILED lines as fallback (parallel output)")
     func parsesPerTestFailureLines() async throws {
-        let executor = MockExecutor { _, _ in
-            ShellOutput(
+        let executor = MockExecutor { command, _ in
+            guard command.arguments.contains("test") else {
+                return ShellOutput(stdout: "", stderr: "", exitCode: 0)
+            }
+            return ShellOutput(
                 stdout: """
                     MyTests.testFoo: FAILED
                     MyTests.testBar: FAILED
@@ -686,7 +695,10 @@ struct TestActionTests {
     @Test("Retries iOS infrastructure failures and succeeds on a later attempt")
     func retriesInfrastructureFailureAndRecovers() async throws {
         let attempts = Mutex(0)
-        let (executor, commands) = makeCaptureExecutor { _, _ in
+        let (executor, commands) = makeCaptureExecutor { command, _ in
+            guard command.arguments.contains("test") else {
+                return ShellOutput(stdout: "", stderr: "", exitCode: 0)
+            }
             let attempt = attempts.withLock {
                 $0 += 1
                 return $0
@@ -722,12 +734,15 @@ struct TestActionTests {
         )
 
         #expect(result.passCount == 2)
-        #expect(commands().count == 2)
+        #expect(xcodebuildTestCommands(from: commands()).count == 2)
     }
 
     @Test("Does not retry normal test assertion failures")
     func doesNotRetryNormalTestFailures() async throws {
-        let (executor, commands) = makeCaptureExecutor { _, _ in
+        let (executor, commands) = makeCaptureExecutor { command, _ in
+            guard command.arguments.contains("test") else {
+                return ShellOutput(stdout: "", stderr: "", exitCode: 0)
+            }
             throw ShellError.exitFailure(
                 command: "xcodebuild test",
                 output: ShellOutput(
@@ -1370,9 +1385,8 @@ struct TestActionTests {
 
         _ = try await TestAction().run(with: .init(legacyCombinedTest: true, scheme: "MockApp"), context: context)
 
-        // The test run command (second call) should use the iPhone 16 Pro (highest OS + Pro)
-        let testCommand = commands().last ?? ""
-        #expect(testCommand.contains("iPhone 16 Pro"))
+        let testCommand = firstXcodebuildTestCommand(from: commands())
+        #expect(testCommand.contains("id=SIM-3"))
     }
 
     @Test("Auto-discovery throws when only non-iPhone simulators are available")

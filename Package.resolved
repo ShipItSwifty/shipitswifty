@@ -1,5 +1,5 @@
 {
-  "originHash" : "958cdd1f740d45e875054b717b1c887d28cb88ba4a90678cef0994ab4cec7383",
+  "originHash" : "7618df2ab95e9df4f79db4a705e7229f7cdceea73cfaa73b7fafb2333eb5e4fc",
   "pins" : [
     {
       "identity" : "app-store-connect-mcp",
@@ -15,8 +15,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/ShipItSwifty/cli-wrappers.git",
       "state" : {
-        "branch" : "main",
-        "revision" : "ee099c48332124ad4270a10f96afca140fbcb10a"
+        "revision" : "9866c3cc25b47d1bd8b6dce865039d5a9acb77ad",
+        "version" : "0.1.0"
       }
     },
     {
@@ -51,8 +51,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/ShipItSwifty/mobile-kits.git",
       "state" : {
-        "branch" : "main",
-        "revision" : "f96d64e327e435851a545a6d1a8d2750183458a4"
+        "revision" : "9ef979678753913fc8f126315a0fb8ba59c0bd89",
+        "version" : "0.1.0"
       }
     },
     {
@@ -213,8 +213,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/maniramezan/SwiftyTerminal.git",
       "state" : {
-        "branch" : "main",
-        "revision" : "cb252c708634acf96a90d4d2942bab66c03da418"
+        "revision" : "3ae2e914873240fd469ed06b4ac319449fc43170",
+        "version" : "0.1.0"
       }
     },
     {

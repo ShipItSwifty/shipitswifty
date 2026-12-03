@@ -10,6 +10,9 @@ Use this checklist for each public release. Replace `<version>` with the semanti
 - Confirm there are no existing conflicting tags with `git tag --list`.
 - Confirm `shipitswifty/shipitswifty` is public.
 - Confirm `maniramezan/SwiftyShell` is public or otherwise fetchable by SwiftPM consumers.
+- For a tagged ShipItKit release, confirm each dependency resolves from a version tag.
+  Resolve and build a separate Swift package that depends on the candidate version and imports
+  `ShipItKit`. A successful build from the ShipItSwifty checkout alone does not verify this.
 - Run release build and blocking tests:
 
 ```bash
