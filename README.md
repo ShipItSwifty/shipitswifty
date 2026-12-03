@@ -31,7 +31,7 @@ ShipItSwifty automates the build → archive → distribute pipeline for iOS and
 
 - **iOS workflows** (build, archive, sign, TestFlight, etc.): macOS 15+ with Xcode 16+
 - **Android workflows** (build, test, archive, lint, Play Store): macOS 15+ or Linux with JDK 17+ and a project containing `gradlew`
-- Swift 6 / Xcode 16+ (or the open-source Swift 6 toolchain on Linux)
+- **Source builds:** Swift 6.3 or later for the resolved dependencies (Xcode 26.4 or later on macOS). Homebrew installs a prebuilt binary.
 
 ## Install
 
