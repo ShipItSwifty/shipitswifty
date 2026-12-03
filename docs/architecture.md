@@ -118,12 +118,9 @@ See `docs/configuration-reference.md#build-systems` for the user-facing referenc
 dependencies: [
     // Shell execution
     .package(url: "https://github.com/maniramezan/SwiftyShell.git", from: "0.7.0"),
-    // Prompts, menus, spinners and formatted output (tracks main until 0.1.0)
-    .package(url: "https://github.com/maniramezan/SwiftyTerminal.git", branch: "main"),
-    // Typed tool wrappers (tracks main until 1.0)
-    .package(url: "https://github.com/ShipItSwifty/cli-wrappers.git", branch: "main"),
-    // Build, device, test and inspection mechanisms shared with Amoo (tracks main until 1.0)
-    .package(url: "https://github.com/ShipItSwifty/mobile-kits.git", branch: "main"),
+    .package(url: "https://github.com/maniramezan/SwiftyTerminal.git", .upToNextMinor(from: "0.1.0")),
+    .package(url: "https://github.com/ShipItSwifty/cli-wrappers.git", .upToNextMinor(from: "0.1.0")),
+    .package(url: "https://github.com/ShipItSwifty/mobile-kits.git", .upToNextMinor(from: "0.1.0")),
     // DocC
     .package(url: "https://github.com/swiftlang/swift-docc-plugin", from: "1.5.0"),
     .package(url: "https://github.com/apple/swift-argument-parser", from: "1.7.1"),
@@ -146,7 +143,7 @@ dependencies: [
 - `.executable("shipit", targets: ["ShipItCLI"])`
 - `.library("ShipItKit", targets: ["ShipItKit"])`
 
-Typed tool wrappers come from [`cli-wrappers`](https://github.com/ShipItSwifty/cli-wrappers) (one product per tool, tracked on `main` until 1.0) and are imported explicitly where used; ShipItKit re-exports none of them.
+Typed tool wrappers come from [`cli-wrappers`](https://github.com/ShipItSwifty/cli-wrappers) (one product per tool) and are imported explicitly where used; ShipItKit re-exports none of them.
 
 ---
 

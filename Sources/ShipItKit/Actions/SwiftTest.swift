@@ -154,7 +154,7 @@ public struct SwiftTestAction: Action {
             }
             selectedRuns += 1
             let swiftRun = try? SwiftEventParser().parse(path: events.path, destination: destination)
-            let legacyRun = try? await AndroidJUnitTestParser().parse(
+            let legacyRun = try? await JUnitTestParser().parse(
                 reportDirectory: directory.appendingPathComponent("xctest.xml").path, runner: .swiftTest, framework: .native,
                 destination: destination)
             let cases = (swiftRun?.testCases ?? []) + (legacyRun?.testCases ?? [])
