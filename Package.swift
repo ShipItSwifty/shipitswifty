@@ -61,6 +61,7 @@ let package = Package(
                 .product(name: "PlutilKit", package: "cli-wrappers"),
                 .product(name: "ReactNativeKit", package: "cli-wrappers"),
                 .product(name: "SecurityKit", package: "cli-wrappers"),
+                .product(name: "SwiftLintKit", package: "cli-wrappers"),
                 .product(name: "SwiftPMKit", package: "cli-wrappers"),
                 .product(name: "XcodeBuildKit", package: "cli-wrappers"),
                 .product(name: "XcodeGenKit", package: "cli-wrappers"),

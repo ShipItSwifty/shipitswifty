@@ -856,7 +856,7 @@ Use the Makefile targets for Docker-based development and CI:
 
 Top-level `test_workflow` (or `SHIPIT_TEST_WORKFLOW`) selects a named workflow for unqualified
 `shipit test`. `shipit test --workflow <name>` overrides it; workflow selection is exclusive
-with direct test options. `swift-test` and `swift-format` are ordinary workflow actions.
+with direct test options. `swift-test`, `swift-format` and `swiftlint` are ordinary workflow actions.
 
 `swift-test` options: `package_path` (default `.`), `scratch_path`, `filter`, `skip`,
 `environment` (string map), `enable_code_coverage`, `output_directory` (must be new),
@@ -865,6 +865,25 @@ processes; `1` runs XCTest cases one at a time for suites that share state — S
 parallelism is set in code with `.serialized`). It saves Swift Testing events, attachments,
 stdout/stderr and a final report, and snapshots full-run coverage before selective reruns.
 `swift-format` accepts `paths`, `configuration`, and `report_path`; it lints without rewriting.
+
+`swiftlint` runs `swiftlint lint` and fails on any violation; `strict: false` fails only on
+errors. It accepts `paths`, `configurations` (a parent-child chain), `reporter`,
+`working_directory` (the directory SwiftLint runs in; relative `paths` and `configurations`
+resolve against it) and `report_path` (relative to where shipit runs). When the configuration has
+an `included` list, SwiftLint ignores directory arguments, so set `only_paths: true` to lint
+exactly `paths`: their Swift files are handed to SwiftLint as a file list, and the configuration's
+`excluded` still applies. SwiftLint must be installed on the host.
+
+```yaml
+custom_actions:
+  ui_test_lint:
+    steps:
+      - action: swiftlint
+        options:
+          paths: [AppUITests]
+          only_paths: true
+          report_path: ./build/lint/swiftlint.txt
+```
 
 `shipit generate --goal local` (and `shipit ai session --goal local`) on a directory with a root
 `Package.swift` suggest a `tests` workflow selected by `test_workflow`. A package the host can build

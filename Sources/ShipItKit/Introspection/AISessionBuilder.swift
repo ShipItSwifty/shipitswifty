@@ -882,7 +882,7 @@ public struct AISessionBuilder: Sendable {
             "Preserve that default unless the user explicitly opts out or supplies a different retry policy.",
             "Use `retry_on_failure` only for iOS test re-runs of failing test cases; use `infrastructure_retry` for whole-invocation simulator, emulator, Flutter tool, or JS worker failures.",
             "Use `rerun_failed_tests: { enabled: true, max_attempts: 2 }` when the user wants one selective rerun pass plus structured flaky-test reporting. `max_attempts` includes the initial run; larger limits are honored and recovery stops retries early. It applies to SwiftPM, Flutter, React Native (Jest), Android JVM tests, and native iOS test workflows. Native iOS builds reusable products once, then runs every selected plan and destination with separate result bundles. Recovered failures pass and remain marked flaky.",
-            "For Swift packages use a named workflow containing swift-test and optional swift-format/coverage steps; set test_workflow to make shipit test select it, or use shipit test --workflow <name>.",
+            "For Swift packages use a named workflow containing swift-test and optional swift-format/swiftlint/coverage steps; set test_workflow to make shipit test select it, or use shipit test --workflow <name>.",
             "For multiple compatible Xcode plans use test_plans; test builds once and reuses .xctestproducts. Clone failure falls back serially once per destination. Use serial: true to disable cloning or legacy_combined_test: true for the old invocation.",
             "Declare artifacts on any workflow step with name, paths, and retention_days. shipit ci export --provider github-actions needs an explicit runner and setup commands and emits always-upload steps. Other providers can implement CIProvider.",
             "To split native iOS testing across jobs, build once with `build_for_testing_only: true` (with `test_products_path`), upload the .xctestproducts bundle, and run each shard with `use_test_products` plus `only_testing`/`skip_testing`. On GitHub use the `actions/test` composite action, or `shipit ci report` (job summary, annotations, verdict) and `shipit ci issues` (one issue per consistently failing test, a rolling flaky issue) over `--report-path` output.",
@@ -922,7 +922,7 @@ public struct AISessionBuilder: Sendable {
                 "  shipit coverage --input-format swift --report <report-dir>/coverage.json --source-root Sources/<Target>",
                 "",
                 "The package builds on this machine, so the `tests` workflow runs `swift-test` (`swift test` with Swift Testing events,",
-                "per-attempt evidence and selective reruns of failed tests). Add `swift-format` for a formatting check and a `coverage`",
+                "per-attempt evidence and selective reruns of failed tests). Add `swift-format` for a formatting check, `swiftlint` for SwiftLint rules, and a `coverage`",
                 "step with `minimum_coverage` for a gate.",
             ]
             if hasSampleTestStep {

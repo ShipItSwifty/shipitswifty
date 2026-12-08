@@ -50,7 +50,7 @@ public enum AISkillsCatalog {
             # Set up and run test workflows
 
             1. Put the checks in a named workflow and select it with `test_workflow: <name>` (or run
-               `shipit test --workflow <name>`). Swift packages use `swift-test` (and `swift-format`);
+               `shipit test --workflow <name>`). Swift packages use `swift-test` (and `swift-format` or `swiftlint`);
                apps use the `test` action, which runs xcodebuild, Gradle, Flutter or Jest from the
                project's `build_system`.
             2. Add `rerun_failed_tests: { enabled: true, max_attempts: 2 }` to rerun only failures. It

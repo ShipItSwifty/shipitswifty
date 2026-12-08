@@ -11,6 +11,7 @@ struct SchemaContractTests {
     private let builtInActionNames: Set<String> = [
         SwiftTestAction.name,
         SwiftFormatAction.name,
+        SwiftLintAction.name,
         ArchiveAction.name,
         AndroidCLIVersionAction.name,
         AndroidCreateAction.name,
