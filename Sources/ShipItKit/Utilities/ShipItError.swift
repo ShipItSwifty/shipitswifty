@@ -25,7 +25,7 @@ public enum ShipItError: Error, Sendable {
     /// Archive or IPA export step failed.
     case archiveFailed(exitCode: Int, log: String)
 
-    /// A lint or formatting check (`lint`, `swift-format`) reported violations or could not run.
+    /// A lint or formatting check (`lint`, `swift-format`, `swiftlint`) reported violations or could not run.
     case lintFailed(exitCode: Int, log: String)
 
     // MARK: - Code Signing (exit 20)

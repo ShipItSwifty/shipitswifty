@@ -372,7 +372,7 @@ GLOBAL OPTIONS:
 | `10` | Build failed |
 | `11` | Test failed |
 | `12` | Archive/export failed |
-| `13` | Lint or formatting check failed (`lint`, `swift-format`) |
+| `13` | Lint or formatting check failed (`lint`, `swift-format`, `swiftlint`) |
 | `20` | Code signing error |
 | `30` | Upload / API error |
 | `40` | Screenshot capture failed |

@@ -22,6 +22,7 @@ shipit schema --action build --output json
 | ``TestAction`` | ✅ | ✅ | ✅ | Multi-destination on iOS; unit/instrumented/e2e on Android with device strategy support; KMP iOS dispatches to `gradlew :shared:iosSimulatorArm64Test`. Cross-platform infrastructure retry available via `infrastructure_retry` config — see <doc:ConfigurationReference> |
 | ``SwiftTestAction`` | — | — | — | SwiftPM tests (Swift Testing and XCTest) with selective reruns that reuse built products, per-attempt evidence and coverage. Platform-independent; see <doc:TestWorkflows> |
 | ``SwiftFormatAction`` | — | — | — | Strict, non-mutating `swift format lint` |
+| ``SwiftLintAction`` | — | — | — | SwiftLint, strict by default; `only_paths` lints exactly the given folders |
 | ``TestResultsAction`` | ✅ | ✅ | ✅ | Reads xcresult, JUnit XML, Swift Testing events, Flutter events and Jest JSON into `ParsedTestRun` / `TestRunReport` without running tests, and can export portable evidence. See <doc:TestResults>. |
 | ``ArchiveAction`` | ✅ | ✅ | ✅ | KMP iOS links the device framework target before `xcodebuild archive`; Android uses `gradlew :<module>:bundle<Variant>` |
 | ``CoverageAction`` | ✅ | ✅ | ⚠️ | Reads `.xcresult` / JaCoCo XML. KMP support inherits per-target behaviour — see <doc:Coverage> |

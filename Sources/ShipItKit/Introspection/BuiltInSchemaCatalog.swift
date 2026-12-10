@@ -555,6 +555,9 @@ public enum BuiltInSchemaCatalog {
                 name: SwiftFormatAction.name, description: SwiftFormatAction.description, options: swiftFormatOptions(),
                 example: .object(["paths": .array([.string("Sources")])])),
             actionSchema(
+                name: SwiftLintAction.name, description: SwiftLintAction.description, options: swiftLintOptions(),
+                example: .object(["paths": .array([.string("AppUITests")]), "only_paths": .bool(true)])),
+            actionSchema(
                 name: BuildAction.name, description: BuildAction.description, options: buildOptions(),
                 example: buildExample()),
             actionSchema(
@@ -663,6 +666,9 @@ public enum BuiltInSchemaCatalog {
             actionSchema(
                 name: SwiftFormatAction.name, description: SwiftFormatAction.description, options: swiftFormatOptions(),
                 example: .object(["paths": .array([.string("Sources")])])),
+            actionSchema(
+                name: SwiftLintAction.name, description: SwiftLintAction.description, options: swiftLintOptions(),
+                example: .object(["paths": .array([.string("AppUITests")]), "only_paths": .bool(true)])),
             actionSchema(name: "archive", description: ArchiveAction.description, options: archiveOptions(), example: archiveExample()),
             actionSchema(name: "build", description: BuildAction.description, options: buildOptions(), example: buildExample()),
             actionSchema(name: "coverage", description: CoverageAction.description, options: coverageOptions(), example: coverageExample()),
@@ -895,6 +901,27 @@ public enum BuiltInSchemaCatalog {
                 ]),
         ]
     }
+    private static func swiftLintOptions() -> [SchemaField] {
+        [
+            .array(
+                "paths",
+                description:
+                    "Files or directories to lint; with an included list in the configuration, SwiftLint lints only files named here unless only_paths is set",
+                items: .string("path", description: "Source path")),
+            .boolean(
+                "only_paths", description: "Lint exactly the Swift files under paths; the configuration's excluded still applies",
+                defaultValue: .bool(false)),
+            .array(
+                "configurations", description: "SwiftLint configuration files, as a parent-child chain",
+                items: .string("path", description: "Configuration path")),
+            .boolean("strict", description: "Fail on warnings as well as errors", defaultValue: .bool(true)),
+            .string("reporter", description: "Report format, such as xcode, json or github-actions-logging"),
+            .string(
+                "working_directory", description: "Directory to run SwiftLint in; relative paths and configurations resolve against it"),
+            .string("report_path", description: "Save lint stdout/stderr, relative to the directory shipit runs in"),
+        ]
+    }
+
     private static func swiftFormatOptions() -> [SchemaField] {
         [
             .array("paths", description: "Paths to lint recursively", items: .string("path", description: "Source path")),

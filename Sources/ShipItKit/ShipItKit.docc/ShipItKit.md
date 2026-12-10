@@ -79,6 +79,7 @@ These constraints are enforced throughout the codebase:
 - ``TestAction``
 - ``SwiftTestAction``
 - ``SwiftFormatAction``
+- ``SwiftLintAction``
 - ``ArchiveAction``
 - ``ExportAction``
 - ``UploadAction``

@@ -31,6 +31,24 @@ extension TestAction {
     }
 }
 
+// MARK: SwiftLintAction
+
+extension SwiftLintAction {
+    public static var validationRules: [ActionValidationRule] {
+        [
+            ActionValidationRule { ctx in
+                guard case .bool(true) = ctx.options["only_paths"],
+                    ctx.options["paths"]?.arrayValue?.isEmpty ?? true
+                else { return nil }
+                return ValidationIssue(
+                    severity: .error,
+                    path: ".options.paths",
+                    message: "swiftlint with only_paths needs at least one path to lint.")
+            }
+        ]
+    }
+}
+
 // MARK: ArchiveAction
 
 extension ArchiveAction {
@@ -388,6 +406,7 @@ public enum BuiltInValidationRules {
             FirebaseAppDistributionAction.name: FirebaseAppDistributionAction.validationRules,
             GitAction.name: GitAction.validationRules,
             NotifyAction.name: NotifyAction.validationRules,
+            SwiftLintAction.name: SwiftLintAction.validationRules,
             TestAction.name: TestAction.validationRules,
             VersionAction.name: VersionAction.validationRules,
         ]

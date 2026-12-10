@@ -449,6 +449,7 @@ func errorSuggestions(for error: ShipItError) -> [String] {
         [
             "The log lists each violation with its file and line.",
             "For swift-format, `swift format --in-place --recursive <paths>` applies the formatting it checks for.",
+            "For swiftlint, `swiftlint --fix <paths>` corrects the violations its rules can fix.",
         ]
     default:
         []

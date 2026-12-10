@@ -172,6 +172,10 @@ func builtInActionDescriptors() -> [ActionDescriptor] {
         SwiftTestAction.descriptor(for: SwiftTestAction(), optionSchema: BuiltInSchemaCatalog.optionSchema(for: SwiftTestAction.name)),
         SwiftFormatAction.descriptor(
             for: SwiftFormatAction(), optionSchema: BuiltInSchemaCatalog.optionSchema(for: SwiftFormatAction.name)),
+        SwiftLintAction.descriptor(
+            for: SwiftLintAction(),
+            optionSchema: BuiltInSchemaCatalog.optionSchema(for: SwiftLintAction.name),
+            validationRules: SwiftLintAction.validationRules),
         BuildAction.descriptor(
             for: BuildAction(),
             optionSchema: BuiltInSchemaCatalog.optionSchema(for: BuildAction.name),
