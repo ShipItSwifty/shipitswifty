@@ -1,5 +1,5 @@
 {
-  "originHash" : "7618df2ab95e9df4f79db4a705e7229f7cdceea73cfaa73b7fafb2333eb5e4fc",
+  "originHash" : "05ad015f5df2571ce979b6355c57943da153d13370b462139d9d4151908ce69f",
   "pins" : [
     {
       "identity" : "app-store-connect-mcp",
@@ -15,8 +15,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/ShipItSwifty/cli-wrappers.git",
       "state" : {
-        "revision" : "9866c3cc25b47d1bd8b6dce865039d5a9acb77ad",
-        "version" : "0.1.0"
+        "revision" : "5dbd1281f5f53b427e3ca0ee258f108deed83034",
+        "version" : "0.2.0"
       }
     },
     {
@@ -51,8 +51,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/ShipItSwifty/mobile-kits.git",
       "state" : {
-        "revision" : "9ef979678753913fc8f126315a0fb8ba59c0bd89",
-        "version" : "0.1.0"
+        "revision" : "ee028974eb4ed9615b45d22f919ad24bc41d1ad8",
+        "version" : "0.2.0"
       }
     },
     {
