@@ -34,6 +34,13 @@ struct MetadataActionTests {
             .json([
                 "data": [
                     [
+                        "id": "app-info-1",
+                    ]
+                ]
+            ]),
+            .json([
+                "data": [
+                    [
                         "id": "loc-1",
                         "attributes": [
                             "locale": "en-US",
