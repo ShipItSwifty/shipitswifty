@@ -6,7 +6,7 @@ A step-by-step guide to setting up and running your first release.
 
 ## Prerequisites
 
-- macOS 15+, Swift 6 / Xcode 16+
+- macOS 26+, Swift 6.3 / Xcode 26.4+
 - An Apple Developer account
 - (For ASC features) An App Store Connect API key
 

@@ -265,6 +265,16 @@ jobs:
           restore-keys: |
             linux-spm-
 
+      - name: Resolve Swift dependencies (Linux)
+        working-directory: ShipItSwifty
+        run: |
+          for delay in 10 30; do
+            swift package resolve && exit 0
+            echo "Dependency resolution failed. Retrying in ${delay}s."
+            sleep "$delay"
+          done
+          swift package resolve
+
       - name: Build (Linux)
         working-directory: ShipItSwifty
         run: swift build

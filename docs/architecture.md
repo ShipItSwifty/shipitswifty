@@ -112,7 +112,7 @@ See `docs/configuration-reference.md#build-systems` for the user-facing referenc
 
 ```swift
 // swift-tools-version: 6.2
-// platforms: [.macOS(.v15)]
+// platforms: [.macOS(.v26)]
 // swiftLanguageModes: [.v6]
 
 dependencies: [
@@ -125,9 +125,9 @@ dependencies: [
     .package(url: "https://github.com/swiftlang/swift-docc-plugin", from: "1.5.0"),
     .package(url: "https://github.com/apple/swift-argument-parser", from: "1.7.1"),
     // App Store Connect + Xcode Cloud client (ES256 JWT lives here)
-    .package(url: "https://github.com/ShipItSwifty/app-store-connect-mcp.git", from: "0.3.0"),
+    .package(url: "https://github.com/ShipItSwifty/app-store-connect-mcp.git", from: "0.5.0"),
     // Google service-account auth + Google Play Developer API
-    .package(url: "https://github.com/ShipItSwifty/google-play-store-mcp.git", from: "0.2.1"),
+    .package(url: "https://github.com/ShipItSwifty/google-play-store-mcp.git", from: "0.4.0"),
     // YAML config
     .package(url: "https://github.com/jpsim/Yams", from: "6.2.1"),
     // Code signing
