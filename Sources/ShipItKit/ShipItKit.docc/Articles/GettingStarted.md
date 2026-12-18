@@ -18,8 +18,8 @@ AndroidCLI is optional. It complements Gradle/ADB with project description, layo
 
 ## Prerequisites
 
-- macOS 15+
-- Swift 6 / Xcode 16+
+- macOS 26+
+- Swift 6.3 / Xcode 26.4+
 - Access to the `SwiftyShell` Swift package dependency when building the package
 
 ## Using the CLI

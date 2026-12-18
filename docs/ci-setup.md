@@ -70,7 +70,7 @@ on:
 
 jobs:
   release:
-    runs-on: macos-15
+    runs-on: macos-26
     steps:
       - uses: actions/checkout@v4
 
@@ -229,7 +229,7 @@ GitHub Actions example:
 ```yaml
 jobs:
   ios-beta:
-    runs-on: macos-15
+    runs-on: macos-26
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -252,7 +252,7 @@ jobs:
           ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
 
   android-beta:
-    runs-on: macos-15           # or ubuntu-latest — Android-only KMP target works on Linux
+    runs-on: macos-26           # or ubuntu-latest — Android-only KMP target works on Linux
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4

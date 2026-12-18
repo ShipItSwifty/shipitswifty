@@ -25,7 +25,7 @@ import PackageDescription
 
 let package = Package(
     name: "ExamplePlugin",
-    platforms: [.macOS(.v15)],
+    platforms: [.macOS(.v26)],
     products: [
         .library(name: "ExamplePlugin", targets: ["ExamplePlugin"])
     ],

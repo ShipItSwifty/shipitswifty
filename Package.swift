@@ -5,9 +5,8 @@ import PackageDescription
 
 let package = Package(
     name: "ShipItSwifty",
-    // macOS 15+ required for full functionality (Xcode toolchain, Security framework, etc.)
     // Linux is also supported for ShipItKit core and CLI targets.
-    platforms: [.macOS(.v15)],
+    platforms: [.macOS(.v26)],
     products: [
         .executable(name: "shipit", targets: ["ShipItCLI"]),
         .library(name: "ShipItKit", targets: ["ShipItKit"]),

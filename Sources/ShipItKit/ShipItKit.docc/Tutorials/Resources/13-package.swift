@@ -3,7 +3,7 @@ import PackageDescription
 
 let package = Package(
     name: "BuildTimingPlugin",
-    platforms: [.macOS(.v15)],
+    platforms: [.macOS(.v26)],
     products: [
         .library(name: "BuildTimingPlugin", targets: ["BuildTimingPlugin"])
     ],
