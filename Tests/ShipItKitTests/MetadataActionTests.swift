@@ -34,7 +34,7 @@ struct MetadataActionTests {
             .json([
                 "data": [
                     [
-                        "id": "app-info-1",
+                        "id": "app-info-1"
                     ]
                 ]
             ]),
