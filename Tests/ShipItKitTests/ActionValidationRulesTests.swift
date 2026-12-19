@@ -170,6 +170,77 @@ struct MetadataDirectionValidationTests {
     }
 }
 
+@Suite("ActionValidationRules — play-store")
+struct ActionValidationRulesPlayStoreTests {
+
+    private func issues(
+        _ options: [String: JSONValue],
+        config: ResolvedConfig = ResolvedConfig(platform: .android)
+    ) -> [ValidationIssue] {
+        let context = makeContext(options: options, config: config)
+        return PlayStoreAction.validationRules.compactMap { $0.evaluate(context: context) }
+    }
+
+    @Test("a missing or blank track is an error")
+    func trackRequired() {
+        #expect(issues([:]).contains { $0.path == ".options.track" && $0.severity == .error })
+        #expect(issues(["track": .string("  ")]).contains { $0.path == ".options.track" })
+        #expect(issues(["track": .string("internal")]).isEmpty)
+    }
+
+    @Test("an unresolved track placeholder is skipped")
+    func trackPlaceholderSkipped() {
+        #expect(issues(["track": .string("${PLAY_TRACK}")]).isEmpty)
+        #expect(issues(["track": .string("{{param.track}}")]).isEmpty)
+    }
+
+    @Test("rollout_fraction outside the open interval is an error for ints and doubles")
+    func rolloutOutOfRange() {
+        for value: JSONValue in [.int(0), .int(1), .double(0), .double(1), .double(1.5), .double(-0.1)] {
+            let found = issues(["track": .string("beta"), "rollout_fraction": value])
+            #expect(
+                found.contains { $0.path == ".options.rollout_fraction" && $0.severity == .error },
+                "expected an error for \(value)")
+        }
+    }
+
+    @Test("rollout_fraction strictly between 0 and 1 passes")
+    func rolloutValid() {
+        #expect(issues(["track": .string("beta"), "rollout_fraction": .double(0.1)]).isEmpty)
+    }
+
+    @Test("an unresolved rollout_fraction placeholder is skipped")
+    func rolloutPlaceholderSkipped() {
+        #expect(issues(["track": .string("beta"), "rollout_fraction": .string("${ROLLOUT}")]).isEmpty)
+    }
+
+    @Test("a configured android.rollout_fraction is checked when the step has none")
+    func configuredRolloutChecked() {
+        let invalid = ResolvedConfig(platform: .android, androidRolloutFraction: 1.0)
+        #expect(
+            issues(["track": .string("beta")], config: invalid).contains {
+                $0.path == ".options.rollout_fraction"
+            })
+        let overridden = issues(
+            ["track": .string("beta"), "rollout_fraction": .double(0.2)], config: invalid)
+        #expect(overridden.isEmpty)
+    }
+
+    @Test("aab_path together with apk_path is an error")
+    func bothArtifacts() {
+        let found = issues([
+            "track": .string("beta"), "aab_path": .string("a.aab"), "apk_path": .string("a.apk"),
+        ])
+        #expect(found.contains { $0.message.contains("mutually exclusive") })
+        #expect(issues(["track": .string("beta"), "aab_path": .string("a.aab")]).isEmpty)
+    }
+
+    @Test("play-store rules are registered for validate yml")
+    func registered() {
+        #expect(!BuiltInValidationRules.rules(for: PlayStoreAction.name).isEmpty)
+    }
+}
+
 @Suite("ActionValidationRules — iOS-only actions")
 struct ActionValidationRulesIOSTests {
 

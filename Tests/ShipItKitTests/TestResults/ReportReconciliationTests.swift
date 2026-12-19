@@ -37,6 +37,64 @@ struct ReportReconciliationTests {
         try JSONDecoder().decode(TestRunReport.self, from: Data(contentsOf: recorder.root.appendingPathComponent("report.json")))
     }
 
+    // MARK: Redaction
+
+    @Test("The recorder writes a redacted command.json without changing counts or classification")
+    func recorderRedactsArguments() async throws {
+        let scratch = try TemporaryDirectory()
+        defer { try? scratch.remove() }
+        let recorder = TestEvidenceRecorder(
+            root: scratch.url.appendingPathComponent("evidence"), redactor: ArgumentRedactor(secrets: ["sentinel-known"]))
+        let (index, directory) = try await recorder.allocate()
+        try await recorder.record(
+            run([test("a", .failed), test("b", .passed)]), index: index, directory: directory,
+            output: .init(stdout: "", stderr: "", exitCode: 1),
+            arguments: ["gradlew", "-Pstore.password=sentinel-pw", "--token", "sentinel-tok", "x-sentinel-known", "-only-testing:A/B"],
+            reason: "initial")
+        let text = try String(contentsOf: directory.appendingPathComponent("command.json"), encoding: .utf8)
+        #expect(!text.contains("sentinel"))
+        let object = try JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any]
+        let recorded = object?["arguments"] as? [String]
+        #expect(recorded?.count == 6)
+        #expect(recorded?.last == "-only-testing:A/B")
+        try await recorder.writeProvisionalReport(executionError: false)
+        let report = try report(recorder)
+        #expect(report.summary.failed == 1)
+        #expect(report.summary.passed == 1)
+    }
+
+    @Test("CommandRecord masks secrets for every write site")
+    func commandRecordRedacts() throws {
+        let record = CommandRecord(
+            arguments: ["tool", "KEY_PASSWORD=sentinel-pw"], exitCode: ["0"], startedAt: Date(), durationSeconds: 1,
+            redactor: ArgumentRedactor())
+        #expect(record.arguments == ["tool", "KEY_PASSWORD=\(ArgumentRedactor.placeholder)"])
+    }
+
+    @Test("A recorded test command keeps its executed arguments and stores a redacted copy")
+    func recordedExecutionRedacts() async throws {
+        let scratch = try TemporaryDirectory()
+        defer { try? scratch.remove() }
+        let executed = Mutex<[[String]]>([])
+        var context = ActionContext.mock(
+            executor: MockExecutor { command, _ in
+                executed.withLock { $0.append(command.arguments) }
+                return .init(stdout: "ok", stderr: "", exitCode: 0)
+            })
+        let root = scratch.url.appendingPathComponent("evidence")
+        context.testEvidence = TestEvidenceRecorder(root: root, redactor: ArgumentRedactor())
+        _ = try await executeRecordedTest(
+            SwiftPM(context: context.shell).formatLint(paths: ["--password=sentinel-pw"]), context: context, parse: { _ in nil })
+        let sent = executed.withLock { $0.flatMap { $0 } }
+        #expect(sent.contains { $0.contains("sentinel-pw") })
+        let files = try FileManager.default.subpathsOfDirectory(atPath: root.path).filter { $0.hasSuffix("command.json") }
+        #expect(!files.isEmpty)
+        for file in files {
+            let text = try String(contentsOf: root.appendingPathComponent(file), encoding: .utf8)
+            #expect(!text.contains("sentinel-pw"))
+        }
+    }
+
     // MARK: Provisional reports
 
     @Test("An interrupted run keeps unresolved failures instead of reporting the last rerun as the whole run")

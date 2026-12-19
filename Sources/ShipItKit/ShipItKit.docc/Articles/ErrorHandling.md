@@ -43,9 +43,10 @@ do {
     try await action.run(with: opts, context: context)
 } catch ShipItError.apiError(let status, let body) where status == 429 {
     // Rate-limited; back off and retry.
-} catch ShipItError.precheckFailed(let violations) {
-    // Show every violation to the user.
+} catch ShipItError.precheckFailed(let violations, let warnings) {
+    // Violations always fail; warnings fail only with `fail_on_warnings`.
     for v in violations { print("• \(v)") }
+    for w in warnings { print("⚠ \(w)") }
 } catch ShipItError.invalidConfiguration(let reason) {
     print("Fix Shipfile: \(reason)")
 }
@@ -85,7 +86,7 @@ In JSON mode the failure envelope looks like:
 | `apiError(403)` | API key lacks the required scope | Re-create the key with the correct role |
 | `apiError(429)` | Rate-limited by Apple | ShipItKit retries automatically; if persistent, slow your CI |
 | `uploadFailed` | Network blip mid-chunk | Re-run; ``RetryPolicy`` will back off |
-| `precheckFailed` | App Store guideline violation in metadata | Read the `violations` list, fix the strings, re-run `validate metadata` |
+| `precheckFailed` | App Store guideline violation in metadata, or a warning with `--fail-on-warnings` | Read the `violations` and `warnings` lists, fix the strings, re-run `validate metadata` |
 | `validateArchiveFailed` | Archive missing dSYMs / wrong profile | Re-archive after fixing the underlying setting |
 | `duplicateAction` | Plugin registered an existing built-in name | Rename the plugin's action |
 

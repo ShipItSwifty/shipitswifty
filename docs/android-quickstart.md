@@ -105,8 +105,14 @@ shipit lint --platform android
 # Validate the AAB before uploading
 shipit validate bundle --aab ./app/build/outputs/bundle/release/app-release.aab
 
-# Upload to Google Play
-shipit play-store --platform android
+# Preview the upload (no credentials needed): shows the artifact path, whether it exists, the track and the rollout
+shipit play-store --platform android --track internal --dry-run
+
+# Upload to Google Play (--aab and --apk are mutually exclusive)
+shipit play-store --platform android --track internal
+
+# Staged rollout: --rollout must be greater than 0 and less than 1; omit it for a full rollout
+shipit play-store --platform android --track production --rollout 0.1
 ```
 
 ## Platform auto-detection

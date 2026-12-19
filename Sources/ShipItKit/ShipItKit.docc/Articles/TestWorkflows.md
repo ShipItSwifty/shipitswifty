@@ -67,7 +67,7 @@ targets, and `legacy_combined_test: true` for the older single invocation.
 ## Evidence
 
 Every attempt keeps its own directory under `build/test-runs/<run>/attempt-N/`: stdout and stderr, `command.json`
-(arguments, exit code, start time and `duration_seconds`), the runner's native results (`.xcresult`, saved
+(arguments with secret values replaced by `[REDACTED]`, exit code, start time and `duration_seconds`), the runner's native results (`.xcresult`, saved
 events, JUnit XML, Jest JSON) and `results.json`. Saving evidence is best effort and never replaces a test
 outcome. See <doc:TestResults> for the report that ties them together.
 

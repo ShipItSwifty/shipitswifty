@@ -23,7 +23,7 @@ struct SnapshotCommand: AsyncParsableCommand {
     @Option(name: .long, help: "Output directory for screenshots")
     var outputDirectory: String?
 
-    @Flag(name: .long, help: "Clear previous screenshots before capture")
+    @Flag(name: .long, help: "Remove existing png/jpg/jpeg files from this run's locale/device directories before capture")
     var clear: Bool = false
 
     func run() async throws {

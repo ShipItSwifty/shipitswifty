@@ -131,7 +131,9 @@ public struct SwiftTestAction: Action {
                 try writeJSON(
                     CommandRecord(
                         arguments: command.command().arguments, exitCode: [String(output.exitCode)], startedAt: started,
-                        durationSeconds: duration), to: directory.appendingPathComponent("command.json"))
+                        durationSeconds: duration,
+                        redactor: context.testEvidence?.redactor ?? ArgumentRedactor(config: context.config)),
+                    to: directory.appendingPathComponent("command.json"))
             }
             lastOutput = output
             if output.exitCode != 0, SwiftPMInfrastructureClassifier().isRetryable(log: output.stdout + output.stderr),

@@ -228,7 +228,7 @@ public struct LintAction: Action {
         var xcodeBuild = XcodeBuild(context: context.shell)
             .option(.scheme(scheme))
             .option(.configuration(configuration))
-            .trailingArgument("analyze")
+            .analyze()
 
         if let workspace = context.config.appWorkspace {
             xcodeBuild = xcodeBuild.workspace(workspace)

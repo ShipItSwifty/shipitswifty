@@ -1277,7 +1277,10 @@ public enum BuiltInSchemaCatalog {
                 "output_directory", description: "Screenshot output directory.",
                 example: .string("./screenshots")),
             .boolean(
-                "clear", description: "Clear previous screenshots before capture.", example: .bool(true)),
+                "clear",
+                description:
+                    "Remove existing png/jpg/jpeg files directly inside this run's locale/device directories before capture. Other files, locales and devices are kept; unsafe output directories are rejected.",
+                example: .bool(true)),
         ]
     }
 
@@ -1349,7 +1352,9 @@ public enum BuiltInSchemaCatalog {
             .string(
                 "directory", description: "Metadata directory to validate.", example: .string("./metadata")),
             .boolean(
-                "fail_on_warnings", description: "Treat warnings as failures when supported.",
+                "fail_on_warnings",
+                description:
+                    "Fail on warnings (empty release notes, name wording advisories) as well as violations. Exit code 50 either way.",
                 example: .bool(true)),
         ]
     }
@@ -1725,10 +1730,10 @@ public enum BuiltInSchemaCatalog {
     private static func playStoreOptions() -> [SchemaField] {
         [
             .string(
-                "aab_path", description: "Path to the .aab file to upload (preferred).",
+                "aab_path", description: "Path to the .aab file to upload. Mutually exclusive with apk_path.",
                 example: .string("./app/build/outputs/bundle/release/app-release.aab")),
             .string(
-                "apk_path", description: "Path to the .apk file to upload.",
+                "apk_path", description: "Path to the .apk file to upload. Mutually exclusive with aab_path.",
                 example: .string("./app/build/outputs/apk/release/app-release.apk")),
             .string(
                 "track", required: true, description: "Google Play distribution track.",
@@ -1743,7 +1748,8 @@ public enum BuiltInSchemaCatalog {
             ),
             .number(
                 "rollout_fraction",
-                description: "Staged rollout fraction (0.0–1.0). Omit for full rollout.",
+                description:
+                    "Staged rollout fraction, greater than 0 and less than 1 (for example 0.1). Omit for a full rollout.",
                 example: .double(0.1)),
             .string(
                 "package_name",

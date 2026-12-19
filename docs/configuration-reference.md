@@ -180,7 +180,7 @@ With `type: manual`, `shipit sign sync` installs the configured `.p12` certifica
 | `devices` | list | `[]` | Simulator device names |
 | `locales` | list | `[en-US]` | Locale identifiers |
 | `scheme` | string | — | Screenshot UI test scheme |
-| `output_directory` | string | `./screenshots` | Output directory |
+| `output_directory` | string | `./screenshots` | Output directory. With `shipit snapshot --clear`, only images in this run's `locale/device/` directories are removed; see [Screenshots](features.md#screenshots). |
 
 ## `metadata`
 
@@ -682,7 +682,7 @@ Platform-specific Android configuration. These values are merged on top of share
 | `keystore_password` | string | — | `ANDROID_KEYSTORE_PASSWORD` | Keystore password |
 | `keystore_alias` | string | — | `ANDROID_KEY_ALIAS` | Key alias in the keystore |
 | `key_password` | string | — | `ANDROID_KEY_PASSWORD` | Key password |
-| `rollout_fraction` | float | — | — | Staged rollout fraction, strictly between 0 and 1 (Play rejects 0 and 1; omit for a full rollout), for `production` track |
+| `rollout_fraction` | float | — | — | Staged rollout fraction, greater than 0 and less than 1 (Play rejects 0 and 1; omit for a full rollout). A `play-store` step's own `rollout_fraction` option overrides it, and the `play-store` CLI inherits it when `--rollout` is omitted. `shipit validate yml` and `--dry-run` both reject an out-of-range value |
 | `gradle_properties` | map | `{}` | — | Extra `-P key=value` properties passed to Gradle |
 | `gradlew_path` | string | — | `SHIPIT_ANDROID__GRADLEW_PATH` | Explicit path to the `gradlew` script (auto-detected when omitted) |
 | `gradle_project_dir` | string | Shipfile directory | `SHIPIT_ANDROID__GRADLE_PROJECT_DIR` | Directory containing the Gradle root project |

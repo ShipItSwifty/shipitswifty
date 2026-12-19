@@ -502,7 +502,7 @@ public struct TestAction: Action {
         let root = URL(
             fileURLWithPath: (context.evidenceRoot.map { $0 + "/test-runs/" } ?? "build/test-runs/") + context.platform.rawValue + "-"
                 + UUID().uuidString)
-        context.testEvidence = TestEvidenceRecorder(root: root)
+        context.testEvidence = TestEvidenceRecorder(root: root, redactor: ArgumentRedactor(config: context.config))
         do {
             let result = try await runRecorded(options: options, context: context)
             if let report = result.report, FileManager.default.fileExists(atPath: root.path) {
@@ -1357,11 +1357,9 @@ public struct TestAction: Action {
         try removeStaleResultBundleIfNeeded(outputPath)
         logger.info("Merging \(inputPaths.count) destination result bundles into '\(outputPath)'")
         do {
-            _ = try await Xcrun(context: context.shell)
-                .tool("xcresulttool")
-                .trailingArguments(["merge", "--output-path", outputPath] + inputPaths)
-                .command()
-                .run(in: context.shell)
+            _ = try await XCResultTool(context: context.shell)
+                .merge(inputPaths, outputPath: outputPath)
+                .run()
             for inputPath in inputPaths {
                 try? FileManager.default.removeItem(atPath: inputPath)
             }

@@ -2,6 +2,7 @@ import AppStoreConnectKit
 import Foundation
 import GoogleAuthKit
 import GooglePlayKit
+import MobileCore
 import SwiftyShell
 import TestCommons
 import Testing
@@ -25,7 +26,9 @@ struct PlayStoreActionTests {
     /// Creates an `ActionContext` for Android with the given working directory and Google Play client.
     private func makeAndroidContext(
         workingDirectory: String,
-        googlePlay: GooglePlayClient
+        googlePlay: GooglePlayClient?,
+        androidRolloutFraction: Double? = nil,
+        androidBuildSystem: AppFramework = .native
     ) -> ActionContext {
         let executor = MockExecutor { _, _ in ShellOutput(stdout: "", stderr: "", exitCode: 0) }
         let shell = ShellContext(executor: executor, workingDirectory: workingDirectory)
@@ -37,9 +40,11 @@ struct PlayStoreActionTests {
             ascIssuerID: "mock-issuer-id",
             ascPrivateKeyData: nil,
             platform: .android,
+            androidBuildSystem: androidBuildSystem,
             androidModule: "app",
             androidBuildVariant: "release",
-            androidPackageName: "com.example.mock"
+            androidPackageName: "com.example.mock",
+            androidRolloutFraction: androidRolloutFraction
         )
         let logger = Logger.forType(subsystem: "ShipItSwiftyTests", ActionContext.self)
         #if os(macOS)
@@ -203,5 +208,204 @@ struct PlayStoreActionTests {
 
         #expect(result.versionCode == 99)
         #expect(result.track == "beta")
+    }
+
+    // MARK: - Plan
+
+    @Test(
+        "plan rejects an out-of-range rollout before credentials are checked",
+        arguments: [0.0, 1.0, -0.5, 1.5, Double.nan, Double.infinity]
+    )
+    func planRejectsInvalidRollout(fraction: Double) async throws {
+        let scratch = try TemporaryDirectory(prefix: "PlayStoreTests")
+        defer { try? scratch.remove() }
+        let context = makeAndroidContext(workingDirectory: scratch.url.path, googlePlay: nil)
+        let options = PlayStoreAction.Options(track: "internal", rolloutFraction: fraction)
+
+        let planError = #expect(throws: ShipItError.self) {
+            _ = try PlayStoreAction.plan(options: options, context: context)
+        }
+        #expect(planError?.errorDescription?.contains("rollout") == true)
+
+        let runError = await #expect(throws: ShipItError.self) {
+            _ = try await PlayStoreAction().run(with: options, context: context)
+        }
+        #expect(runError?.errorDescription?.contains("rollout") == true)
+        #expect(runError?.errorDescription?.contains("credentials") == false)
+    }
+
+    @Test("plan maps a staged fraction to an in-progress release")
+    func planStagedRollout() throws {
+        let scratch = try TemporaryDirectory(prefix: "PlayStoreTests")
+        defer { try? scratch.remove() }
+        let context = makeAndroidContext(workingDirectory: scratch.url.path, googlePlay: nil)
+
+        let plan = try PlayStoreAction.plan(
+            options: .init(track: "internal", rolloutFraction: 0.25), context: context)
+
+        #expect(plan.rolloutFraction == 0.25)
+        #expect(plan.releaseStatus == .inProgress)
+    }
+
+    @Test("plan inherits the configured rollout fraction when the option is omitted")
+    func planInheritsConfiguredRollout() throws {
+        let scratch = try TemporaryDirectory(prefix: "PlayStoreTests")
+        defer { try? scratch.remove() }
+        let context = makeAndroidContext(
+            workingDirectory: scratch.url.path, googlePlay: nil, androidRolloutFraction: 0.5)
+
+        let plan = try PlayStoreAction.plan(options: .init(track: "production"), context: context)
+
+        #expect(plan.rolloutFraction == 0.5)
+        #expect(plan.releaseStatus == .inProgress)
+    }
+
+    @Test("plan validates a configured rollout fraction too")
+    func planRejectsInvalidConfiguredRollout() throws {
+        let scratch = try TemporaryDirectory(prefix: "PlayStoreTests")
+        defer { try? scratch.remove() }
+        let context = makeAndroidContext(
+            workingDirectory: scratch.url.path, googlePlay: nil, androidRolloutFraction: 1.0)
+
+        #expect(throws: ShipItError.self) {
+            _ = try PlayStoreAction.plan(options: .init(track: "production"), context: context)
+        }
+    }
+
+    @Test("plan is a full rollout without an option or configured fraction")
+    func planFullRollout() throws {
+        let scratch = try TemporaryDirectory(prefix: "PlayStoreTests")
+        defer { try? scratch.remove() }
+        let context = makeAndroidContext(workingDirectory: scratch.url.path, googlePlay: nil)
+
+        let plan = try PlayStoreAction.plan(options: .init(track: "production"), context: context)
+
+        #expect(plan.rolloutFraction == nil)
+        #expect(plan.releaseStatus == .completed)
+        #expect(plan.packageName == "com.example.mock")
+    }
+
+    @Test("plan rejects aab_path and apk_path together")
+    func planRejectsBothArtifacts() throws {
+        let scratch = try TemporaryDirectory(prefix: "PlayStoreTests")
+        defer { try? scratch.remove() }
+        let context = makeAndroidContext(workingDirectory: scratch.url.path, googlePlay: nil)
+
+        let error = #expect(throws: ShipItError.self) {
+            _ = try PlayStoreAction.plan(
+                options: .init(aabPath: "a.aab", apkPath: "a.apk", track: "internal"), context: context)
+        }
+        #expect(error?.errorDescription?.contains("mutually exclusive") == true)
+    }
+
+    @Test("plan rejects a blank track and a missing track")
+    func planRejectsBlankTrack() throws {
+        let scratch = try TemporaryDirectory(prefix: "PlayStoreTests")
+        defer { try? scratch.remove() }
+        let context = makeAndroidContext(workingDirectory: scratch.url.path, googlePlay: nil)
+
+        #expect(throws: ShipItError.self) {
+            _ = try PlayStoreAction.plan(options: .init(track: "   "), context: context)
+        }
+        #expect(throws: ShipItError.self) {
+            _ = try PlayStoreAction.plan(options: .init(), context: context)
+        }
+    }
+
+    @Test("plan rejects a blank release note language and sorts the locales")
+    func planReleaseNoteLocales() throws {
+        let scratch = try TemporaryDirectory(prefix: "PlayStoreTests")
+        defer { try? scratch.remove() }
+        let context = makeAndroidContext(workingDirectory: scratch.url.path, googlePlay: nil)
+
+        #expect(throws: ShipItError.self) {
+            _ = try PlayStoreAction.plan(
+                options: .init(track: "internal", releaseNotes: [" ": "x"]), context: context)
+        }
+
+        let plan = try PlayStoreAction.plan(
+            options: .init(track: "internal", releaseNotes: ["fr-FR": "b", "en-US": "a"]),
+            context: context)
+        #expect(plan.releaseNotesLocales == ["en-US", "fr-FR"])
+    }
+
+    @Test("run reports missing credentials once the plan is valid")
+    func runReportsMissingCredentials() async throws {
+        let scratch = try TemporaryDirectory(prefix: "PlayStoreTests")
+        defer { try? scratch.remove() }
+        let context = makeAndroidContext(workingDirectory: scratch.url.path, googlePlay: nil)
+
+        let error = await #expect(throws: ShipItError.self) {
+            _ = try await PlayStoreAction().run(with: .init(track: "internal"), context: context)
+        }
+        #expect(error?.errorDescription?.contains("credentials") == true)
+    }
+
+    @Test("plan reports an existing explicit artifact")
+    func planExplicitExistingArtifact() throws {
+        let scratch = try TemporaryDirectory(prefix: "PlayStoreTests")
+        defer { try? scratch.remove() }
+        let artifact = scratch.url.appendingPathComponent("release.apk")
+        try Data("fake-apk".utf8).write(to: artifact)
+        let context = makeAndroidContext(workingDirectory: scratch.url.path, googlePlay: nil)
+
+        let plan = try PlayStoreAction.plan(
+            options: .init(apkPath: "release.apk", track: "internal"), context: context)
+
+        #expect(plan.artifactKind == .apk)
+        #expect(plan.artifactSource == .explicit)
+        #expect(plan.artifactExists)
+        #expect(plan.artifactPath == (scratch.url.path as NSString).appendingPathComponent("release.apk"))
+    }
+
+    @Test("plan reports a missing explicit artifact without failing")
+    func planExplicitMissingArtifact() throws {
+        let scratch = try TemporaryDirectory(prefix: "PlayStoreTests")
+        defer { try? scratch.remove() }
+        let context = makeAndroidContext(workingDirectory: scratch.url.path, googlePlay: nil)
+
+        let plan = try PlayStoreAction.plan(
+            options: .init(aabPath: "missing.aab", track: "internal"), context: context)
+
+        #expect(plan.artifactKind == .aab)
+        #expect(plan.artifactSource == .explicit)
+        #expect(!plan.artifactExists)
+    }
+
+    @Test("plan reports the conventional artifact path and whether it exists")
+    func planConventionalArtifact() throws {
+        let scratch = try TemporaryDirectory(prefix: "PlayStoreTests")
+        defer { try? scratch.remove() }
+        let context = makeAndroidContext(workingDirectory: scratch.url.path, googlePlay: nil)
+
+        let missing = try PlayStoreAction.plan(options: .init(track: "internal"), context: context)
+        #expect(missing.artifactSource == .conventional)
+        #expect(missing.artifactKind == .aab)
+        #expect(!missing.artifactExists)
+        #expect(missing.artifactPath.hasSuffix("app/build/outputs/bundle/release/app-release.aab"))
+
+        let aabURL = URL(fileURLWithPath: missing.artifactPath)
+        try FileManager.default.createDirectory(
+            at: aabURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("fake-aab".utf8).write(to: aabURL)
+
+        let found = try PlayStoreAction.plan(options: .init(track: "internal"), context: context)
+        #expect(found.artifactExists)
+    }
+
+    @Test("run fails with the path and source when the artifact is missing")
+    func runNamesMissingArtifact() async throws {
+        let scratch = try TemporaryDirectory(prefix: "PlayStoreTests")
+        defer { try? scratch.remove() }
+        let stub = try StubbedURLSession { _ in .empty() }
+        defer { stub.invalidate() }
+        let context = makeAndroidContext(
+            workingDirectory: scratch.url.path, googlePlay: makeGooglePlayClient(session: stub.session))
+
+        let error = await #expect(throws: ShipItError.self) {
+            _ = try await PlayStoreAction().run(with: .init(track: "internal"), context: context)
+        }
+        #expect(error?.errorDescription?.contains("not found") == true)
+        #expect(error?.errorDescription?.contains("conventional") == true)
     }
 }

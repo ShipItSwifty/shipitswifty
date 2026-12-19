@@ -285,7 +285,7 @@ public struct ResolvedConfig: Sendable {
     /// Android application package name (e.g. `com.example.myapp`).
     public let androidPackageName: String?
 
-    /// Staged rollout fraction (0.0–1.0). `nil` means full rollout.
+    /// Staged rollout fraction, greater than 0 and less than 1. `nil` means full rollout.
     public let androidRolloutFraction: Double?
 
     /// Additional Gradle `-P` project properties.
