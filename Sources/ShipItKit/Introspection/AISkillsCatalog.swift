@@ -36,11 +36,36 @@ public enum AISkillsCatalog {
         customActions,
         testWorkflows,
         investigateTestFailures,
+        storeReleasePreflight,
     ]
 
     public static func skill(id: String) -> AISkill? {
         all.first { $0.id == id }
     }
+
+    private static let storeReleasePreflight = AISkill(
+        id: "store-release-preflight",
+        title: "Preflight a store release",
+        summary: "Validate, preview and read back an App Store or Google Play release before publishing.",
+        content: """
+            # Preflight a store release
+
+            1. Validate the Shipfile: `shipit validate yml`.
+            2. Validate the metadata files strictly, so warnings fail too:
+               `shipit validate metadata --directory metadata --fail-on-warnings`.
+            3. Preview the App Store metadata push. Nothing is sent, and the preview shows the plan the
+               real run would follow: `shipit metadata --push --dry-run --output json`.
+            4. Preview the Google Play upload:
+               `shipit play-store --aab app-release.aab --track internal --dry-run --output json`.
+            5. Read back what the previews report: the artifact source, the track, and the rollout
+               fraction. Confirm the artifact is the one you intend to ship. A rollout fraction is
+               greater than 0 and less than 1; leave it out for a full rollout.
+            6. Stop here and report what you found. Run the real push, upload or submission only when
+               the user asked you to publish.
+
+            Full detail: docs/features.md, docs/configuration-reference.md
+            """
+    )
 
     private static let testWorkflows = AISkill(
         id: "test-workflows",
