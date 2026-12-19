@@ -174,12 +174,18 @@ struct AICommandParsingTests {
     func storeReleasePreflightCommandsParse() throws {
         #expect(AISkillsCatalog.all.count == 8)
         let skill = try #require(AISkillsCatalog.skill(id: "store-release-preflight"))
-        let show = try ShipItCLI.parseAsRoot(["ai", "skills", "show", skill.id]) as! AISkillsShowCommand
+        let show = try #require(try ShipItCLI.parseAsRoot(["ai", "skills", "show", skill.id]) as? AISkillsShowCommand)
         #expect(show.id == skill.id)
 
         let commands = skill.content.split(separator: "`").map(String.init).filter { $0.hasPrefix("shipit ") }
         #expect(commands.count == 4)
-        for command in commands {
+        #if os(macOS)
+        let parseable = commands
+        #else
+        // The metadata commands are macOS-only, so only the cross-platform ones parse on Linux.
+        let parseable = commands.filter { !$0.hasPrefix("shipit validate metadata") && !$0.hasPrefix("shipit metadata") }
+        #endif
+        for command in parseable {
             let arguments = command.split(separator: " ").dropFirst().map(String.init)
             _ = try ShipItCLI.parseAsRoot(arguments)
         }
