@@ -1346,7 +1346,9 @@ public enum BuiltInSchemaCatalog {
             .string(
                 "directory", description: "Metadata directory to validate.", example: .string("./metadata")),
             .boolean(
-                "fail_on_warnings", description: "Treat warnings as failures when supported.",
+                "fail_on_warnings",
+                description:
+                    "Fail on warnings (empty release notes, name wording advisories) as well as violations. Exit code 50 either way.",
                 example: .bool(true)),
         ]
     }

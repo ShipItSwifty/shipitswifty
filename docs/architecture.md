@@ -284,7 +284,7 @@ public enum ShipItError: Error, Sendable {
     case screenshotCaptureFailed(device: String, locale: String, reason: String)
 
     // Metadata/Precheck — exit 50
-    case precheckFailed(violations: [String])
+    case precheckFailed(violations: [String], warnings: [String])
 
     // Config/General — exit 2
     case invalidConfiguration(reason: String)

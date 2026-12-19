@@ -134,17 +134,9 @@ struct ValidateMetadataCommand: AsyncParsableCommand {
                         ActionResultEnvelope(
                             action: "validate",
                             status: "success",
-                            payload: .object([
-                                "mode": .string("metadata"),
-                                "issues": .array(
-                                    result.warnings.map {
-                                        .object([
-                                            "severity": .string("warning"),
-                                            "code": .string("METADATA_WARNING"),
-                                            "message": .string($0),
-                                        ])
-                                    }),
-                            ])
+                            payload: validateMetadataPayload(
+                                violations: result.violations, warnings: result.warnings,
+                                failOnWarnings: failOnWarnings)
                         )))
             case .human:
                 outputResult(
@@ -154,24 +146,16 @@ struct ValidateMetadataCommand: AsyncParsableCommand {
         } catch let error as ShipItError {
             switch global.output {
             case .json:
-                if case .precheckFailed(let violations) = error {
+                if case .precheckFailed(let violations, let warnings) = error {
                     let reporter = JSONReporter()
                     print(
                         try reporter.encode(
                             ActionResultEnvelope(
                                 action: "validate",
                                 status: "failure",
-                                payload: .object([
-                                    "mode": .string("metadata"),
-                                    "issues": .array(
-                                        violations.map {
-                                            .object([
-                                                "severity": .string("error"),
-                                                "code": .string("METADATA_VIOLATION"),
-                                                "message": .string($0),
-                                            ])
-                                        }),
-                                ])
+                                payload: validateMetadataPayload(
+                                    violations: violations, warnings: warnings,
+                                    failOnWarnings: failOnWarnings)
                             )))
                 } else {
                     outputError(action: "validate metadata", error: error, format: global.output, colorMode: global.effectiveColorMode)
@@ -398,6 +382,8 @@ struct ValidateAllCommand: AsyncParsableCommand {
 
         // --- Stage 2: metadata ---
         if global.output == .human { formatter.print("Stage 2/3: validate metadata") }
+        var currentStage = "metadata"
+        var metadataPayload: JSONValue?
         do {
             let config = try await resolveRequiredConfig(
                 global: global,
@@ -406,8 +392,15 @@ struct ValidateAllCommand: AsyncParsableCommand {
             let context = try await buildActionContext(config: config, verbose: global.verbose)
             let precheckOptions = PrecheckAction.Options(
                 directory: directory, failOnWarnings: failOnWarnings ? true : nil)
-            _ = try await PrecheckAction().run(with: precheckOptions, context: context)
-            if global.output == .human { formatter.printSuccess("metadata: passed") }
+            let metadataResult = try await PrecheckAction().run(with: precheckOptions, context: context)
+            metadataPayload = validateMetadataPayload(
+                violations: metadataResult.violations, warnings: metadataResult.warnings,
+                failOnWarnings: failOnWarnings)
+            if global.output == .human {
+                for warning in metadataResult.warnings { formatter.printWarning(warning) }
+                formatter.printSuccess("metadata: passed")
+            }
+            currentStage = "archive"
 
             // --- Stage 3: archive ---
             if global.output == .human { formatter.print("Stage 3/3: validate archive") }
@@ -432,6 +425,7 @@ struct ValidateAllCommand: AsyncParsableCommand {
                             payload: .object([
                                 "mode": .string("all"),
                                 "stages": .array([.string("yml"), .string("metadata"), .string("archive")]),
+                                "metadata": metadataPayload ?? .null,
                                 "archive": validateArchivePayload(result: archiveResult),
                                 "yml": validateYmlPayload(report: ymlReport),
                             ])
@@ -444,16 +438,23 @@ struct ValidateAllCommand: AsyncParsableCommand {
             switch global.output {
             case .json:
                 let reporter = JSONReporter()
+                var failureFields: [String: JSONValue] = [
+                    "mode": .string("all"),
+                    "failedStage": .string(stageForError(error, runningStage: currentStage)),
+                    "error": .string(error.errorDescription ?? error.localizedDescription),
+                ]
+                if case .precheckFailed(let violations, let warnings) = error {
+                    failureFields["metadata"] = validateMetadataPayload(
+                        violations: violations, warnings: warnings, failOnWarnings: failOnWarnings)
+                } else if let metadataPayload {
+                    failureFields["metadata"] = metadataPayload
+                }
                 print(
                     try reporter.encode(
                         ActionResultEnvelope(
                             action: "validate",
                             status: "failure",
-                            payload: .object([
-                                "mode": .string("all"),
-                                "failedStage": .string(stageForError(error)),
-                                "error": .string(error.errorDescription ?? error.localizedDescription),
-                            ])
+                            payload: .object(failureFields)
                         )))
             case .human:
                 outputError(action: "validate all", error: error, format: global.output, colorMode: global.effectiveColorMode)
@@ -493,11 +494,11 @@ struct ValidateAllCommand: AsyncParsableCommand {
         }
     }
 
-    private func stageForError(_ error: ShipItError) -> String {
+    private func stageForError(_ error: ShipItError, runningStage: String) -> String {
         switch error {
         case .precheckFailed: return "metadata"
         case .validateArchiveFailed: return "archive"
-        default: return "unknown"
+        default: return runningStage
         }
     }
 }
@@ -524,6 +525,29 @@ private func validateYmlPayload(report: ValidationReport) -> JSONValue {
 }
 
 #if os(macOS)
+/// Builds the `validate metadata` JSON payload: violations (errors) first, then warnings.
+func validateMetadataPayload(violations: [String], warnings: [String], failOnWarnings: Bool) -> JSONValue {
+    let violationIssues: [JSONValue] = violations.map {
+        .object([
+            "severity": .string("error"),
+            "code": .string("METADATA_VIOLATION"),
+            "message": .string($0),
+        ])
+    }
+    let warningIssues: [JSONValue] = warnings.map {
+        .object([
+            "severity": .string("warning"),
+            "code": .string("METADATA_WARNING"),
+            "message": .string($0),
+        ])
+    }
+    return .object([
+        "mode": .string("metadata"),
+        "failOnWarnings": .bool(failOnWarnings),
+        "issues": .array(violationIssues + warningIssues),
+    ])
+}
+
 private func validateArchivePayload(result: ValidateArchiveAction.Result) -> JSONValue {
     var fields: [String: JSONValue] = [
         "mode": .string("archive"),

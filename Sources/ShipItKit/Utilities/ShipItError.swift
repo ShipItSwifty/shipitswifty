@@ -57,8 +57,9 @@ public enum ShipItError: Error, Sendable {
 
     // MARK: - Metadata / Precheck (exit 50)
 
-    /// One or more metadata fields failed App Store guideline validation.
-    case precheckFailed(violations: [String])
+    /// Metadata failed validation: `violations` are blocking, `warnings` are advisories that
+    /// fail the run only when warnings are treated as failures.
+    case precheckFailed(violations: [String], warnings: [String])
 
     /// Archive, IPA, or app bundle failed readiness validation for App Store upload.
     case validateArchiveFailed(issues: [String])
@@ -101,7 +102,10 @@ extension ShipItError: LocalizedError {
             return "Upload failed for \(asset): \(reason)"
         case .screenshotCaptureFailed(let device, let locale, let reason):
             return "Screenshot capture failed on \(device) (\(locale)): \(reason)"
-        case .precheckFailed(let violations):
+        case .precheckFailed(let violations, let warnings):
+            if violations.isEmpty {
+                return "Precheck failed on warnings (--fail-on-warnings):\n" + warnings.joined(separator: "\n")
+            }
             return "Precheck failed with violations:\n" + violations.joined(separator: "\n")
         case .validateArchiveFailed(let issues):
             return "Archive validation failed:\n" + issues.joined(separator: "\n")
