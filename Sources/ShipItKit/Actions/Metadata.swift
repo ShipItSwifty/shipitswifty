@@ -83,11 +83,30 @@ public struct MetadataAction: Action {
         /// Path to the metadata directory.
         public let directory: String
 
+        /// The App Store version the push synced to. `nil` for a pull.
+        public let appStoreVersionID: String?
+
+        /// Whether the synced version was submitted for App Review. Always `false` for a pull.
+        public let submittedForReview: Bool
+
+        /// The review submission App Store Connect created. `nil` unless submitted.
+        public let reviewSubmissionID: String?
+
         /// Creates a `Result`.
-        public init(localesProcessed: Int, operation: String, directory: String) {
+        public init(
+            localesProcessed: Int,
+            operation: String,
+            directory: String,
+            appStoreVersionID: String? = nil,
+            submittedForReview: Bool = false,
+            reviewSubmissionID: String? = nil
+        ) {
             self.localesProcessed = localesProcessed
             self.operation = operation
             self.directory = directory
+            self.appStoreVersionID = appStoreVersionID
+            self.submittedForReview = submittedForReview
+            self.reviewSubmissionID = reviewSubmissionID
         }
     }
 
@@ -127,9 +146,7 @@ public struct MetadataAction: Action {
         let directory = plan.directory
         logger.info("Pushing metadata from '\(directory)'")
 
-        guard FileManager.default.fileExists(atPath: directory) else {
-            throw ShipItError.invalidConfiguration(reason: "Metadata directory not found: \(directory)")
-        }
+        try Self.preflightPush(directory: directory)
 
         guard let bundleID = context.config.bundleID else {
             throw ShipItError.invalidConfiguration(
@@ -148,19 +165,70 @@ public struct MetadataAction: Action {
             )
         }
 
+        var reviewSubmissionID: String?
         if plan.submitForReview {
-            _ = try await mappingASCErrors {
-                try await releaseService.submitForReview(
-                    bundleID: bundleID,
-                    automaticRelease: plan.automaticRelease,
-                    phasedRelease: plan.phasedRelease,
-                    resolveVersionString: resolveVersion
+            do {
+                let submission = try await mappingASCErrors {
+                    try await releaseService.submitForReview(
+                        bundleID: bundleID,
+                        automaticRelease: plan.automaticRelease,
+                        phasedRelease: plan.phasedRelease,
+                        resolveVersionString: resolveVersion
+                    )
+                }
+                reviewSubmissionID = submission.reviewSubmissionID
+                if let syncedID = syncResult.appStoreVersionID, syncedID != submission.appStoreVersionID {
+                    logger.error(
+                        "Submitted version '\(submission.appStoreVersionID)' differs from synced version '\(syncedID)'")
+                }
+            } catch {
+                let versionID = syncResult.appStoreVersionID ?? "unknown"
+                logger.error(
+                    "Metadata sync completed for \(syncResult.localesProcessed) locale(s) on version '\(versionID)'; submission for review failed: \(error.localizedDescription)"
                 )
+                throw error
             }
         }
 
         logger.info("Pushed metadata for \(syncResult.localesProcessed) locale(s)")
-        return Result(localesProcessed: syncResult.localesProcessed, operation: "push", directory: directory)
+        return Result(
+            localesProcessed: syncResult.localesProcessed,
+            operation: "push",
+            directory: directory,
+            appStoreVersionID: syncResult.appStoreVersionID,
+            submittedForReview: reviewSubmissionID != nil,
+            reviewSubmissionID: reviewSubmissionID
+        )
+    }
+
+    /// Rejects a push that would send nothing or cannot read its input, before any remote call.
+    ///
+    /// Errors name the locale and file, never file contents.
+    static func preflightPush(directory: String) throws {
+        let snapshot = try MetadataDirectorySnapshot.read(directory: directory)
+        guard !snapshot.locales.isEmpty else {
+            throw ShipItError.invalidConfiguration(
+                reason: "Metadata directory has no locale directories: \(directory)")
+        }
+
+        var hasValue = false
+        for locale in snapshot.locales {
+            for field in MetadataField.allCases {
+                switch locale.state(of: field) {
+                case .unreadable:
+                    throw ShipItError.invalidConfiguration(
+                        reason: "Metadata file cannot be read: \(locale.locale)/\(field.fileName)")
+                case .value:
+                    hasValue = true
+                case .absent, .empty:
+                    break
+                }
+            }
+        }
+        guard hasValue else {
+            throw ShipItError.invalidConfiguration(
+                reason: "Metadata directory has no non-empty fields in any locale: \(directory)")
+        }
     }
 }
 #endif
