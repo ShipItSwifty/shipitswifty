@@ -129,6 +129,7 @@ This document covers the planned feature surface, current v1 scope, the long-ter
 |---|---|
 | **Capture** | Launch simulators per device/locale matrix, run UI test suite |
 | **Organize** | Sort into `locale/device/` matching ASC upload format |
+| **Clear** | `--clear` / `clear: true` removes only `png`, `jpg` and `jpeg` files directly inside this run's `locale/device/` directories. Other files, locales and devices are kept. A symlinked capture directory, an invalid locale or device name, or an output directory that is the filesystem root, the home directory, the working directory, the project root or an ancestor of those is rejected before any capture. |
 | **Frame** | Overlay device bezels; fallback copy if `frameit` unavailable |
 | **Upload** | Batch upload to ASC per locale/display size |
 | **Diff** | Visual diff against previously uploaded screenshots |
