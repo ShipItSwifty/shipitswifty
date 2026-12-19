@@ -143,7 +143,22 @@ extension MetadataAction {
                     severity: .error,
                     path: "$",
                     message: "This action requires app.bundle_id or SHIPIT_APP__BUNDLE_ID.")
-            }
+            },
+            ActionValidationRule { ctx in
+                func flag(_ key: String) -> Bool?? {
+                    switch ctx.options[key] {
+                    case nil: return .some(nil)
+                    case .bool(let value)?: return .some(value)
+                    default: return nil
+                    }
+                }
+                guard let pull = flag("pull"), let push = flag("push"), let submit = flag("submit_for_review")
+                else { return nil }
+                guard
+                    let reason = MetadataPlan.directionError(pull: pull, push: push, submitForReview: submit)
+                else { return nil }
+                return ValidationIssue(severity: .error, path: ".options", message: reason)
+            },
         ]
     }
 }

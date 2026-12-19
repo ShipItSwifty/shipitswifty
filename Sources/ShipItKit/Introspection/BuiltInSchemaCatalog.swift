@@ -1322,13 +1322,19 @@ public enum BuiltInSchemaCatalog {
 
     private static func metadataOptions() -> [SchemaField] {
         [
-            .boolean("pull", description: "Pull metadata from App Store Connect.", example: .bool(true)),
             .boolean(
-                "push", description: "Push local metadata to App Store Connect.", example: .bool(true)),
+                "pull",
+                description:
+                    "Pull metadata from App Store Connect. The default when neither pull nor push is set. Cannot combine with push: true; pull: false without push: true is an error.",
+                example: .bool(true)),
+            .boolean(
+                "push", description: "Push local metadata to App Store Connect. The only way to write; must be true.", example: .bool(true)),
             .string(
                 "directory", description: "Local metadata directory.", example: .string("./metadata")),
             .boolean(
-                "submit_for_review", description: "Submit for review after pushing metadata.",
+                "submit_for_review",
+                description:
+                    "Submit for review after pushing metadata. Setting it true on a pull is an error; an inherited config value is ignored on pull.",
                 example: .bool(true)),
             .boolean(
                 "automatic_release", description: "Automatically release after approval.",

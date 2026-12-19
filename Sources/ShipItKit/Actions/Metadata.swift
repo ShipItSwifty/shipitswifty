@@ -54,7 +54,7 @@ public struct MetadataAction: Action {
         /// Creates `Options` for the metadata action.
         ///
         /// Set `pull: true` to download metadata from ASC, `push: true` to upload.
-        /// Defaults to pull if neither is set.
+        /// Defaults to pull if neither is set. `pull: false` alone, or both set, is an error.
         public init(
             pull: Bool? = nil,
             push: Bool? = nil,
@@ -92,14 +92,13 @@ public struct MetadataAction: Action {
     }
 
     public func run(with options: Options, context: ActionContext) async throws -> Result {
-        let directory = options.directory ?? context.config.metadataDirectory
-        let isPush = options.push ?? false
-        let isPull = options.pull ?? !isPush
+        let plan = try MetadataPlan.resolve(options: options, config: context.config)
 
-        if isPull {
-            return try await pullMetadata(to: directory, context: context)
-        } else {
-            return try await pushMetadata(from: directory, options: options, context: context)
+        switch plan.operation {
+        case .pull:
+            return try await pullMetadata(to: plan.directory, context: context)
+        case .push:
+            return try await pushMetadata(plan: plan, context: context)
         }
     }
 
@@ -124,7 +123,8 @@ public struct MetadataAction: Action {
         return Result(localesProcessed: syncResult.localesProcessed, operation: "pull", directory: directory)
     }
 
-    private func pushMetadata(from directory: String, options: Options, context: ActionContext) async throws -> Result {
+    private func pushMetadata(plan: MetadataPlan, context: ActionContext) async throws -> Result {
+        let directory = plan.directory
         logger.info("Pushing metadata from '\(directory)'")
 
         guard FileManager.default.fileExists(atPath: directory) else {
@@ -148,13 +148,12 @@ public struct MetadataAction: Action {
             )
         }
 
-        let shouldSubmit = options.submitForReview ?? context.config.submitForReview
-        if shouldSubmit {
+        if plan.submitForReview {
             _ = try await mappingASCErrors {
                 try await releaseService.submitForReview(
                     bundleID: bundleID,
-                    automaticRelease: options.automaticRelease ?? context.config.automaticRelease,
-                    phasedRelease: options.phasedRelease ?? context.config.phasedRelease,
+                    automaticRelease: plan.automaticRelease,
+                    phasedRelease: plan.phasedRelease,
                     resolveVersionString: resolveVersion
                 )
             }
