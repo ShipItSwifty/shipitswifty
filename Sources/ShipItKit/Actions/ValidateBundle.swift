@@ -27,8 +27,11 @@ public struct ValidateBundleAction: Action {
     public init() {}
 
     /// Configuration for the validate_bundle action.
+    ///
+    /// Without `aabPath` or `apkPath`, a workflow run validates the artifact an earlier `archive` or
+    /// `build` step reported; otherwise the conventional output path of the configured build system.
     public struct Options: Codable, Sendable {
-        /// Path to the `.aab` file to validate.
+        /// Path to the `.aab` file to validate. Wins over `apkPath` when both are set.
         public var aabPath: String?
 
         /// Path to the `.apk` file to validate.
@@ -121,46 +124,15 @@ public struct ValidateBundleAction: Action {
     }
 
     public func run(with options: Options, context: ActionContext) async throws -> Result {
-        // Resolve target path — fall back to build-system defaults when no explicit path given
-        let targetPath: String
-        let isAAB: Bool
-
-        if let aab = options.aabPath {
-            targetPath = aab
-            isAAB = true
-        } else if let apk = options.apkPath {
-            targetPath = apk
-            isAAB = false
-        } else {
-            // Auto-discover well-known paths for the resolved Android build system.
-            let buildSystem = context.config.androidBuildSystem
-            switch buildSystem {
-            case .flutter:
-                targetPath = CrossPlatformArtifactPaths.flutterAAB(
-                    flavor: context.config.androidGradleProperties["flavor"],
-                    variant: context.config.androidBuildVariant
-                )
-                isAAB = true
-            case .reactNative:
-                targetPath = CrossPlatformArtifactPaths.reactNativeAAB(variant: context.config.androidBuildVariant)
-                isAAB = true
-            default:
-                targetPath = CrossPlatformArtifactPaths.nativeAAB(
-                    module: context.config.androidModule,
-                    variant: context.config.androidBuildVariant
-                )
-                isAAB = true
-                logger.info("Auto-discovered native AAB path: \(targetPath)")
-            }
-        }
-
-        let workingDirectory = context.shell.workingDirectory ?? FileManager.default.currentDirectoryPath
-        let resolvedTargetPath: String
-        if (targetPath as NSString).isAbsolutePath {
-            resolvedTargetPath = targetPath
-        } else {
-            resolvedTargetPath = (workingDirectory as NSString).appendingPathComponent(targetPath)
-        }
+        let artifact = try AndroidArtifactResolver.resolve(
+            aabPath: options.aabPath,
+            apkPath: options.apkPath,
+            actionName: Self.name,
+            context: context
+        )
+        let resolvedTargetPath = artifact.path
+        let isAAB = artifact.kind == .aab
+        logger.info("ValidateBundle: \(artifact.source.rawValue) artifact '\(resolvedTargetPath)'")
 
         guard FileManager.default.fileExists(atPath: resolvedTargetPath) else {
             throw ShipItError.invalidConfiguration(

@@ -23,7 +23,7 @@ struct ArchiveActionFlutterTests {
 
         let captured = commands()
         #expect(captured.contains { $0.contains("flutter") && $0.contains("appbundle") })
-        #expect(result.aabPath == "build/app/outputs/bundle/release/app-release.aab")
+        #expect(result.aabPath == absoluteInCurrentDirectory("build/app/outputs/bundle/release/app-release.aab"))
         #expect(result.archivePath == nil)
         #expect(result.ipaPath == nil)
     }
@@ -44,7 +44,7 @@ struct ArchiveActionFlutterTests {
             context: context
         )
 
-        #expect(result.aabPath == "build/app/outputs/bundle/freeRelease/app-free-release.aab")
+        #expect(result.aabPath == absoluteInCurrentDirectory("build/app/outputs/bundle/freeRelease/app-free-release.aab"))
     }
 
     @Test("Flutter iOS archive runs flutter build ipa and returns IPA directory path")
@@ -97,7 +97,7 @@ struct ArchiveActionFlutterTests {
         let captured = commands()
         #expect(captured.contains { $0.contains("npx") && $0.contains("react-native") && $0.contains("build-android") })
         #expect(captured.contains { $0.contains("--tasks bundleRelease") })
-        #expect(result.aabPath == "android/app/build/outputs/bundle/release/app-release.aab")
+        #expect(result.aabPath == absoluteInCurrentDirectory("android/app/build/outputs/bundle/release/app-release.aab"))
     }
 
     @Test("React Native Android archive falls back to gradlew when RN build-android is unavailable")
@@ -138,7 +138,7 @@ struct ArchiveActionFlutterTests {
         let captured = commands()
         #expect(captured.contains { $0.contains("npx") && $0.contains("build-android") })
         #expect(captured.contains { $0.contains("./android/gradlew") && $0.contains(":app:bundleRelease") })
-        #expect(result.aabPath == "android/app/build/outputs/bundle/release/app-release.aab")
+        #expect(result.aabPath == aabPath.standardizedFileURL.path)
     }
 
     #if os(macOS)

@@ -752,7 +752,7 @@ public struct AISessionBuilder: Sendable {
                     "The default Android beta workflow is: lint → test → archive (bundleRelease) → validate bundle → play-store.",
                     "When the workflow includes Android instrumented tests, prefer explicit `devices` config so ShipIt can boot the intended AVD locally (`strategy: named_emulators`) or use Gradle Managed Devices in CI. On local interactive runs, ShipIt can fall back to prompting for another available AVD when the configured one is unavailable.",
                     "The `track` option is REQUIRED on the play-store step (e.g. options: { track: internal }). Valid tracks: internal, alpha, beta, production.",
-                    "validate_bundle auto-discovers the conventional AAB path for native Gradle, Flutter, and React Native projects when no explicit path is provided.",
+                    "Inside one workflow run, validate_bundle and play-store use the AAB (else APK) that the archive (or build) step reported; no aab_path is needed. Outside a workflow they use the conventional output path. Set aab_path only when the run produces several artifacts or when uploading a file built in another job.",
                     "Google Play credentials (GOOGLE_PLAY_SERVICE_ACCOUNT_JSON) are required for Play Store upload.",
                     "Android signing requires SHIPIT_ANDROID__KEYSTORE_PATH, SHIPIT_ANDROID__KEYSTORE_PASSWORD, SHIPIT_ANDROID__KEY_ALIAS, SHIPIT_ANDROID__KEY_PASSWORD.",
                     "Ask which track to target before generating the workflow.",

@@ -28,6 +28,13 @@ public struct ActionContext: Sendable {
     public var evidenceRoot: String? = nil
     /// Instrumented Android evidence is restricted to devices claimed by this run.
     var androidTestSerials: [String]? = nil
+
+    /// Android artifacts produced earlier in this workflow run.
+    ///
+    /// `nil` outside a workflow run. `play-store` and `validate_bundle` use it to pick the artifact an
+    /// earlier `archive` or `build` step reported; see ``WorkflowArtifactLedger``.
+    public var artifactLedger: WorkflowArtifactLedger? = nil
+
     public let shell: ShellContext
 
     /// Structured logger scoped to the current operation.
@@ -325,6 +332,7 @@ extension ActionContext {
         #endif
         result.testEvidence = testEvidence
         result.evidenceRoot = evidenceRoot
+        result.artifactLedger = artifactLedger
         return result
     }
 

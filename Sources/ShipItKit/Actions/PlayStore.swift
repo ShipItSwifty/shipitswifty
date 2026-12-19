@@ -63,13 +63,14 @@ public struct PlayStoreAction: Action {
         /// Defaults to `config.androidPackageName`.
         public var packageName: String?
 
-        /// Gradle build variant (e.g. `"prodRelease"`).
-        /// Used for auto-discovering the artifact path when `aabPath`/`apkPath` are not set.
+        /// Gradle build variant (e.g. `"release"`).
+        /// Used for conventional artifact path discovery when `aabPath`/`apkPath` are not set and
+        /// no earlier workflow step reported an artifact.
         /// Defaults to `config.androidBuildVariant`.
         public var buildVariant: String?
 
-        /// Product flavor (e.g. `"prod"`). Used for Flutter artifact path auto-discovery.
-        /// Defaults to `config.androidGradleProperties["flavor"]`.
+        /// Product flavor (e.g. `"prod"`). Used for conventional artifact path discovery
+        /// (native, KMP and Flutter). Defaults to `config.androidGradleProperties["flavor"]`.
         public var flavor: String?
 
         /// Human-readable release name shown in the Play Console (e.g. `"1.2.0 (42)"`).
@@ -111,11 +112,35 @@ public struct PlayStoreAction: Action {
         /// The package name that was targeted.
         public let packageName: String
 
+        /// Absolute path of the artifact that was uploaded.
+        public let artifactPath: String
+
+        /// Whether the uploaded artifact was an AAB or an APK.
+        public let artifactKind: ArtifactKind
+
+        /// How the artifact was chosen: `explicit`, `workflow_step` or `conventional`.
+        public let artifactSource: ArtifactSource
+
+        /// The workflow step that produced the artifact, when ``artifactSource`` is `workflow_step`.
+        public let artifactProducer: AndroidArtifactProducer?
+
         /// Creates a `Result`.
-        public init(versionCode: Int, track: String, packageName: String) {
+        public init(
+            versionCode: Int,
+            track: String,
+            packageName: String,
+            artifactPath: String,
+            artifactKind: ArtifactKind,
+            artifactSource: ArtifactSource,
+            artifactProducer: AndroidArtifactProducer? = nil
+        ) {
             self.versionCode = versionCode
             self.track = track
             self.packageName = packageName
+            self.artifactPath = artifactPath
+            self.artifactKind = artifactKind
+            self.artifactSource = artifactSource
+            self.artifactProducer = artifactProducer
         }
     }
 
@@ -128,18 +153,10 @@ public struct PlayStoreAction: Action {
     }
 
     /// The kind of artifact an upload sends.
-    public enum ArtifactKind: String, Codable, Sendable, Equatable {
-        case aab
-        case apk
-    }
+    public typealias ArtifactKind = AndroidArtifactKind
 
-    /// How the artifact path was chosen.
-    public enum ArtifactSource: String, Codable, Sendable, Equatable {
-        /// The path came from the `aab_path` or `apk_path` option.
-        case explicit
-        /// The path was derived from the build system, module and variant.
-        case conventional
-    }
+    /// How the artifact path was chosen: `explicit`, `workflow_step` or `conventional`.
+    public typealias ArtifactSource = AndroidArtifactSource
 
     /// A validated, fully resolved description of one Play upload.
     ///
@@ -158,8 +175,10 @@ public struct PlayStoreAction: Action {
         public let artifactPath: String
         /// Whether the artifact is an AAB or an APK.
         public let artifactKind: ArtifactKind
-        /// Whether the artifact path was given or derived.
+        /// Whether the artifact path was given, reported by an earlier workflow step, or derived.
         public let artifactSource: ArtifactSource
+        /// The workflow step that produced the artifact, when ``artifactSource`` is `workflow_step`.
+        public let artifactProducer: AndroidArtifactProducer?
         /// Whether the artifact file exists right now.
         public let artifactExists: Bool
         /// Languages that have release notes, sorted.
@@ -176,6 +195,7 @@ public struct PlayStoreAction: Action {
             artifactPath: String,
             artifactKind: ArtifactKind,
             artifactSource: ArtifactSource,
+            artifactProducer: AndroidArtifactProducer? = nil,
             artifactExists: Bool,
             releaseNotesLocales: [String],
             releaseName: String?
@@ -187,6 +207,7 @@ public struct PlayStoreAction: Action {
             self.artifactPath = artifactPath
             self.artifactKind = artifactKind
             self.artifactSource = artifactSource
+            self.artifactProducer = artifactProducer
             self.artifactExists = artifactExists
             self.releaseNotesLocales = releaseNotesLocales
             self.releaseName = releaseName
@@ -203,12 +224,17 @@ public struct PlayStoreAction: Action {
     /// The artifact file does not have to exist: ``Plan/artifactExists`` records whether it does, so a
     /// preview works before the build.
     ///
+    /// Without `aab_path` or `apk_path`, a workflow run uploads the artifact an earlier `archive` or
+    /// `build` step reported (``WorkflowArtifactLedger/selection(actionName:)``); outside a workflow, or
+    /// when no producer step ran, the conventional output path is used.
+    ///
     /// - Parameters:
     ///   - options: Play Store upload options.
     ///   - context: Shared execution context.
     /// - Returns: The resolved plan.
     /// - Throws: ``ShipItError/invalidConfiguration(reason:)`` for a non-Android platform, a missing
-    ///   package name or track, an out-of-range rollout, both artifact options, or a blank note language.
+    ///   package name or track, an out-of-range rollout, both artifact options, a blank note language,
+    ///   several candidate artifacts in this workflow run, or a producer step that ended without one.
     public static func plan(options: Options, context: ActionContext) throws -> Plan {
         guard context.platform == .android else {
             throw ShipItError.invalidConfiguration(
@@ -255,42 +281,15 @@ public struct PlayStoreAction: Action {
             )
         }
 
-        let rawPath: String
-        let kind: ArtifactKind
-        let source: ArtifactSource
-        if let aabPath = options.aabPath {
-            rawPath = aabPath
-            kind = .aab
-            source = .explicit
-        } else if let apkPath = options.apkPath {
-            rawPath = apkPath
-            kind = .apk
-            source = .explicit
-        } else {
-            let variant = options.buildVariant ?? context.config.androidBuildVariant
-            let flavor = options.flavor ?? context.config.androidGradleProperties["flavor"]
-            switch context.config.androidBuildSystem {
-            case .flutter:
-                rawPath = CrossPlatformArtifactPaths.flutterAAB(flavor: flavor, variant: variant)
-            case .reactNative:
-                rawPath = CrossPlatformArtifactPaths.reactNativeAAB(variant: variant)
-            default:
-                rawPath = CrossPlatformArtifactPaths.nativeAAB(
-                    module: context.config.androidModule, variant: variant)
-            }
-            kind = .aab
-            source = .conventional
-        }
-
-        // Anchor relative paths against the shell's working directory so that
-        // shipit can be invoked from any directory and still locate the artifact.
-        let artifactPath: String
-        if (rawPath as NSString).isAbsolutePath {
-            artifactPath = rawPath
-        } else {
-            let workingDirectory = context.shell.workingDirectory ?? FileManager.default.currentDirectoryPath
-            artifactPath = (workingDirectory as NSString).appendingPathComponent(rawPath)
-        }
+        let artifact = try AndroidArtifactResolver.resolve(
+            aabPath: options.aabPath,
+            apkPath: options.apkPath,
+            buildVariant: options.buildVariant,
+            flavor: options.flavor,
+            actionName: name,
+            context: context
+        )
+        let artifactPath = artifact.path
 
         var isDirectory: ObjCBool = false
         let artifactExists =
@@ -303,8 +302,9 @@ public struct PlayStoreAction: Action {
             rolloutFraction: rolloutFraction,
             releaseStatus: rolloutFraction == nil ? .completed : .inProgress,
             artifactPath: artifactPath,
-            artifactKind: kind,
-            artifactSource: source,
+            artifactKind: artifact.kind,
+            artifactSource: artifact.source,
+            artifactProducer: artifact.producer,
             artifactExists: artifactExists,
             releaseNotesLocales: languages.sorted(),
             releaseName: options.releaseName
@@ -331,9 +331,10 @@ public struct PlayStoreAction: Action {
         }
 
         guard plan.artifactExists else {
+            let origin = plan.artifactProducer.map { "reported by \($0.label)" } ?? "\(plan.artifactSource.rawValue) path"
             throw ShipItError.invalidConfiguration(
                 reason:
-                    "play-store: the \(plan.artifactKind.rawValue.uppercased()) artifact was not found at '\(plan.artifactPath)' (\(plan.artifactSource.rawValue) path). Build it first or pass --aab / --apk."
+                    "play-store: the \(plan.artifactKind.rawValue.uppercased()) artifact was not found at '\(plan.artifactPath)' (\(origin)). Build it first or pass --aab / --apk."
             )
         }
 
@@ -341,7 +342,7 @@ public struct PlayStoreAction: Action {
         let releaseStatus: GooglePlayReleaseStatus = plan.releaseStatus == .inProgress ? .inProgress : .completed
 
         logger.info(
-            "Uploading to Google Play — package: '\(plan.packageName)', track: '\(plan.track)', artifact source: \(plan.artifactSource.rawValue)"
+            "Uploading to Google Play — package: '\(plan.packageName)', track: '\(plan.track)', artifact: '\(plan.artifactPath)' (\(plan.artifactSource.rawValue))"
         )
 
         let uploader = GooglePlayUploadService(client: googlePlay, packageName: plan.packageName)
@@ -362,7 +363,11 @@ public struct PlayStoreAction: Action {
         return Result(
             versionCode: versionCode,
             track: plan.track,
-            packageName: plan.packageName
+            packageName: plan.packageName,
+            artifactPath: plan.artifactPath,
+            artifactKind: plan.artifactKind,
+            artifactSource: plan.artifactSource,
+            artifactProducer: plan.artifactProducer
         )
     }
 

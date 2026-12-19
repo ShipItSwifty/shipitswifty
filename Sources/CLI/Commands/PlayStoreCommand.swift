@@ -109,6 +109,7 @@ struct PlayStoreCommand: AsyncParsableCommand {
     /// The one-line human summary of a dry run.
     static func dryRunMessage(for plan: PlayStoreAction.Plan) -> String {
         let artifactState = plan.artifactExists ? "found" : "not found"
+        let origin = plan.artifactProducer.map { "reported by \($0.label)" } ?? "\(plan.artifactSource.rawValue) path"
         let rollout: String
         if let fraction = plan.rolloutFraction {
             rollout = "\(formattedPercent(fraction)) staged rollout"
@@ -117,7 +118,7 @@ struct PlayStoreCommand: AsyncParsableCommand {
         }
         return
             "Would upload the \(plan.artifactKind.rawValue.uppercased()) '\(plan.artifactPath)' "
-            + "(\(artifactState), \(plan.artifactSource.rawValue) path) to Google Play track '\(plan.track)' "
+            + "(\(artifactState), \(origin)) to Google Play track '\(plan.track)' "
             + "for \(plan.packageName) as a \(rollout)"
     }
 

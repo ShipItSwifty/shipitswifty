@@ -134,7 +134,10 @@ public struct ArchiveAction: Action {
         /// For Flutter iOS, this contains the IPA path instead (Flutter skips xcarchive).
         public let archivePath: String?
 
-        /// Path to the generated `.aab` file. (Android)
+        /// Absolute path of the generated `.aab` file, or of its copy at `outputPath`. (Android)
+        ///
+        /// Native and KMP paths are the bundle Gradle reported, under the Gradle project directory;
+        /// Flutter and React Native paths are anchored on the shell working directory (the project root).
         public let aabPath: String?
 
         /// Path to the generated `.ipa` file. Set for Flutter iOS where no xcarchive is created.
@@ -230,7 +233,9 @@ public struct ArchiveAction: Action {
                 logger.error("Flutter Android archive failed with exit code \(exitCode)")
                 return .archiveFailed(exitCode: exitCode, log: log)
             }
-            let aabPath = CrossPlatformArtifactPaths.flutterAAB(flavor: flavor)
+            let aabPath = CrossPlatformArtifactPaths.absolute(
+                CrossPlatformArtifactPaths.flutterAAB(flavor: flavor),
+                relativeTo: CrossPlatformArtifactPaths.shellDirectory(context))
             logger.info("Flutter Android archive succeeded. AAB: \(aabPath)")
             return Result(aabPath: aabPath, exitCode: Int(output.exitCode))
         }
@@ -278,7 +283,9 @@ public struct ArchiveAction: Action {
                 throw ShipItError.archiveFailed(exitCode: Int(output.exitCode), log: log)
             }
 
-            let aabPath = CrossPlatformArtifactPaths.reactNativeAAB(variant: variant)
+            let aabPath = CrossPlatformArtifactPaths.absolute(
+                CrossPlatformArtifactPaths.reactNativeAAB(variant: variant),
+                relativeTo: CrossPlatformArtifactPaths.shellDirectory(context))
             logger.info("React Native Android archive succeeded. AAB: \(aabPath)")
             return Result(aabPath: aabPath, exitCode: Int(output.exitCode))
         } catch let ShellError.exitFailure(_, shellOutput) {
@@ -306,18 +313,13 @@ public struct ArchiveAction: Action {
             failed: { exitCode, log in .archiveFailed(exitCode: exitCode, log: log) }
         )
 
-        // `aabPath` is already RN-root-relative (it's prefixed with "android/" by
+        // The conventional path is RN-root-relative (it's prefixed with "android/" by
         // `CrossPlatformArtifactPaths.reactNativeAAB`), so it anchors against the shell's
         // working directory (the RN project root), not the Gradle project directory the
         // build actually ran in.
-        let aabPath = CrossPlatformArtifactPaths.reactNativeAAB(variant: variant)
-        let baseDir = context.shell.workingDirectory ?? FileManager.default.currentDirectoryPath
-        let anchoredPath: String
-        if (aabPath as NSString).isAbsolutePath {
-            anchoredPath = aabPath
-        } else {
-            anchoredPath = (baseDir as NSString).appendingPathComponent(aabPath)
-        }
+        let anchoredPath = CrossPlatformArtifactPaths.absolute(
+            CrossPlatformArtifactPaths.reactNativeAAB(variant: variant),
+            relativeTo: CrossPlatformArtifactPaths.shellDirectory(context))
         guard FileManager.default.fileExists(atPath: anchoredPath) else {
             throw ShipItError.archiveFailed(
                 exitCode: 0,
@@ -325,7 +327,7 @@ public struct ArchiveAction: Action {
             )
         }
 
-        return Result(aabPath: aabPath, exitCode: Int(outcome.output.exitCode))
+        return Result(aabPath: anchoredPath, exitCode: Int(outcome.output.exitCode))
     }
 
     private func anchoredGradleArtifactPath(_ path: String, projectDir: String, context: ActionContext) -> String {
@@ -518,6 +520,8 @@ public struct ArchiveAction: Action {
             // hand a stable artifact path to a separate upload job (mirrors `play-store --aab`).
             if let outputPath = options.outputPath {
                 aabPath = try copyAAB(from: anchoredPath, to: outputPath, baseDir: baseDir)
+            } else {
+                aabPath = anchoredPath
             }
         }
 

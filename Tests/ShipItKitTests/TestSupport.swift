@@ -146,3 +146,12 @@ func writeResultBundle(for arguments: [String]) {
     guard let index = arguments.firstIndex(of: "-resultBundlePath"), index + 1 < arguments.count else { return }
     try? FileManager.default.createDirectory(atPath: arguments[index + 1], withIntermediateDirectories: true)
 }
+
+/// `relativePath` anchored on the process's current directory, the way an action anchors a relative
+/// artifact path when its shell has no working directory.
+func absoluteInCurrentDirectory(_ relativePath: String) -> String {
+    URL(
+        fileURLWithPath: relativePath,
+        relativeTo: URL(fileURLWithPath: FileManager.default.currentDirectoryPath, isDirectory: true)
+    ).standardizedFileURL.path
+}
