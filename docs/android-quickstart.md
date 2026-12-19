@@ -61,7 +61,7 @@ workflows:
   beta:
     - action: test
     - action: archive
-    - action: validate-bundle
+    - action: validate_bundle
     - action: play-store
       options:
         track: internal
@@ -85,6 +85,29 @@ shipit run beta --dry-run --output json
 
 ```bash
 shipit run beta --ci --output json
+```
+
+## Which artifact gets uploaded
+
+Inside one workflow run, `validate_bundle` and `play-store` use the file the `archive` step reported
+(or, with no bundle, the APK a `build` step reported), so the beta workflow above needs no `aab_path`.
+The run fails instead of uploading a stale file when:
+
+- two steps produced bundles (for example two flavors); set `aab_path` on the `play-store` step to choose one;
+- the `archive` step failed under `continue_on_failure`, was skipped by `when:`, or reported no bundle.
+
+Outside a workflow, or in a workflow with no `archive` or `build` step, the conventional Gradle output
+path is used: `<gradle_project_dir>/<module>/build/outputs/bundle/<flavor><Variant>/…aab`.
+
+To build in one CI job and upload in another, give the archive a fixed output path and pass that path
+to the upload:
+
+```bash
+# Build job: copy the bundle to a known path and keep it as a CI artifact
+shipit archive --platform android --output-path dist/ExampleApp.aab
+
+# Upload job, after downloading the CI artifact
+shipit play-store --platform android --track internal --aab dist/ExampleApp.aab
 ```
 
 ## Individual commands

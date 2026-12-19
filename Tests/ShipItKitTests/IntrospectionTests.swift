@@ -18,12 +18,22 @@ struct IntrospectionTests {
         #expect(uploadSchema?.options.contains(where: { $0.name == "submit_for_review" }) == true)
     }
 
-    @Test("validate bundle schema documents auto-discovery note")
+    @Test("validate bundle schema documents the workflow artifact and conventional discovery")
     func validateBundleSchemaDocumentsAutoDiscovery() {
         let schema = BuiltInSchemaCatalog.actionSchemas().first { $0.name == "validate_bundle" }
         let aabField = schema?.options.first { $0.name == "aab_path" }
 
-        #expect(aabField?.notes.contains(where: { $0.contains("Optional when using conventional native Gradle") }) == true)
+        #expect(aabField?.notes.contains(where: { $0.contains("earlier archive or build step") }) == true)
+        #expect(aabField?.notes.contains(where: { $0.contains("conventional native Gradle") }) == true)
+    }
+
+    @Test("play-store schema documents how the artifact is chosen")
+    func playStoreSchemaDocumentsArtifactSelection() {
+        let schema = BuiltInSchemaCatalog.actionSchemas().first { $0.name == "play-store" }
+        let notes = schema?.options.first { $0.name == "aab_path" }?.notes ?? []
+
+        #expect(notes.contains { $0.contains("earlier archive or build step reported") })
+        #expect(notes.contains { $0.contains("android.gradle_project_dir") })
     }
 
     @Test("test-results schema includes artifact paths")
