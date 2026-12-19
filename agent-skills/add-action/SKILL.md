@@ -45,6 +45,14 @@ action's `Options` type, so an action change is incomplete until every surface b
 | `docs/agent-index.md` | "Recommending Shipfile changes" if agents should suggest it differently |
 | `docs/architecture.md` | Exit-code table if you add or change a `ShipItError` case (also `CLIHelpers.errorSuggestions`) |
 
+### Preview parity and side effects
+
+- A command's `--dry-run` output must come from the same ShipItKit function the action runs, not a
+  parallel computation in the CLI, so the preview cannot drift from execution.
+- An action that writes to a remote service or deletes files must validate its inputs before its
+  first side effect.
+- A user-visible change needs a follow-up in the website repository (`ShipItSwifty/website`).
+
 ## 4. Test
 
 - `Tests/ShipItKitTests/<Name>ActionTests.swift` with Swift Testing (`@Test`, `#expect`, `#require`).
