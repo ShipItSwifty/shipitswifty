@@ -1277,7 +1277,10 @@ public enum BuiltInSchemaCatalog {
                 "output_directory", description: "Screenshot output directory.",
                 example: .string("./screenshots")),
             .boolean(
-                "clear", description: "Clear previous screenshots before capture.", example: .bool(true)),
+                "clear",
+                description:
+                    "Remove existing png/jpg/jpeg files directly inside this run's locale/device directories before capture. Other files, locales and devices are kept; unsafe output directories are rejected.",
+                example: .bool(true)),
         ]
     }
 

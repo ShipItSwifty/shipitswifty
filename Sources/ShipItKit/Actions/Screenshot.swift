@@ -40,7 +40,7 @@ public struct SnapshotAction: Action {
         /// Output directory for organized screenshots.
         public var outputDirectory: String?
 
-        /// Whether to clear previous screenshots before capture.
+        /// Whether to remove existing images from this run's capture directories before capture.
         public var clear: Bool?
 
         /// Creates `Options` for the snapshot action.
@@ -103,17 +103,64 @@ public struct SnapshotAction: Action {
         }
 
         let outputDirectory = options.outputDirectory ?? context.config.screenshotOutputDirectory
+        let clear = options.clear == true
+        let workingDirectory = context.shell.workingDirectory ?? FileManager.default.currentDirectoryPath
+        let absoluteOutput = Self.absolutePath(outputDirectory, relativeTo: workingDirectory)
 
-        if options.clear == true {
-            // Clear previous screenshots
-            try? FileManager.default.removeItem(atPath: outputDirectory)
+        for locale in locales {
+            try Self.validateComponent(locale, kind: "locale")
+        }
+        for device in devices {
+            try Self.validateComponent(device, kind: "device")
         }
 
-        try FileManager.default.createDirectory(
-            atPath: outputDirectory,
-            withIntermediateDirectories: true,
-            attributes: nil
-        )
+        if clear {
+            try Self.rejectUnsafeClearTarget(
+                absoluteOutput,
+                workingDirectory: workingDirectory,
+                projectRoot: Self.absolutePath(context.config.projectRoot, relativeTo: workingDirectory)
+            )
+        }
+
+        logger.info("Preparing screenshot directories: \(devices.count) device(s), \(locales.count) locale(s)")
+        var captureDirectories: [String: String] = [:]
+        do {
+            try FileManager.default.createDirectory(
+                atPath: absoluteOutput,
+                withIntermediateDirectories: true,
+                attributes: nil
+            )
+            let resolvedOutput = URL(fileURLWithPath: absoluteOutput).resolvingSymlinksInPath().path
+            for locale in locales {
+                for device in devices {
+                    let directory = Self.captureDirectory(
+                        output: absoluteOutput, locale: locale, device: device)
+                    try FileManager.default.createDirectory(
+                        atPath: directory,
+                        withIntermediateDirectories: true,
+                        attributes: nil
+                    )
+                    let resolved = URL(fileURLWithPath: directory).resolvingSymlinksInPath().path
+                    guard resolved.hasPrefix(resolvedOutput + "/") else {
+                        throw ShipItError.invalidConfiguration(
+                            reason:
+                                "Screenshot directory for \(device) / \(locale) resolves outside the output directory."
+                        )
+                    }
+                    if clear {
+                        try Self.removeImages(in: directory)
+                    }
+                    captureDirectories["\(locale)\u{0}\(device)"] = directory
+                }
+            }
+        } catch let error as ShipItError {
+            logger.error("Screenshot directory preparation failed: \(error.localizedDescription)")
+            throw error
+        } catch {
+            logger.error("Screenshot directory preparation failed: \(error.localizedDescription)")
+            throw ShipItError.invalidConfiguration(
+                reason: "Could not prepare screenshot directories: \(error.localizedDescription)")
+        }
 
         logger.info("Capturing screenshots: \(devices.count) device(s), \(locales.count) locale(s)")
 
@@ -122,15 +169,11 @@ public struct SnapshotAction: Action {
 
         for locale in locales {
             for device in devices {
-                let deviceOutputDir = "\(outputDirectory)/\(locale)/\(device.replacingOccurrences(of: " ", with: "_"))"
+                let deviceOutputDir =
+                    captureDirectories["\(locale)\u{0}\(device)"]
+                    ?? Self.captureDirectory(output: absoluteOutput, locale: locale, device: device)
 
                 do {
-                    try FileManager.default.createDirectory(
-                        atPath: deviceOutputDir,
-                        withIntermediateDirectories: true,
-                        attributes: nil
-                    )
-
                     logger.info("Capturing screenshots: \(device) / \(locale)")
 
                     var xcodeBuild = XcodeBuild(context: context.shell)
@@ -169,6 +212,61 @@ public struct SnapshotAction: Action {
         }
 
         return Result(screenshotCount: totalScreenshots, outputDirectory: outputDirectory, failures: failures)
+    }
+
+    private static let imageExtensions: Set<String> = ["png", "jpg", "jpeg"]
+
+    private static func absolutePath(_ path: String, relativeTo base: String) -> String {
+        let url =
+            path.hasPrefix("/")
+            ? URL(fileURLWithPath: path)
+            : URL(fileURLWithPath: path, relativeTo: URL(fileURLWithPath: base, isDirectory: true))
+        return url.standardizedFileURL.path
+    }
+
+    private static func captureDirectory(output: String, locale: String, device: String) -> String {
+        "\(output)/\(locale)/\(device.replacingOccurrences(of: " ", with: "_"))"
+    }
+
+    private static func validateComponent(_ value: String, kind: String) throws {
+        if value.isEmpty || value == "." || value == ".." || value.contains("/") {
+            throw ShipItError.invalidConfiguration(
+                reason: "Invalid screenshot \(kind) '\(value)': it must be a single path component.")
+        }
+    }
+
+    private static func rejectUnsafeClearTarget(
+        _ output: String,
+        workingDirectory: String,
+        projectRoot: String
+    ) throws {
+        let resolvedOutput = URL(fileURLWithPath: output).resolvingSymlinksInPath().path
+        let protected = [
+            "/",
+            FileManager.default.homeDirectoryForCurrentUser.path,
+            workingDirectory,
+            projectRoot,
+        ].map { URL(fileURLWithPath: $0).resolvingSymlinksInPath().path }
+        for path in protected where path == resolvedOutput || isAncestor(resolvedOutput, of: path) {
+            throw ShipItError.invalidConfiguration(
+                reason:
+                    "Refusing to clear screenshots in '\(output)': it is, or contains, a protected directory. Choose a dedicated output directory."
+            )
+        }
+    }
+
+    private static func isAncestor(_ candidate: String, of path: String) -> Bool {
+        candidate == "/" || path.hasPrefix(candidate + "/")
+    }
+
+    private static func removeImages(in directory: String) throws {
+        let entries = try FileManager.default.contentsOfDirectory(atPath: directory)
+        for entry in entries where imageExtensions.contains((entry as NSString).pathExtension.lowercased()) {
+            let path = "\(directory)/\(entry)"
+            let attributes = try FileManager.default.attributesOfItem(atPath: path)
+            guard attributes[.type] as? FileAttributeType == .typeRegular else { continue }
+            try FileManager.default.removeItem(atPath: path)
+        }
     }
 
     private func countScreenshots(in directory: String) -> Int {

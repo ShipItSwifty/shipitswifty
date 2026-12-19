@@ -180,7 +180,7 @@ With `type: manual`, `shipit sign sync` installs the configured `.p12` certifica
 | `devices` | list | `[]` | Simulator device names |
 | `locales` | list | `[en-US]` | Locale identifiers |
 | `scheme` | string | — | Screenshot UI test scheme |
-| `output_directory` | string | `./screenshots` | Output directory |
+| `output_directory` | string | `./screenshots` | Output directory. With `shipit snapshot --clear`, only images in this run's `locale/device/` directories are removed; see [Screenshots](features.md#screenshots). |
 
 ## `metadata`
 
