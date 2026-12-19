@@ -1357,11 +1357,9 @@ public struct TestAction: Action {
         try removeStaleResultBundleIfNeeded(outputPath)
         logger.info("Merging \(inputPaths.count) destination result bundles into '\(outputPath)'")
         do {
-            _ = try await Xcrun(context: context.shell)
-                .tool("xcresulttool")
-                .trailingArguments(["merge", "--output-path", outputPath] + inputPaths)
-                .command()
-                .run(in: context.shell)
+            _ = try await XCResultTool(context: context.shell)
+                .merge(inputPaths, outputPath: outputPath)
+                .run()
             for inputPath in inputPaths {
                 try? FileManager.default.removeItem(atPath: inputPath)
             }
