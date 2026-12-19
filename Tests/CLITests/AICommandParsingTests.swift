@@ -169,4 +169,19 @@ struct AICommandParsingTests {
         #expect(AISkillsCatalog.skill(id: "react-native-setup")?.id == "react-native-setup")
         #expect(AISkillsCatalog.skill(id: "does-not-exist") == nil)
     }
+
+    @Test("The store release playbook is listed and every command in it parses")
+    func storeReleasePreflightCommandsParse() throws {
+        #expect(AISkillsCatalog.all.count == 8)
+        let skill = try #require(AISkillsCatalog.skill(id: "store-release-preflight"))
+        let show = try ShipItCLI.parseAsRoot(["ai", "skills", "show", skill.id]) as! AISkillsShowCommand
+        #expect(show.id == skill.id)
+
+        let commands = skill.content.split(separator: "`").map(String.init).filter { $0.hasPrefix("shipit ") }
+        #expect(commands.count == 4)
+        for command in commands {
+            let arguments = command.split(separator: " ").dropFirst().map(String.init)
+            _ = try ShipItCLI.parseAsRoot(arguments)
+        }
+    }
 }
