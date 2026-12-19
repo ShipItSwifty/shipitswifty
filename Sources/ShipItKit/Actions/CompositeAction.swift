@@ -73,7 +73,13 @@ public enum CompositeAction {
                 )
 
                 var childResults: [JSONValue] = []
+                // Substeps see the artifacts earlier substeps reported, numbered under this step's label.
+                var stepContext = context
+                let parentStep = context.artifactLedger?.currentStep
+                let workingDirectory = CrossPlatformArtifactPaths.shellDirectory(context)
                 for (index, step) in config.steps.enumerated() {
+                    let stepLabel = parentStep.map { "\($0).\(index + 1)" } ?? "\(index + 1)"
+                    stepContext.artifactLedger?.currentStep = stepLabel
                     let substituted = substitute(
                         value: step.options ?? .object([:]),
                         params: resolved,
@@ -91,7 +97,7 @@ public enum CompositeAction {
 
                     let envelope: ActionResultEnvelope
                     let evidenceStep = "composite-" + UUID().uuidString + "-step-\(index + 1)"
-                    do { envelope = try await descriptor.runJSON(substituted, context) } catch {
+                    do { envelope = try await descriptor.runJSON(substituted, stepContext) } catch {
                         if let root = context.evidenceRoot {
                             try? collectWorkflowArtifacts(
                                 step: evidenceStep, action: step.action,
@@ -104,6 +110,7 @@ public enum CompositeAction {
                             step: evidenceStep, action: step.action,
                             declarations: step.artifacts ?? [], payload: envelope.payload, status: envelope.status, root: root)
                     }
+                    stepContext.artifactLedger?.record(envelope, step: stepLabel, workingDirectory: workingDirectory)
                     let encoded = try JSONEncoder().encode(envelope)
                     let asJSON = try JSONDecoder().decode(JSONValue.self, from: encoded)
                     childResults.append(asJSON)

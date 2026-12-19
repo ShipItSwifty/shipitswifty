@@ -144,7 +144,10 @@ public struct BuildAction: Action {
 
         // MARK: Android result fields
 
-        /// Path to the output APK file. (Android)
+        /// Absolute path of the output APK file. (Android)
+        ///
+        /// Native and KMP paths are the APK Gradle recorded in `output-metadata.json`; Flutter and
+        /// React Native paths are anchored on the shell working directory (the project root).
         public let apkPath: String?
 
         /// Exit code from the build tool.
@@ -262,7 +265,9 @@ public struct BuildAction: Action {
 
         logger.info("Flutter Android build succeeded")
         return Result(
-            apkPath: CrossPlatformArtifactPaths.flutterAPK(flavor: flavor),
+            apkPath: CrossPlatformArtifactPaths.absolute(
+                CrossPlatformArtifactPaths.flutterAPK(flavor: flavor),
+                relativeTo: CrossPlatformArtifactPaths.shellDirectory(context)),
             exitCode: Int(output.exitCode),
             warnings: countWarnings(in: output.stdout)
         )
@@ -336,7 +341,9 @@ public struct BuildAction: Action {
 
             logger.info("React Native Android build succeeded")
             return Result(
-                apkPath: CrossPlatformArtifactPaths.reactNativeAPK(variant: variant),
+                apkPath: CrossPlatformArtifactPaths.absolute(
+                    CrossPlatformArtifactPaths.reactNativeAPK(variant: variant),
+                    relativeTo: CrossPlatformArtifactPaths.shellDirectory(context)),
                 exitCode: Int(output.exitCode),
                 warnings: countWarnings(in: output.stdout)
             )
@@ -367,7 +374,9 @@ public struct BuildAction: Action {
         )
 
         return Result(
-            apkPath: CrossPlatformArtifactPaths.reactNativeAPK(variant: variant),
+            apkPath: CrossPlatformArtifactPaths.absolute(
+                CrossPlatformArtifactPaths.reactNativeAPK(variant: variant),
+                relativeTo: CrossPlatformArtifactPaths.shellDirectory(context)),
             exitCode: Int(outcome.output.exitCode),
             warnings: outcome.warnings
         )
@@ -528,8 +537,11 @@ public struct BuildAction: Action {
         if let line = summary.actionableTasksLine { logger.info("\(line)") }
         if let url = summary.buildScanURL { logger.info("Build scan: \(url)") }
 
+        let apkPath = recordedAPK(from: outcome, module: module).map {
+            CrossPlatformArtifactPaths.absolute($0, relativeTo: CrossPlatformArtifactPaths.gradleProjectDirectory(context))
+        }
         return Result(
-            apkPath: recordedAPK(from: outcome, module: module),
+            apkPath: apkPath,
             exitCode: Int(outcome.output.exitCode),
             warnings: outcome.warnings
         )
