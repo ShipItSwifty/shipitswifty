@@ -471,6 +471,9 @@ Rules every change to test execution, results or reporting must keep:
   `Sources/ShipItKit/GitHub/`; the `actions/test` action only wires them to a runner. A test's identity for issue
   dedupe is `TestFingerprint` (runner + plan + the runner's own selector), never `stableID`, whose
   `plan-N:destination-N:` prefix is positional.
+- `command.json` records the arguments with secret values replaced by `[REDACTED]` (`ArgumentRedactor`, built from
+  the resolved config's known secrets plus name-based rules); the command itself runs unchanged. Logs, device logs,
+  screenshots and result bundles are stored as produced.
 - `continue_on_failure` is opt-in for independent checks and still leaves the workflow failed.
 - Results keep `runner` (`xcodebuild`, `gradle`, `swift-test`, `flutter-test`, `jest`), `buildSystem`
   (native/kmp/flutter/react_native) and `destinations` (`platform`, `kind`, `name`, `scope`) apart; tests point at

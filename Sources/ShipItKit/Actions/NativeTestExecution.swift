@@ -455,7 +455,8 @@ struct NativeTestExecution: Sendable {
             try output.stderr.write(to: directory.appendingPathComponent("stderr.log"), atomically: true, encoding: .utf8)
             try writeJSON(
                 CommandRecord(
-                    arguments: arguments, exitCode: [String(output.exitCode)], startedAt: started, durationSeconds: seconds),
+                    arguments: arguments, exitCode: [String(output.exitCode)], startedAt: started, durationSeconds: seconds,
+                    redactor: context.testEvidence?.redactor ?? ArgumentRedactor(config: context.config)),
                 to: directory.appendingPathComponent("command.json"))
         }
     }

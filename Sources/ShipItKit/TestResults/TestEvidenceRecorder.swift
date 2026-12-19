@@ -9,8 +9,9 @@ struct CommandRecord: Codable, Sendable {
     let exitCode: [String]
     let startedAt: String
     let durationSeconds: Double
-    init(arguments: [String], exitCode: [String], startedAt: Date, durationSeconds: Double) {
-        self.arguments = arguments
+    /// Stores `arguments` after `redactor` masks secret values, so no write site can record one unmasked.
+    init(arguments: [String], exitCode: [String], startedAt: Date, durationSeconds: Double, redactor: ArgumentRedactor) {
+        self.arguments = redactor.redact(arguments)
         self.exitCode = exitCode
         self.startedAt = ISO8601DateFormatter().string(from: startedAt)
         self.durationSeconds = durationSeconds
@@ -38,7 +39,11 @@ public actor TestEvidenceRecorder {
     private var remaining: [ParsedTestCase] = []
     private var flaky: [ParsedTestCase] = []
     private var unparsedAttempts = 0
-    public init(root: URL) { self.root = root }
+    public nonisolated let redactor: ArgumentRedactor
+    public init(root: URL, redactor: ArgumentRedactor = ArgumentRedactor()) {
+        self.root = root
+        self.redactor = redactor
+    }
     func latestDirectory() -> URL { root.appendingPathComponent("attempt-\(number)") }
     func allocate() throws -> (Int, URL) {
         number += 1
@@ -54,7 +59,8 @@ public actor TestEvidenceRecorder {
         try output.stderr.write(to: directory.appendingPathComponent("stderr.log"), atomically: true, encoding: .utf8)
         try writeJSON(
             CommandRecord(
-                arguments: arguments, exitCode: [String(output.exitCode)], startedAt: startedAt, durationSeconds: duration),
+                arguments: arguments, exitCode: [String(output.exitCode)], startedAt: startedAt, durationSeconds: duration,
+                redactor: redactor),
             to: directory.appendingPathComponent("command.json"))
         // Missing structured results are an error even when the process exited 0: an unreadable result must
         // never be recorded as a clean zero-test run.
