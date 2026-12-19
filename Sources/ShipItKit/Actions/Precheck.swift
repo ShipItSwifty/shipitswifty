@@ -4,8 +4,9 @@ import Logging
 
 /// Validates App Store metadata against App Store guidelines before submission.
 ///
-/// Checks for text length violations, forbidden words, URL formats, and other
-/// common issues that cause App Review rejections.
+/// Checks the length of every store text field, reports unreadable files and missing locale
+/// directories as violations, and reports empty release notes and name wording advisories as
+/// warnings. Set `failOnWarnings` to fail on warnings as well.
 ///
 /// ## Usage
 /// ```swift
@@ -71,90 +72,105 @@ public struct PrecheckAction: Action {
 
     public func run(with options: Options, context: ActionContext) async throws -> Result {
         let directory = options.directory ?? context.config.metadataDirectory
-
-        guard FileManager.default.fileExists(atPath: directory) else {
-            throw ShipItError.invalidConfiguration(reason: "Metadata directory not found: \(directory)")
-        }
+        let failOnWarnings = options.failOnWarnings ?? false
 
         logger.info("Precheck: validating metadata in '\(directory)'")
+
+        let snapshot = try MetadataDirectorySnapshot.read(directory: directory)
 
         var violations: [String] = []
         var warnings: [String] = []
 
-        let localeDirs = (try? FileManager.default.contentsOfDirectory(atPath: directory)) ?? []
+        if snapshot.locales.isEmpty {
+            violations.append("No locale directories found in '\(directory)'")
+        }
 
-        for locale in localeDirs {
-            let localeDir = "\(directory)/\(locale)"
-            var isDir: ObjCBool = false
-            guard FileManager.default.fileExists(atPath: localeDir, isDirectory: &isDir), isDir.boolValue else { continue }
+        for localeSnapshot in snapshot.locales {
+            let locale = localeSnapshot.locale
 
-            // Check name length
-            if let name = try? String(contentsOfFile: "\(localeDir)/name.txt", encoding: .utf8) {
-                let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-                if trimmed.count > FieldLimits.name {
-                    violations.append("[\(locale)] App name exceeds \(FieldLimits.name) characters (\(trimmed.count))")
-                }
-                checkForbiddenWords(trimmed, field: "name", locale: locale, violations: &violations)
-            }
-
-            // Check subtitle length
-            if let subtitle = try? String(contentsOfFile: "\(localeDir)/subtitle.txt", encoding: .utf8) {
-                let trimmed = subtitle.trimmingCharacters(in: .whitespacesAndNewlines)
-                if trimmed.count > FieldLimits.subtitle {
-                    violations.append("[\(locale)] Subtitle exceeds \(FieldLimits.subtitle) characters (\(trimmed.count))")
-                }
-            }
-
-            // Check description length
-            if let description = try? String(contentsOfFile: "\(localeDir)/description.txt", encoding: .utf8) {
-                let trimmed = description.trimmingCharacters(in: .whitespacesAndNewlines)
-                if trimmed.count > FieldLimits.description {
-                    violations.append("[\(locale)] Description exceeds \(FieldLimits.description) characters (\(trimmed.count))")
-                }
-            }
-
-            // Check keywords length
-            if let keywords = try? String(contentsOfFile: "\(localeDir)/keywords.txt", encoding: .utf8) {
-                let trimmed = keywords.trimmingCharacters(in: .whitespacesAndNewlines)
-                if trimmed.count > FieldLimits.keywords {
-                    violations.append("[\(locale)] Keywords exceed \(FieldLimits.keywords) characters (\(trimmed.count))")
-                }
-            }
-
-            // Check release notes (what's new) length
-            if let whatsNew = try? String(contentsOfFile: "\(localeDir)/release_notes.txt", encoding: .utf8) {
-                let trimmed = whatsNew.trimmingCharacters(in: .whitespacesAndNewlines)
-                if trimmed.isEmpty {
-                    warnings.append("[\(locale)] release_notes.txt is empty")
-                } else if trimmed.count > FieldLimits.whatsNew {
-                    violations.append("[\(locale)] What's New exceeds \(FieldLimits.whatsNew) characters (\(trimmed.count))")
+            for field in MetadataField.allCases {
+                let state = localeSnapshot.state(of: field)
+                switch state {
+                case .absent:
+                    continue
+                case .unreadable(let reason):
+                    violations.append("[\(locale)] \(reason)")
+                case .empty:
+                    if field == .releaseNotes {
+                        warnings.append("[\(locale)] release_notes.txt is empty")
+                    }
+                case .value(let text):
+                    let limit = Self.limit(for: field)
+                    if text.count > limit {
+                        violations.append(
+                            "[\(locale)] \(Self.overLimitLabel(for: field)) \(Self.overLimitVerb(for: field)) \(limit) characters (\(text.count))"
+                        )
+                    }
+                    if field == .name {
+                        warnings.append(contentsOf: Self.advisoryWarnings(forName: text, locale: locale))
+                    }
                 }
             }
         }
 
-        if !violations.isEmpty {
-            logger.warning("Precheck found \(violations.count) violation(s): \(violations.joined(separator: "; "))")
-            throw ShipItError.precheckFailed(violations: violations)
+        if !violations.isEmpty || (failOnWarnings && !warnings.isEmpty) {
+            logger.warning(
+                "Precheck failed: \(violations.count) violation(s), \(warnings.count) warning(s), failOnWarnings=\(failOnWarnings)"
+            )
+            throw ShipItError.precheckFailed(violations: violations, warnings: warnings)
         }
 
         if !warnings.isEmpty {
             logger.warning("Precheck warnings: \(warnings.joined(separator: "; "))")
         }
 
-        logger.info("Precheck passed for \(localeDirs.count) locale(s)")
+        logger.info("Precheck passed for \(snapshot.locales.count) locale(s)")
         return Result(violations: violations, warnings: warnings)
     }
 
     // MARK: - Helpers
 
-    private func checkForbiddenWords(_ text: String, field: String, locale: String, violations: inout [String]) {
-        let forbiddenWords = ["free", "best", "#1", "most popular", "top rated"]
-        let lowercased = text.lowercased()
-        for word in forbiddenWords {
-            if lowercased.contains(word) {
-                violations.append("[\(locale)] \(field) contains potentially forbidden word: '\(word)'")
+    private static func limit(for field: MetadataField) -> Int {
+        switch field {
+        case .name: return FieldLimits.name
+        case .subtitle: return FieldLimits.subtitle
+        case .description: return FieldLimits.description
+        case .keywords: return FieldLimits.keywords
+        case .releaseNotes: return FieldLimits.whatsNew
+        case .promotionalText: return FieldLimits.promotionalText
+        }
+    }
+
+    private static func overLimitLabel(for field: MetadataField) -> String {
+        switch field {
+        case .name: return "App name"
+        case .subtitle: return "Subtitle"
+        case .description: return "Description"
+        case .keywords: return "Keywords"
+        case .releaseNotes: return "What's New"
+        case .promotionalText: return "Promotional text"
+        }
+    }
+
+    private static func overLimitVerb(for field: MetadataField) -> String {
+        field == .keywords ? "exceed" : "exceeds"
+    }
+
+    /// Wording advisories for the app name, matched on word boundaries so "Freedom" does not match "free".
+    private static func advisoryWarnings(forName name: String, locale: String) -> [String] {
+        let advisoryTerms = ["free", "best", "#1", "most popular", "top rated"]
+        var warnings: [String] = []
+        for term in advisoryTerms {
+            let pattern = "(?<![\\p{L}\\p{N}_])" + NSRegularExpression.escapedPattern(for: term) + "(?![\\p{L}\\p{N}_])"
+            guard let expression = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else {
+                continue
+            }
+            let range = NSRange(name.startIndex..., in: name)
+            if expression.firstMatch(in: name, options: [], range: range) != nil {
+                warnings.append("[\(locale)] name contains potentially forbidden word: '\(term)'")
             }
         }
+        return warnings
     }
 }
 #endif
