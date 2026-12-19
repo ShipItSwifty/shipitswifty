@@ -1,4 +1,5 @@
 import Foundation
+import MobileCore
 
 // MARK: - Built-in semantic validation rules
 //
@@ -377,6 +378,77 @@ extension FirebaseAppDistributionAction {
     }
 }
 
+// MARK: PlayStoreAction
+
+extension PlayStoreAction {
+    public static var validationRules: [ActionValidationRule] {
+        [
+            // An unexpanded `${VAR}` or `{{token}}` is resolved at run time, so only a literal
+            // absence or blank value fails here.
+            ActionValidationRule { ctx in
+                switch ctx.options["track"] {
+                case .none, .some(.null):
+                    break
+                case .some(.string(let value)):
+                    guard
+                        !isUnresolvedPlaceholder(value),
+                        value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                    else { return nil }
+                default:
+                    return nil
+                }
+                return ValidationIssue(
+                    severity: .error,
+                    path: ".options.track",
+                    message:
+                        "play-store requires a `track` (internal, alpha, beta or production) in the step options.")
+            },
+            ActionValidationRule { ctx in
+                let value: JSONValue?
+                let source: String
+                if let option = ctx.options["rollout_fraction"], option != .null {
+                    value = option
+                    source = "`rollout_fraction`"
+                } else if let configured = ctx.config.androidRolloutFraction {
+                    value = .double(configured)
+                    source = "`android.rollout_fraction`"
+                } else {
+                    return nil
+                }
+                let fraction: Double
+                switch value {
+                case .int(let integer):
+                    fraction = Double(integer)
+                case .double(let double):
+                    fraction = double
+                case .string(let text):
+                    guard !isUnresolvedPlaceholder(text), let parsed = Double(text) else { return nil }
+                    fraction = parsed
+                default:
+                    return nil
+                }
+                guard !PlayStoreAction.isValidRolloutFraction(fraction) else { return nil }
+                return ValidationIssue(
+                    severity: .error,
+                    path: ".options.rollout_fraction",
+                    message:
+                        "play-store \(source) is \(fraction), but Google Play needs a value greater than 0 and less than 1 (for example 0.1). Omit it for a full rollout."
+                )
+            },
+            ActionValidationRule { ctx in
+                guard
+                    let aab = ctx.options["aab_path"], aab != .null,
+                    let apk = ctx.options["apk_path"], apk != .null
+                else { return nil }
+                return ValidationIssue(
+                    severity: .error,
+                    path: ".options",
+                    message: "play-store `aab_path` and `apk_path` are mutually exclusive. Set only one.")
+            },
+        ]
+    }
+}
+
 // MARK: - Built-in rule lookup
 
 /// Maps built-in action names to their semantic validation rules.
@@ -406,6 +478,7 @@ public enum BuiltInValidationRules {
             FirebaseAppDistributionAction.name: FirebaseAppDistributionAction.validationRules,
             GitAction.name: GitAction.validationRules,
             NotifyAction.name: NotifyAction.validationRules,
+            PlayStoreAction.name: PlayStoreAction.validationRules,
             SwiftLintAction.name: SwiftLintAction.validationRules,
             TestAction.name: TestAction.validationRules,
             VersionAction.name: VersionAction.validationRules,
@@ -441,6 +514,12 @@ extension ActionValidationRule {
                 message: "This action requires a scheme or app.scheme in config.")
         }
     }
+}
+
+/// Returns `true` when a string still holds an environment or workflow-token reference
+/// that is only resolved at run time.
+private func isUnresolvedPlaceholder(_ value: String) -> Bool {
+    value.contains("${") || value.contains("{{")
 }
 
 extension ActionValidationContext {

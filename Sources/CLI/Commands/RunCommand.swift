@@ -199,7 +199,8 @@ func builtInActionDescriptors() -> [ActionDescriptor] {
             optionSchema: BuiltInSchemaCatalog.optionSchema(for: LintAction.name)),
         PlayStoreAction.descriptor(
             for: PlayStoreAction(),
-            optionSchema: BuiltInSchemaCatalog.optionSchema(for: PlayStoreAction.name)),
+            optionSchema: BuiltInSchemaCatalog.optionSchema(for: PlayStoreAction.name),
+            validationRules: PlayStoreAction.validationRules),
         // Cross-platform: distributes both IPAs and APKs, and needs only networking,
         // so it stays out of the macOS-only block below.
         FirebaseAppDistributionAction.descriptor(

@@ -6,7 +6,7 @@ import Logging
 /// Uploads a release artifact to Google Play and assigns it to a distribution track.
 ///
 /// Wraps the `GooglePlayUploadService` transactional edit→upload→track→commit workflow.
-/// Supports both AAB (preferred) and APK artifacts.
+/// Supports AAB and APK artifacts; set only one of the two paths.
 ///
 /// ## Usage
 /// ```swift
@@ -41,10 +41,10 @@ public struct PlayStoreAction: Action {
 
     /// Configuration options for the Play Store upload action.
     public struct Options: Codable, Sendable {
-        /// Path to the `.aab` file to upload. Takes precedence over `apkPath`.
+        /// Path to the `.aab` file to upload. Mutually exclusive with `apkPath`.
         public var aabPath: String?
 
-        /// Path to the `.apk` file to upload. Used when `aabPath` is nil.
+        /// Path to the `.apk` file to upload. Mutually exclusive with `aabPath`.
         public var apkPath: String?
 
         /// Google Play distribution track (e.g. `"internal"`, `"alpha"`, `"beta"`, `"production"`).
@@ -119,21 +119,209 @@ public struct PlayStoreAction: Action {
         }
     }
 
-    /// Execute the Play Store upload action.
+    /// How the release reaches users.
+    public enum ReleaseStatus: String, Codable, Sendable, Equatable {
+        /// The release goes to every user on the track.
+        case completed
+        /// The release is a staged rollout to a fraction of users.
+        case inProgress
+    }
+
+    /// The kind of artifact an upload sends.
+    public enum ArtifactKind: String, Codable, Sendable, Equatable {
+        case aab
+        case apk
+    }
+
+    /// How the artifact path was chosen.
+    public enum ArtifactSource: String, Codable, Sendable, Equatable {
+        /// The path came from the `aab_path` or `apk_path` option.
+        case explicit
+        /// The path was derived from the build system, module and variant.
+        case conventional
+    }
+
+    /// A validated, fully resolved description of one Play upload.
+    ///
+    /// Building a plan needs no credentials and makes no network call, so previews, validation and
+    /// execution all agree on what would be uploaded.
+    public struct Plan: Codable, Sendable, Equatable {
+        /// The Android package name that is targeted.
+        public let packageName: String
+        /// The track the release is assigned to.
+        public let track: String
+        /// The staged rollout fraction, or `nil` for a full rollout.
+        public let rolloutFraction: Double?
+        /// `inProgress` when `rolloutFraction` is set, otherwise `completed`.
+        public let releaseStatus: ReleaseStatus
+        /// Absolute path of the artifact that would be uploaded.
+        public let artifactPath: String
+        /// Whether the artifact is an AAB or an APK.
+        public let artifactKind: ArtifactKind
+        /// Whether the artifact path was given or derived.
+        public let artifactSource: ArtifactSource
+        /// Whether the artifact file exists right now.
+        public let artifactExists: Bool
+        /// Languages that have release notes, sorted.
+        public let releaseNotesLocales: [String]
+        /// The release name shown in the Play Console, if any.
+        public let releaseName: String?
+
+        /// Creates a `Plan`.
+        public init(
+            packageName: String,
+            track: String,
+            rolloutFraction: Double?,
+            releaseStatus: ReleaseStatus,
+            artifactPath: String,
+            artifactKind: ArtifactKind,
+            artifactSource: ArtifactSource,
+            artifactExists: Bool,
+            releaseNotesLocales: [String],
+            releaseName: String?
+        ) {
+            self.packageName = packageName
+            self.track = track
+            self.rolloutFraction = rolloutFraction
+            self.releaseStatus = releaseStatus
+            self.artifactPath = artifactPath
+            self.artifactKind = artifactKind
+            self.artifactSource = artifactSource
+            self.artifactExists = artifactExists
+            self.releaseNotesLocales = releaseNotesLocales
+            self.releaseName = releaseName
+        }
+    }
+
+    /// Returns whether `fraction` is a rollout Google Play accepts: finite and strictly between 0 and 1.
+    public static func isValidRolloutFraction(_ fraction: Double) -> Bool {
+        fraction.isFinite && fraction > 0 && fraction < 1
+    }
+
+    /// Validates the options and resolves what a run would upload, without credentials or network.
+    ///
+    /// The artifact file does not have to exist: ``Plan/artifactExists`` records whether it does, so a
+    /// preview works before the build.
     ///
     /// - Parameters:
     ///   - options: Play Store upload options.
-    ///   - context: Shared execution context (must have `googlePlay` client configured).
-    /// - Returns: Upload result with versionCode, track, and package name.
-    /// - Throws: ``ShipItError/invalidConfiguration(reason:)`` if credentials or artifact path are missing.
-    ///   ``ShipItError/uploadFailed(asset:reason:)`` if the Play API returns an error.
-    public func run(with options: Options, context: ActionContext) async throws -> Result {
+    ///   - context: Shared execution context.
+    /// - Returns: The resolved plan.
+    /// - Throws: ``ShipItError/invalidConfiguration(reason:)`` for a non-Android platform, a missing
+    ///   package name or track, an out-of-range rollout, both artifact options, or a blank note language.
+    public static func plan(options: Options, context: ActionContext) throws -> Plan {
         guard context.platform == .android else {
             throw ShipItError.invalidConfiguration(
                 reason:
                     "PlayStoreAction is only supported on Android. Current platform: \(context.platform.rawValue)"
             )
         }
+
+        let packageName = (options.packageName ?? context.config.androidPackageName)?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let packageName, !packageName.isEmpty else {
+            throw ShipItError.invalidConfiguration(
+                reason:
+                    "Play Store upload requires an Android package name. Set android.package_name in Shipfile.yml or pass --package-name."
+            )
+        }
+
+        let track = options.track?.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let track, !track.isEmpty else {
+            throw ShipItError.invalidConfiguration(
+                reason:
+                    "play-store: 'track' is required. Specify it in the workflow step options (e.g. options: { track: internal })."
+            )
+        }
+
+        let rolloutFraction = options.rolloutFraction ?? context.config.androidRolloutFraction
+        if let rolloutFraction, !isValidRolloutFraction(rolloutFraction) {
+            throw ShipItError.invalidConfiguration(
+                reason:
+                    "play-store: rollout fraction \(rolloutFraction) is invalid. It must be greater than 0 and less than 1 (for example 0.1); omit it for a full rollout."
+            )
+        }
+
+        if options.aabPath != nil, options.apkPath != nil {
+            throw ShipItError.invalidConfiguration(
+                reason: "play-store: 'aab_path' and 'apk_path' are mutually exclusive. Set only one."
+            )
+        }
+
+        let languages = (options.releaseNotes ?? [:]).keys
+        if languages.contains(where: { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) {
+            throw ShipItError.invalidConfiguration(
+                reason: "play-store: release note language keys must not be blank."
+            )
+        }
+
+        let rawPath: String
+        let kind: ArtifactKind
+        let source: ArtifactSource
+        if let aabPath = options.aabPath {
+            rawPath = aabPath
+            kind = .aab
+            source = .explicit
+        } else if let apkPath = options.apkPath {
+            rawPath = apkPath
+            kind = .apk
+            source = .explicit
+        } else {
+            let variant = options.buildVariant ?? context.config.androidBuildVariant
+            let flavor = options.flavor ?? context.config.androidGradleProperties["flavor"]
+            switch context.config.androidBuildSystem {
+            case .flutter:
+                rawPath = CrossPlatformArtifactPaths.flutterAAB(flavor: flavor, variant: variant)
+            case .reactNative:
+                rawPath = CrossPlatformArtifactPaths.reactNativeAAB(variant: variant)
+            default:
+                rawPath = CrossPlatformArtifactPaths.nativeAAB(
+                    module: context.config.androidModule, variant: variant)
+            }
+            kind = .aab
+            source = .conventional
+        }
+
+        // Anchor relative paths against the shell's working directory so that
+        // shipit can be invoked from any directory and still locate the artifact.
+        let artifactPath: String
+        if (rawPath as NSString).isAbsolutePath {
+            artifactPath = rawPath
+        } else {
+            let workingDirectory = context.shell.workingDirectory ?? FileManager.default.currentDirectoryPath
+            artifactPath = (workingDirectory as NSString).appendingPathComponent(rawPath)
+        }
+
+        var isDirectory: ObjCBool = false
+        let artifactExists =
+            FileManager.default.fileExists(atPath: artifactPath, isDirectory: &isDirectory)
+            && !isDirectory.boolValue
+
+        return Plan(
+            packageName: packageName,
+            track: track,
+            rolloutFraction: rolloutFraction,
+            releaseStatus: rolloutFraction == nil ? .completed : .inProgress,
+            artifactPath: artifactPath,
+            artifactKind: kind,
+            artifactSource: source,
+            artifactExists: artifactExists,
+            releaseNotesLocales: languages.sorted(),
+            releaseName: options.releaseName
+        )
+    }
+
+    /// Execute the Play Store upload action.
+    ///
+    /// - Parameters:
+    ///   - options: Play Store upload options.
+    ///   - context: Shared execution context (must have `googlePlay` client configured).
+    /// - Returns: Upload result with versionCode, track, and package name.
+    /// - Throws: ``ShipItError/invalidConfiguration(reason:)`` if the options are invalid, credentials are
+    ///   missing, or the artifact does not exist.
+    ///   ``ShipItError/uploadFailed(asset:reason:)`` if the Play API returns an error.
+    public func run(with options: Options, context: ActionContext) async throws -> Result {
+        let plan = try Self.plan(options: options, context: context)
 
         guard let googlePlay = context.googlePlay else {
             throw ShipItError.invalidConfiguration(
@@ -142,91 +330,39 @@ public struct PlayStoreAction: Action {
             )
         }
 
-        let packageName = options.packageName ?? context.config.androidPackageName
-        guard let packageName else {
+        guard plan.artifactExists else {
             throw ShipItError.invalidConfiguration(
                 reason:
-                    "Play Store upload requires an Android package name. Set android.package_name in Shipfile.yml or pass --package-name."
+                    "play-store: the \(plan.artifactKind.rawValue.uppercased()) artifact was not found at '\(plan.artifactPath)' (\(plan.artifactSource.rawValue) path). Build it first or pass --aab / --apk."
             )
-        }
-
-        guard let track = options.track else {
-            throw ShipItError.invalidConfiguration(
-                reason: "play-store: 'track' is required. Specify it in the workflow step options (e.g. options: { track: internal })."
-            )
-        }
-        let rolloutFraction = options.rolloutFraction ?? context.config.androidRolloutFraction
-
-        // Resolve artifact path: explicit option → auto-discovery for Flutter/RN → error
-        let resolvedAABPath: String?
-        let resolvedAPKPath: String?
-
-        if options.aabPath != nil || options.apkPath != nil {
-            resolvedAABPath = options.aabPath
-            resolvedAPKPath = options.apkPath
-        } else {
-            // Auto-discover well-known paths for Flutter / React Native
-            let buildSystem = context.config.androidBuildSystem
-            let variant = options.buildVariant ?? context.config.androidBuildVariant
-            let flavor = options.flavor ?? context.config.androidGradleProperties["flavor"]
-            switch buildSystem {
-            case .flutter:
-                resolvedAABPath = CrossPlatformArtifactPaths.flutterAAB(
-                    flavor: flavor,
-                    variant: variant
-                )
-                resolvedAPKPath = nil
-                logger.info("Auto-discovered \(buildSystem.rawValue) AAB path: \(resolvedAABPath!)")
-            case .reactNative:
-                resolvedAABPath = CrossPlatformArtifactPaths.reactNativeAAB(variant: variant)
-                resolvedAPKPath = nil
-                logger.info("Auto-discovered \(buildSystem.rawValue) AAB path: \(resolvedAABPath!)")
-            default:
-                // Native Gradle: derive the conventional AAB output path from module + variant
-                let module = context.config.androidModule
-                let aab = CrossPlatformArtifactPaths.nativeAAB(module: module, variant: variant)
-                resolvedAABPath = aab
-                resolvedAPKPath = nil
-                logger.info("Auto-discovered native AAB path: \(aab). Override with --aab or build_variant option if the path differs.")
-            }
-        }
-
-        // Anchor relative paths against the shell's working directory so that
-        // shipit can be invoked from any directory and still locate the artifact.
-        let workingDirectory = context.shell.workingDirectory ?? FileManager.default.currentDirectoryPath
-        let anchoredAABPath = resolvedAABPath.map { path -> String in
-            guard !(path as NSString).isAbsolutePath else { return path }
-            return (workingDirectory as NSString).appendingPathComponent(path)
-        }
-        let anchoredAPKPath = resolvedAPKPath.map { path -> String in
-            guard !(path as NSString).isAbsolutePath else { return path }
-            return (workingDirectory as NSString).appendingPathComponent(path)
         }
 
         let notes = buildReleaseNotes(from: options.releaseNotes)
-        let releaseStatus: GooglePlayReleaseStatus = rolloutFraction != nil ? .inProgress : .completed
+        let releaseStatus: GooglePlayReleaseStatus = plan.releaseStatus == .inProgress ? .inProgress : .completed
 
-        logger.info("Uploading to Google Play — package: '\(packageName)', track: '\(track)'")
+        logger.info(
+            "Uploading to Google Play — package: '\(plan.packageName)', track: '\(plan.track)', artifact source: \(plan.artifactSource.rawValue)"
+        )
 
-        let uploader = GooglePlayUploadService(client: googlePlay, packageName: packageName)
+        let uploader = GooglePlayUploadService(client: googlePlay, packageName: plan.packageName)
         let versionCode = try await mappingGoogleErrors {
             try await uploader.uploadAndRelease(
-                aabPath: anchoredAABPath,
-                apkPath: anchoredAPKPath,
-                track: track,
-                releaseName: options.releaseName,
+                aabPath: plan.artifactKind == .aab ? plan.artifactPath : nil,
+                apkPath: plan.artifactKind == .apk ? plan.artifactPath : nil,
+                track: plan.track,
+                releaseName: plan.releaseName,
                 releaseNotes: notes,
                 status: releaseStatus,
-                userFraction: rolloutFraction
+                userFraction: plan.rolloutFraction
             )
         }
 
-        logger.info("Play Store upload succeeded — versionCode=\(versionCode) on track '\(track)'")
+        logger.info("Play Store upload succeeded — versionCode=\(versionCode) on track '\(plan.track)'")
 
         return Result(
             versionCode: versionCode,
-            track: track,
-            packageName: packageName
+            track: plan.track,
+            packageName: plan.packageName
         )
     }
 
@@ -234,7 +370,7 @@ public struct PlayStoreAction: Action {
 
     private func buildReleaseNotes(from map: [String: String]?) -> [GooglePlayReleaseNote] {
         guard let map, !map.isEmpty else { return [] }
-        return map.map { language, text in
+        return map.sorted { $0.key < $1.key }.map { language, text in
             GooglePlayReleaseNote(language: language, text: text)
         }
     }
