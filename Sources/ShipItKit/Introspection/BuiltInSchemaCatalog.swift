@@ -1120,7 +1120,9 @@ public enum BuiltInSchemaCatalog {
                 allowedValues: ["app-store", "ad-hoc", "development", "enterprise"],
                 example: .string("app-store")),
             .string(
-                "output_path", description: "Output .xcarchive path (iOS) or .aab path (Android).",
+                "output_path",
+                description:
+                    "Output .xcarchive path (iOS). On native and KMP Android the produced .aab is copied here and its absolute path is reported as aabPath, which a later play-store or validate_bundle step in the same workflow run uploads or checks.",
                 example: .string("./build/MyApp.xcarchive")),
             .boolean("include_symbols", description: "Include dSYMs (iOS only).", example: .bool(true)),
             .boolean(
@@ -1730,10 +1732,18 @@ public enum BuiltInSchemaCatalog {
     private static func playStoreOptions() -> [SchemaField] {
         [
             .string(
-                "aab_path", description: "Path to the .aab file to upload. Mutually exclusive with apk_path.",
-                example: .string("./app/build/outputs/bundle/release/app-release.aab")),
+                "aab_path",
+                description:
+                    "Path to the .aab file to upload. Mutually exclusive with apk_path. Relative paths resolve against the working directory.",
+                example: .string("./app/build/outputs/bundle/release/app-release.aab"),
+                notes: [
+                    "When neither aab_path nor apk_path is set inside a workflow run, the artifact an earlier archive or build step reported is uploaded: the single AAB, else the single APK. Several candidates are an error asking for aab_path or apk_path, and an archive or build step that failed, was skipped or reported nothing blocks the fallback below.",
+                    "Outside a workflow, or when no archive or build step ran, the conventional output path is used: native and KMP paths include the flavor and resolve against android.gradle_project_dir; Flutter and React Native paths resolve against the working directory.",
+                ]),
             .string(
-                "apk_path", description: "Path to the .apk file to upload. Mutually exclusive with aab_path.",
+                "apk_path",
+                description:
+                    "Path to the .apk file to upload. Mutually exclusive with aab_path. Relative paths resolve against the working directory.",
                 example: .string("./app/build/outputs/apk/release/app-release.apk")),
             .string(
                 "track", required: true, description: "Google Play distribution track.",
@@ -1758,12 +1768,12 @@ public enum BuiltInSchemaCatalog {
             .string(
                 "build_variant",
                 description:
-                    "Gradle build variant for artifact path auto-discovery. Overrides android.build_variant in Shipfile.",
+                    "Gradle build type for conventional artifact path discovery. Overrides android.build_variant in Shipfile.",
                 example: .string("prodRelease")),
             .string(
                 "flavor",
                 description:
-                    "Product flavor for Flutter artifact path auto-discovery. Overrides android.gradle_properties.flavor.",
+                    "Product flavor for conventional artifact path discovery (native, KMP and Flutter). Overrides android.gradle_properties.flavor.",
                 example: .string("prod")),
         ]
     }
@@ -1852,7 +1862,10 @@ public enum BuiltInSchemaCatalog {
             .string(
                 "aab_path", description: "Path to the .aab file to validate.",
                 example: .string("./app/build/outputs/bundle/release/app-release.aab"),
-                notes: ["Optional when using conventional native Gradle, Flutter, or React Native output paths."]),
+                notes: [
+                    "Optional. Inside a workflow run without aab_path or apk_path, the artifact an earlier archive or build step reported is validated; otherwise the conventional native Gradle, Flutter or React Native output path.",
+                    "Wins over apk_path when both are set.",
+                ]),
             .string(
                 "apk_path", description: "Path to the .apk file to validate.",
                 example: .string("./app/build/outputs/apk/release/app-release.apk")),

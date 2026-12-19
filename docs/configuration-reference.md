@@ -496,8 +496,8 @@ workflows:
 
 | Key | Type | Description |
 |---|---|---|
-| `build_variant` | string | Overrides `android.build_variant` for all steps in this workflow. Used by actions that auto-discover artifact paths (e.g. `play-store`, `validate bundle`). |
-| `flavor` | string | Overrides `android.gradle_properties.flavor` for all steps in this workflow. Used for Flutter artifact path discovery. |
+| `build_variant` | string | Overrides `android.build_variant` for all steps in this workflow. Used by `archive` and `build`, and by conventional artifact path discovery in `play-store` and `validate_bundle`. |
+| `flavor` | string | Overrides `android.gradle_properties.flavor` for all steps in this workflow. Used by `archive` and `build`, and by conventional artifact path discovery (native, KMP and Flutter). |
 | `steps` | array | Required when using the object format. The ordered sequence of action steps. |
 
 ### Step fields
@@ -687,6 +687,25 @@ Platform-specific Android configuration. These values are merged on top of share
 | `gradlew_path` | string | — | `SHIPIT_ANDROID__GRADLEW_PATH` | Explicit path to the `gradlew` script (auto-detected when omitted) |
 | `gradle_project_dir` | string | Shipfile directory | `SHIPIT_ANDROID__GRADLE_PROJECT_DIR` | Directory containing the Gradle root project |
 | `gradle_flags` | array | `[]` | — | Extra Gradle flags such as `--configuration-cache` or `--stacktrace` |
+
+### Which artifact `play-store` and `validate_bundle` use
+
+`aab_path` and `apk_path` are mutually exclusive on `play-store`; a relative path resolves against the
+working directory. Without either:
+
+1. Inside a workflow run, the artifact an earlier `archive` step (`aabPath`) or `build` step (`apkPath`)
+   reported is used, including steps inside custom actions. One bundle wins over APKs. Several bundles,
+   or several APKs and no bundle, is an error that lists them and asks for `aab_path` or `apk_path`.
+2. If such a step failed under `continue_on_failure`, was skipped by `when:`, or reported no artifact,
+   and nothing else was produced, the run fails rather than upload a file left by an earlier build.
+3. Outside a workflow, or when no `archive` or `build` step ran, the conventional path is used. Native
+   and KMP: `<gradle_project_dir>/<module>/build/outputs/bundle/<flavor><Variant>/<module>-<flavor>-<variant>.aab`,
+   using `build_variant` and `flavor` (step option, workflow override, then `android.build_variant` and
+   `android.gradle_properties.flavor`). Flutter and React Native paths resolve against the working directory.
+
+`archive` and `build` report absolute paths. To split build and upload across CI jobs, set
+`output_path` on a native or KMP `archive` (or `--output-path`) and pass the same path as `aab_path` (or `--aab`) to
+`play-store` in the upload job.
 
 ### AndroidCLI (preview, opt-in)
 

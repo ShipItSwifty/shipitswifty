@@ -1,4 +1,5 @@
 #if os(macOS)
+import AppStoreConnectKit
 import Foundation
 import Testing
 import TestCommons
@@ -354,6 +355,140 @@ struct MetadataActionTests {
             }
         }
         #expect(stub.requests.isEmpty)
+    }
+
+    private func pushContext(client: AppStoreConnectClient, directory: URL, submit: Bool = false) -> ActionContext {
+        ActionContext(
+            shell: .init(),
+            logger: .forType(subsystem: "ShipItSwiftyTests", MetadataAction.self),
+            config: ResolvedConfig(bundleID: "com.example.app", metadataDirectory: directory.path, submitForReview: submit),
+            appStoreConnect: client,
+            platform: .ios
+        )
+    }
+
+    private func write(_ text: String, to file: String, locale: String, in root: URL) throws {
+        let directory = root.appendingPathComponent(locale)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try text.write(to: directory.appendingPathComponent(file), atomically: true, encoding: .utf8)
+    }
+
+    @Test("MetadataAction push rejects unusable input before any request")
+    func pushRejectsUnusableInput() async throws {
+        let (client, stub) = try makeClient(responses: [])
+        defer { stub.invalidate() }
+
+        let empty = try TemporaryDirectory()
+        defer { try? empty.remove() }
+
+        let fileAsDirectory = try TemporaryDirectory()
+        defer { try? fileAsDirectory.remove() }
+        let filePath = fileAsDirectory.url.appendingPathComponent("metadata")
+        try "x".write(to: filePath, atomically: true, encoding: .utf8)
+
+        let invalidSecond = try TemporaryDirectory()
+        defer { try? invalidSecond.remove() }
+        try write("Name", to: "name.txt", locale: "en-US", in: invalidSecond.url)
+        try write("Nom", to: "name.txt", locale: "fr-FR", in: invalidSecond.url)
+        try FileManager.default.createDirectory(
+            at: invalidSecond.url.appendingPathComponent("fr-FR/description.txt"), withIntermediateDirectories: true)
+
+        let allEmpty = try TemporaryDirectory()
+        defer { try? allEmpty.remove() }
+        try write("  \n", to: "name.txt", locale: "en-US", in: allEmpty.url)
+
+        let directories = [empty.url, filePath, invalidSecond.url, allEmpty.url]
+        for directory in directories {
+            await #expect(throws: ShipItError.self) {
+                _ = try await MetadataAction().run(
+                    with: .init(push: true, directory: directory.path),
+                    context: pushContext(client: client, directory: directory))
+            }
+        }
+
+        do {
+            _ = try await MetadataAction().run(
+                with: .init(push: true, directory: invalidSecond.url.path),
+                context: pushContext(client: client, directory: invalidSecond.url))
+            Issue.record("Expected push to throw")
+        } catch let error as ShipItError {
+            #expect(error.localizedDescription.contains("fr-FR/description.txt"))
+            #expect(!error.localizedDescription.contains("Nom"))
+        }
+        #expect(stub.requests.isEmpty)
+    }
+
+    @Test("MetadataAction push result reports version without submission")
+    func pushResultWithoutSubmission() async throws {
+        let scratch = try TemporaryDirectory()
+        defer { try? scratch.remove() }
+        try write("Nom", to: "name.txt", locale: "fr-FR", in: scratch.url)
+
+        let (client, stub) = try makeClient(responses: [
+            .json(["data": [["id": "app-1", "attributes": ["bundleId": "com.example.app", "name": "Example"]]]]),
+            .json(["data": [["id": "version-1", "attributes": ["versionString": "1.2.3"]]]]),
+            .json(["data": [["id": "app-info-1"]]]),
+            .json(["data": []]),
+            .json(["data": ["id": "loc-new", "attributes": ["locale": "fr-FR", "name": "Nom"]]]),
+        ])
+        defer { stub.invalidate() }
+
+        let result = try await MetadataAction().run(
+            with: .init(push: true, directory: scratch.url.path),
+            context: pushContext(client: client, directory: scratch.url))
+
+        #expect(result.appStoreVersionID == "version-1")
+        #expect(result.submittedForReview == false)
+        #expect(result.reviewSubmissionID == nil)
+    }
+
+    @Test("MetadataAction push result reports submission")
+    func pushResultWithSubmission() async throws {
+        let scratch = try TemporaryDirectory()
+        defer { try? scratch.remove() }
+        try write("Release Name", to: "name.txt", locale: "en-US", in: scratch.url)
+
+        let (client, stub) = try makeClient(responses: submissionResponses(finalResponse: .json(["data": ["id": "review-1"]])))
+        defer { stub.invalidate() }
+
+        let result = try await MetadataAction().run(
+            with: .init(push: true, directory: scratch.url.path, submitForReview: true),
+            context: pushContext(client: client, directory: scratch.url, submit: true))
+
+        #expect(result.appStoreVersionID == "version-1")
+        #expect(result.submittedForReview)
+        #expect(result.reviewSubmissionID == "review-1")
+    }
+
+    @Test("MetadataAction push surfaces a submission API error after a successful sync")
+    func pushSubmissionFailureSurfaces() async throws {
+        let scratch = try TemporaryDirectory()
+        defer { try? scratch.remove() }
+        try write("Release Name", to: "name.txt", locale: "en-US", in: scratch.url)
+
+        let (client, stub) = try makeClient(
+            responses: submissionResponses(finalResponse: .error(statusCode: 409, body: "{\"errors\":[]}")))
+        defer { stub.invalidate() }
+
+        await #expect(throws: ShipItError.self) {
+            _ = try await MetadataAction().run(
+                with: .init(push: true, directory: scratch.url.path, submitForReview: true),
+                context: pushContext(client: client, directory: scratch.url, submit: true))
+        }
+        #expect(stub.requests.last?.url?.path == "/v1/reviewSubmissions")
+    }
+
+    private func submissionResponses(finalResponse: StubResponse) -> [StubResponse] {
+        [
+            .json(["data": [["id": "app-1", "attributes": ["bundleId": "com.example.app", "name": "Example"]]]]),
+            .json(["data": [["id": "version-1", "attributes": ["versionString": "1.2.3"]]]]),
+            .json(["data": [["id": "app-info-1"]]]),
+            .json(["data": [["id": "info-loc-1", "attributes": ["locale": "en-US", "name": "Old"]]]]),
+            .json(["data": ["id": "info-loc-1", "attributes": ["locale": "en-US", "name": "Release Name"]]]),
+            .json(["data": [["id": "version-1", "attributes": ["versionString": "1.2.3"]]]]),
+            .json(["data": ["id": "version-1", "attributes": ["versionString": "1.2.3"]]]),
+            finalResponse,
+        ]
     }
 }
 

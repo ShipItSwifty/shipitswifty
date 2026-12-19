@@ -116,7 +116,10 @@ How ShipIt resolves build systems and versioning, and what agents should suggest
   `ios.kmp_shared_module: shared`, `kmp_build_target: IosSimulatorArm64`, `kmp_archive_target: IosArm64`,
   `kmp_test_task: iosSimulatorArm64Test`.
 - Flutter iOS archive produces the IPA directly (no export step); React Native iOS uses `xcodebuild archive` + export.
-  `validate bundle` and `play-store` discover conventional artifact paths for native Gradle, Flutter and React Native.
+  Inside a workflow run, `validate_bundle` and `play-store` use the artifact the run's `archive` / `build` step reported
+  (`WorkflowArtifactLedger`, resolved by `AndroidArtifactResolver`); outside one they use conventional paths for native
+  Gradle (flavor-aware, under `gradle_project_dir`), Flutter and React Native. Don't suggest `aab_path` for a single
+  archive-then-upload workflow; suggest it for several flavors in one run or a build/upload job split.
 
 ### What to suggest
 

@@ -50,7 +50,7 @@ struct BuildActionFlutterTests {
 
         let captured = commands()
         #expect(captured.contains { $0.contains("flutter") && $0.contains("apk") })
-        #expect(result.apkPath == "build/app/outputs/flutter-apk/app-release.apk")
+        #expect(result.apkPath == absoluteInCurrentDirectory("build/app/outputs/flutter-apk/app-release.apk"))
     }
 
     @Test("Flutter build failure throws buildFailed")
@@ -91,7 +91,7 @@ struct BuildActionFlutterTests {
 
         let captured = commands()
         #expect(captured.contains { $0.contains("npx") && $0.contains("react-native") && $0.contains("build-android") })
-        #expect(result.apkPath == "android/app/build/outputs/apk/release/app-release.apk")
+        #expect(result.apkPath == absoluteInCurrentDirectory("android/app/build/outputs/apk/release/app-release.apk"))
     }
 
     #if os(macOS)
@@ -179,6 +179,6 @@ struct BuildActionFlutterTests {
         let captured = commands()
         #expect(captured.contains { $0.contains("npx") && $0.contains("build-android") })
         #expect(captured.contains { $0.contains("./android/gradlew") && $0.contains(":app:assembleRelease") })
-        #expect(result.apkPath == "android/app/build/outputs/apk/release/app-release.apk")
+        #expect(result.apkPath == absoluteInCurrentDirectory("android/app/build/outputs/apk/release/app-release.apk"))
     }
 }
