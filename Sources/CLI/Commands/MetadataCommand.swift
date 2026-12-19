@@ -29,28 +29,43 @@ struct MetadataCommand: AsyncParsableCommand {
     @Flag(name: .long, help: "Enable phased release")
     var phasedRelease: Bool = false
 
+    func makeOptions() -> MetadataAction.Options {
+        MetadataAction.Options(
+            pull: pull ? true : nil,
+            push: push ? true : nil,
+            directory: directory,
+            submitForReview: submitForReview ? true : nil,
+            automaticRelease: automaticRelease ? true : nil,
+            phasedRelease: phasedRelease ? true : nil
+        )
+    }
+
     func run() async throws {
         do {
             let config = try await resolveRequiredConfig(
                 global: global,
                 cliOptions: CLIOptions(ci: global.ci, dryRun: global.dryRun, platform: global.platform)
             )
-            let context = try await buildActionContext(config: config, verbose: global.verbose)
-
-            let options = MetadataAction.Options(
-                pull: pull ? true : nil,
-                push: push ? true : nil,
-                directory: directory,
-                submitForReview: submitForReview ? true : nil,
-                automaticRelease: automaticRelease ? true : nil,
-                phasedRelease: phasedRelease ? true : nil
-            )
+            let options = makeOptions()
+            let plan = try MetadataPlan.resolve(options: options, config: config)
 
             if global.dryRun {
-                let op = push ? "push" : "pull"
-                try outputDryRun(action: "metadata", message: "Would \(op) metadata", global: global)
+                try outputDryRun(
+                    action: "metadata",
+                    message: "Would \(plan.operation.rawValue) metadata",
+                    payload: [
+                        "operation": .string(plan.operation.rawValue),
+                        "directory": .string(plan.directory),
+                        "submitForReview": .bool(plan.submitForReview),
+                        "automaticRelease": .bool(plan.automaticRelease),
+                        "phasedRelease": .bool(plan.phasedRelease),
+                    ],
+                    global: global
+                )
                 return
             }
+
+            let context = try await buildActionContext(config: config, verbose: global.verbose)
 
             let result = try await MetadataAction().run(with: options, context: context)
             outputResult(action: "metadata", result: result, format: global.output, colorMode: global.effectiveColorMode)

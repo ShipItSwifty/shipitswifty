@@ -138,6 +138,7 @@ This document covers the planned feature surface, current v1 scope, the long-ter
 
 | Feature | Description |
 |---|---|
+| **Direction** | `pull` is the default when neither flag is set. A write needs an explicit `push: true` (`--push`). `pull` with `push`, `pull: false` without `push: true`, and `submit_for_review: true` on a pull are errors (exit 2) raised before any network call. `--dry-run --output json` reports the resolved `operation`, `directory`, `submitForReview`, `automaticRelease` and `phasedRelease`. |
 | **Pull** | Download current metadata from ASC into local files (`metadata/en-US/description.txt`, etc.) |
 | **Push** | Upload name, subtitle, description, keywords, `release_notes.txt` |
 | **Precheck** | Validate the length of all six store text fields (name, subtitle, description, keywords, release notes, promotional text), unreadable files, and missing locale directories before upload; empty release notes and name wording advisories (matched on whole words) are warnings, and `--fail-on-warnings` makes them fail. Exit code 50 either way. Also available as `shipit validate metadata` |

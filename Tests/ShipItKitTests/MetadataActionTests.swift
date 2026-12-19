@@ -331,6 +331,30 @@ struct MetadataActionTests {
         #expect(stub.requests.last?.url?.path == "/v1/reviewSubmissions")
         #expect(stub.requests.last?.httpMethod == "POST")
     }
+
+    @Test("MetadataAction rejects contradictory direction before any request")
+    func rejectsContradictoryDirection() async throws {
+        let (client, stub) = try makeClient(responses: [])
+        defer { stub.invalidate() }
+        let context = ActionContext(
+            shell: .init(),
+            logger: .forType(subsystem: "ShipItSwiftyTests", MetadataAction.self),
+            config: ResolvedConfig(bundleID: "com.example.app"),
+            appStoreConnect: client,
+            platform: .ios
+        )
+
+        for options in [
+            MetadataAction.Options(pull: false),
+            MetadataAction.Options(pull: true, push: true),
+            MetadataAction.Options(pull: false, push: false),
+        ] {
+            await #expect(throws: ShipItError.self) {
+                _ = try await MetadataAction().run(with: options, context: context)
+            }
+        }
+        #expect(stub.requests.isEmpty)
+    }
 }
 
 #endif

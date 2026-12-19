@@ -135,6 +135,41 @@ struct ActionValidationRulesCrossPlatformTests {
 }
 
 #if os(macOS)
+@Suite("ActionValidationRules — metadata direction")
+struct MetadataDirectionValidationTests {
+    private func issue(_ options: [String: JSONValue]) -> ValidationIssue? {
+        firstIssue(
+            MetadataAction.validationRules,
+            makeContext(options: options, config: ResolvedConfig(bundleID: "com.example.app", platform: .ios))
+        )
+    }
+
+    @Test("pull and push together is an error at .options")
+    func pullAndPush() {
+        let found = issue(["pull": .bool(true), "push": .bool(true)])
+        #expect(found?.severity == .error)
+        #expect(found?.path == ".options")
+    }
+
+    @Test("pull false without push is an error at .options")
+    func nothingSelected() {
+        let found = issue(["pull": .bool(false)])
+        #expect(found?.severity == .error)
+        #expect(found?.path == ".options")
+    }
+
+    @Test("unexpanded string values are skipped")
+    func stringsSkipped() {
+        #expect(issue(["pull": .string("${PULL}"), "push": .bool(true)]) == nil)
+        #expect(issue(["push": .string("{{param.push}}"), "pull": .bool(false)]) == nil)
+    }
+
+    @Test("a plain push passes")
+    func pushPasses() {
+        #expect(issue(["push": .bool(true), "submit_for_review": .bool(true)]) == nil)
+    }
+}
+
 @Suite("ActionValidationRules — play-store")
 struct ActionValidationRulesPlayStoreTests {
 
