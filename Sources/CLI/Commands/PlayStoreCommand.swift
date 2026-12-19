@@ -1,4 +1,6 @@
 import ArgumentParser
+import Foundation
+import MobileCore
 import ShipItKit
 
 /// Upload Android release artifact to Google Play.
@@ -10,10 +12,10 @@ struct PlayStoreCommand: AsyncParsableCommand {
 
     @OptionGroup var global: GlobalOptions
 
-    @Option(name: .long, help: "Path to the .aab file to upload (preferred)")
+    @Option(name: .long, help: "Path to the .aab file to upload. Mutually exclusive with --apk")
     var aab: String?
 
-    @Option(name: .long, help: "Path to the .apk file to upload")
+    @Option(name: .long, help: "Path to the .apk file to upload. Mutually exclusive with --aab")
     var apk: String?
 
     @Option(name: .long, help: "Google Play distribution track: internal | alpha | beta | production")
@@ -22,7 +24,7 @@ struct PlayStoreCommand: AsyncParsableCommand {
     @Option(name: .long, help: "Android package name, e.g. com.example.myapp")
     var packageName: String?
 
-    @Option(name: .long, help: "Staged rollout fraction (0.0–1.0); omit for full rollout")
+    @Option(name: .long, help: "Staged rollout fraction, greater than 0 and less than 1 (for example 0.1); omit for a full rollout")
     var rollout: Double?
 
     @Option(
@@ -34,6 +36,7 @@ struct PlayStoreCommand: AsyncParsableCommand {
 
     func run() async throws {
         do {
+            let releaseNotes = try Self.parseReleaseNotes(notes)
             let config = try await resolveRequiredConfig(
                 global: global,
                 cliOptions: CLIOptions(
@@ -43,19 +46,6 @@ struct PlayStoreCommand: AsyncParsableCommand {
                 )
             )
             let context = try await buildActionContext(config: config, verbose: global.verbose)
-
-            // Parse "lang=text" entries into a dictionary
-            let releaseNotes: [String: String]? =
-                notes.isEmpty
-                ? nil
-                : Dictionary(
-                    uniqueKeysWithValues: notes.compactMap { entry -> (String, String)? in
-                        guard let eq = entry.firstIndex(of: "=") else { return nil }
-                        let lang = String(entry[entry.startIndex..<eq])
-                        let text = String(entry[entry.index(after: eq)...])
-                        return (lang, text)
-                    }
-                )
 
             let options = PlayStoreAction.Options(
                 aabPath: aab,
@@ -67,15 +57,11 @@ struct PlayStoreCommand: AsyncParsableCommand {
             )
 
             if global.dryRun {
-                let artifact = aab ?? apk ?? "unknown"
-                guard let effectiveTrack = track else {
-                    throw ShipItError.invalidConfiguration(
-                        reason: "play-store: '--track' is required. Specify a Google Play track (e.g. --track internal)."
-                    )
-                }
+                let plan = try PlayStoreAction.plan(options: options, context: context)
                 try outputDryRun(
                     action: "play-store",
-                    message: "Would upload '\(artifact)' to Google Play track '\(effectiveTrack)'",
+                    message: Self.dryRunMessage(for: plan),
+                    payload: try Self.dryRunPayload(for: plan),
                     global: global
                 )
                 return
@@ -87,5 +73,68 @@ struct PlayStoreCommand: AsyncParsableCommand {
             outputError(action: "play-store", error: error, format: global.output, colorMode: global.effectiveColorMode)
             throw ExitCode(error.exitCode)
         }
+    }
+
+    /// Parses repeated `lang=text` entries into release notes.
+    ///
+    /// - Throws: ``ShipItError/invalidConfiguration(reason:)`` for an entry without `=`, a blank
+    ///   language, or a language that appears more than once.
+    static func parseReleaseNotes(_ entries: [String]) throws -> [String: String]? {
+        guard !entries.isEmpty else { return nil }
+        var releaseNotes: [String: String] = [:]
+        for entry in entries {
+            guard let separator = entry.firstIndex(of: "=") else {
+                throw ShipItError.invalidConfiguration(
+                    reason: "play-store: '--notes' entries must look like 'lang=text'; got '\(entry)'."
+                )
+            }
+            let language = String(entry[entry.startIndex..<separator])
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            let text = String(entry[entry.index(after: separator)...])
+            guard !language.isEmpty else {
+                throw ShipItError.invalidConfiguration(
+                    reason: "play-store: '--notes' entry has a blank language; got '\(entry)'."
+                )
+            }
+            guard releaseNotes[language] == nil else {
+                throw ShipItError.invalidConfiguration(
+                    reason: "play-store: '--notes' repeats the language '\(language)'. Give each language once."
+                )
+            }
+            releaseNotes[language] = text
+        }
+        return releaseNotes
+    }
+
+    /// The one-line human summary of a dry run.
+    static func dryRunMessage(for plan: PlayStoreAction.Plan) -> String {
+        let artifactState = plan.artifactExists ? "found" : "not found"
+        let rollout: String
+        if let fraction = plan.rolloutFraction {
+            rollout = "\(formattedPercent(fraction)) staged rollout"
+        } else {
+            rollout = "full rollout"
+        }
+        return
+            "Would upload the \(plan.artifactKind.rawValue.uppercased()) '\(plan.artifactPath)' "
+            + "(\(artifactState), \(plan.artifactSource.rawValue) path) to Google Play track '\(plan.track)' "
+            + "for \(plan.packageName) as a \(rollout)"
+    }
+
+    /// The JSON payload of a dry run: every plan field.
+    static func dryRunPayload(for plan: PlayStoreAction.Plan) throws -> [String: JSONValue] {
+        let data = try JSONEncoder().encode(plan)
+        guard case .object(let values) = try JSONDecoder().decode(JSONValue.self, from: data) else {
+            return [:]
+        }
+        return values
+    }
+
+    private static func formattedPercent(_ fraction: Double) -> String {
+        let percent = fraction * 100
+        if percent == percent.rounded() {
+            return "\(Int(percent))%"
+        }
+        return "\(percent)%"
     }
 }

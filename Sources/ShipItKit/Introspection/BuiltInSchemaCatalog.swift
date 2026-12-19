@@ -1719,10 +1719,10 @@ public enum BuiltInSchemaCatalog {
     private static func playStoreOptions() -> [SchemaField] {
         [
             .string(
-                "aab_path", description: "Path to the .aab file to upload (preferred).",
+                "aab_path", description: "Path to the .aab file to upload. Mutually exclusive with apk_path.",
                 example: .string("./app/build/outputs/bundle/release/app-release.aab")),
             .string(
-                "apk_path", description: "Path to the .apk file to upload.",
+                "apk_path", description: "Path to the .apk file to upload. Mutually exclusive with aab_path.",
                 example: .string("./app/build/outputs/apk/release/app-release.apk")),
             .string(
                 "track", required: true, description: "Google Play distribution track.",
@@ -1737,7 +1737,8 @@ public enum BuiltInSchemaCatalog {
             ),
             .number(
                 "rollout_fraction",
-                description: "Staged rollout fraction (0.0–1.0). Omit for full rollout.",
+                description:
+                    "Staged rollout fraction, greater than 0 and less than 1 (for example 0.1). Omit for a full rollout.",
                 example: .double(0.1)),
             .string(
                 "package_name",

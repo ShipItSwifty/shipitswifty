@@ -59,7 +59,7 @@ public struct AndroidConfig: Codable, Sendable {
     /// Android application package name (e.g. `com.example.myapp`).
     public var packageName: String?
 
-    /// Staged rollout fraction (0.0–1.0). `nil` means full rollout (`completed` status).
+    /// Staged rollout fraction, greater than 0 and less than 1. `nil` means full rollout (`completed` status).
     public var rolloutFraction: Double?
 
     /// Additional Gradle `-P` properties passed verbatim to every `gradlew` invocation.
