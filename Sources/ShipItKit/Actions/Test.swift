@@ -502,7 +502,7 @@ public struct TestAction: Action {
         let root = URL(
             fileURLWithPath: (context.evidenceRoot.map { $0 + "/test-runs/" } ?? "build/test-runs/") + context.platform.rawValue + "-"
                 + UUID().uuidString)
-        context.testEvidence = TestEvidenceRecorder(root: root)
+        context.testEvidence = TestEvidenceRecorder(root: root, redactor: ArgumentRedactor(config: context.config))
         do {
             let result = try await runRecorded(options: options, context: context)
             if let report = result.report, FileManager.default.fileExists(atPath: root.path) {

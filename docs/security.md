@@ -14,6 +14,7 @@
 ## Principles
 
 - **Never log secrets** — the logger redacts any value from env vars matching `*KEY*`, `*SECRET*`, `*TOKEN*`, `*PASSWORD*`
+- **Evidence arguments are redacted** — `command.json` in test evidence stores recorded command arguments with secret values replaced by `[REDACTED]`; the command itself runs unchanged. Logs (`stdout.log`, `stderr.log`), device logs, screenshots and result bundle attachments are stored as produced and can contain sensitive content, so treat evidence artifacts as sensitive.
 - **Temporary keychains** — CI runs create and destroy ephemeral keychains scoped to the process
 - **Minimal token scope** — JWT `scope` claim limits API surface per operation
 - **Short token lifetime** — default 15-minute JWT lifetime with auto-refresh
