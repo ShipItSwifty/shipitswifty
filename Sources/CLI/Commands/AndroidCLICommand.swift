@@ -89,8 +89,9 @@ struct AndroidCLICommand: AsyncParsableCommand {
             return
         }
 
-        let result = try await AndroidCLI(executablePath: resolvedAndroidPath, sdkPath: resolvedSDK)
-            .rawArguments(arguments)
+        let result = try await AndroidCLI(executablePath: resolvedAndroidPath)
+            .sdk(resolvedSDK)
+            .custom(arguments)
             .run()
         switch output {
         case .human:

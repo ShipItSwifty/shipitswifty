@@ -56,10 +56,10 @@ public struct SwiftLintAction: Action {
     }
 
     public func run(with options: Options, context: ActionContext) async throws -> Result {
-        var lint = SwiftLint(context: context.shell).lint().quiet()
-        for configuration in options.configurations ?? [] { lint = lint.config(configuration) }
-        if options.strict ?? true { lint = lint.strict() }
-        if let reporter = options.reporter { lint = lint.reporter(reporter) }
+        var lint = SwiftLint(context: context.shell).option(.quiet)
+        for configuration in options.configurations ?? [] { lint = lint.option(.config(configuration)) }
+        if options.strict ?? true { lint = lint.option(.strict) }
+        if let reporter = options.reporter { lint = lint.option(.reporter(SwiftLintReporter(reporter))) }
         if let directory = options.workingDirectory { lint = lint.workingDirectory(directory) }
         var files: [String]?
         var fileList: URL?
@@ -75,9 +75,10 @@ public struct SwiftLintAction: Action {
             fileList = list
             lint = lint.option(.useScriptInputFileLists).option(.forceExclude)
                 .env(Self.fileListEnvironment(for: list.path))
+                .lint()
             files = listed
         } else {
-            lint = lint.paths(options.paths ?? [])
+            lint = lint.lint(options.paths ?? [])
         }
         let output: ShellOutput
         do { output = try await lint.run() } catch let ShellError.exitFailure(_, captured) { output = captured }

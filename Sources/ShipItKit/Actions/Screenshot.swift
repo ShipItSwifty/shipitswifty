@@ -178,7 +178,7 @@ public struct SnapshotAction: Action {
 
                     var xcodeBuild = XcodeBuild(context: context.shell)
                         .option(.scheme(scheme))
-                        .option(.destination("platform=iOS Simulator,name=\(device)"))
+                        .option(.destination(.named(platform: .iOSSimulator, name: device)))
                         .buildSetting("SNAPSHOT_LOCALE", locale)
                         .buildSetting("SCREENSHOT_OUTPUT_DIR", deviceOutputDir)
                         .test()

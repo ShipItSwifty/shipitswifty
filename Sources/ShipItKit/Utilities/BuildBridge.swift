@@ -18,7 +18,7 @@ extension ActionContext {
         GradleProject(
             directory: config.gradleProjectDir,
             gradlewPath: config.gradlewPath,
-            flags: [.noDaemon] + config.androidGradleFlags.filter { $0 != "--no-daemon" }.map(GradleFlag.custom),
+            flags: [.noDaemon] + config.androidGradleFlags.filter { $0 != "--no-daemon" }.map { GradleFlag($0) },
             properties: config.androidGradleProperties.merging(extraProperties ?? [:]) { _, new in new }
         )
     }

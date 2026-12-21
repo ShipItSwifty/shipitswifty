@@ -604,7 +604,8 @@ public struct TestAction: Action {
                     return NSRegularExpression.escapedPattern(for: name)
                 }
             if number > 1 && names.isEmpty { break }
-            let command = Flutter(context: context.shell).testMachine(
+            let command = Flutter(context: context.shell).test(
+                machine: true,
                 coverage: options.enableCodeCoverage == true && number == 1,
                 name: names.isEmpty ? nil : "^(?:" + names.joined(separator: "|") + ")$")
             let output = try await InfrastructureRetryScheduler.executeIfConfigured(
@@ -969,7 +970,7 @@ public struct TestAction: Action {
     /// when their shared module lives at a non-default path.
     private func runKMPiOSTests(options: Options, context: ActionContext) async throws -> Result {
         let module = options.module ?? context.config.kmpSharedModule
-        let task = GradleTask(name: context.config.kmpTestTask).qualified(module: module)
+        let task = GradleTask(context.config.kmpTestTask).qualified(module: module)
 
         logger.info("Running KMP iOS test task '\(task.name)'")
 
@@ -1407,7 +1408,7 @@ public struct TestAction: Action {
             }
 
             var additionalOptions: [XcodeBuildOption] = []
-            if options.enableCodeCoverage == true { additionalOptions.append(.enableCodeCoverage("YES")) }
+            if options.enableCodeCoverage == true { additionalOptions.append(.enableCodeCoverage(true)) }
             if let testPlan = options.testPlan { additionalOptions.append(.testPlan(testPlan)) }
             for target in overrideOnlyTesting ?? options.onlyTesting ?? [] { additionalOptions.append(.onlyTesting(target)) }
             for target in options.skipTesting ?? [] { additionalOptions.append(.skipTesting(target)) }
@@ -1503,7 +1504,7 @@ public struct TestAction: Action {
         // Choose task: explicit task name, or derive from kind/variant
         let task: GradleTask
         if let customTask = options.task, !customTask.isEmpty {
-            task = GradleTask(name: customTask)
+            task = GradleTask(customTask)
         } else {
             switch kind {
             case .instrumented:
@@ -1902,7 +1903,7 @@ public struct TestAction: Action {
         logger.info("Uninstalling existing iOS app '\(bundleID)' from simulator '\(simulatorUDID)' before test run")
         do {
             _ = try await Simctl(context: context.shell)
-                .uninstall(simulatorUDID, bundleIdentifier: bundleID)
+                .uninstall(device: simulatorUDID, bundleID: bundleID)
                 .run()
         } catch let ShellError.exitFailure(_, shellOutput) {
             let combinedLog = [shellOutput.stdout, shellOutput.stderr]
@@ -1932,7 +1933,7 @@ public struct TestAction: Action {
 
         let matches = destinations.filter {
             $0.isSimulator
-                && $0.platform == platform
+                && $0.platform.rawValue == platform
                 && (requestedParts["name"] == nil || $0.name == requestedParts["name"])
                 && (requestedParts["OS"] == nil || $0.os == requestedParts["OS"])
         }
@@ -2195,8 +2196,8 @@ public struct TestAction: Action {
     ) async throws -> String {
         let discoverer = DestinationDiscovery(shell: context.shell)
         let maxAttempts = 3
-        var allDestinations: [XcodebuildDestination] = []
-        var iPhoneSimulators: [XcodebuildDestination] = []
+        var allDestinations: [XcodeBuildDestination] = []
+        var iPhoneSimulators: [XcodeBuildDestination] = []
         var delay = retryDelay
         // On a machine whose CoreSimulator has not loaded its devices yet (a fresh CI runner, observed on
         // macos-26), `-showdestinations` lists only the "Any iOS Simulator Device" placeholder. Listing the devices
@@ -2226,7 +2227,7 @@ public struct TestAction: Action {
 
         guard !iPhoneSimulators.isEmpty else {
             // Build a helpful error message listing what we found
-            let found = allDestinations.map { "\($0.platform): \($0.name)" }.joined(separator: "\n  - ")
+            let found = allDestinations.map { "\($0.platform.rawValue): \($0.name)" }.joined(separator: "\n  - ")
             let foundSummary =
                 allDestinations.isEmpty
                 ? "No destinations were found."
@@ -2274,7 +2275,9 @@ public struct TestAction: Action {
             }
         }
         logger.info("Auto-selected simulator: '\(selected.name)' (OS \(selected.os ?? "?"))")
-        return selected.destinationString
+        // Keep the `platform=…,id=…` form: `destinationString` now also carries `arch=` and `variant=`.
+        guard let udid = selected.udid else { return selected.destinationString }
+        return XcodeBuildDestinationSpecifier.id(platform: selected.platform, id: udid).value
     }
     #endif
 }

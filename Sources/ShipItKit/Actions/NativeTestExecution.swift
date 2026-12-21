@@ -62,7 +62,7 @@ struct NativeTestExecution: Sendable {
         }
         var additionalOptions: [XcodeBuildOption] = []
         if options.skipMacroValidation == true { additionalOptions.append(.skipMacroValidation) }
-        if options.enableCodeCoverage == true { additionalOptions.append(.enableCodeCoverage("YES")) }
+        if options.enableCodeCoverage == true { additionalOptions.append(.enableCodeCoverage(true)) }
         let buildRequest = XcodeBuildRequest(
             container: container,
             scheme: scheme,
@@ -143,12 +143,12 @@ struct NativeTestExecution: Sendable {
                     guard state != "Booted" else {
                         throw ShipItError.invalidConfiguration(reason: "Refusing to erase an already booted simulator: \(udid)")
                     }
-                    _ = try await Simctl(context: context.shell).erase([udid]).run()
+                    _ = try await Simctl(context: context.shell).erase(devices: [udid]).run()
                 }
                 if let udid, let state = try? await simulatorState(udid), state == "Shutdown" {
-                    _ = try await Simctl(context: context.shell).boot(udid).run()
+                    _ = try await Simctl(context: context.shell).boot(device: udid).run()
                     owned.append(udid)
-                    _ = try await Simctl(context: context.shell).bootStatus(udid).run()
+                    _ = try await Simctl(context: context.shell).bootStatus(device: udid).run()
                 }
                 for (planIndex, plan) in plans.enumerated() {
                     let planConfigurations = try planSettings(plan)
@@ -181,9 +181,9 @@ struct NativeTestExecution: Sendable {
                         // On a failing test xcodebuild otherwise gathers a simulator sysdiagnose, which can hang for its
                         // full 600s timeout after the tests finished in under a second. ShipIt keeps its own device log,
                         // screenshot and result-bundle attachments for every attempt, so the sysdiagnose adds nothing.
-                        var extraOptions: [XcodeBuildOption] = [.collectTestDiagnostics("never")]
+                        var extraOptions: [XcodeBuildOption] = [.collectTestDiagnostics(.never)]
                         let serial = options.serial == true || serialDestinations.contains(destination)
-                        if serial { extraOptions.append(.parallelTestingEnabled("NO")) }
+                        if serial { extraOptions.append(.parallelTestingEnabled(false)) }
                         if options.retryOnFailure == true { extraOptions.append(.retryTestsOnFailure) }
                         let selection = XcodeTestSelection(
                             testPlan: plan, onlyTesting: selectors ?? options.onlyTesting ?? [], skipTesting: options.skipTesting ?? [],
@@ -499,17 +499,17 @@ struct NativeTestExecution: Sendable {
     }
     private func teardown(_ owned: [String]) async {
         for udid in owned {
-            do { _ = try await Simctl(context: context.shell).shutdown([udid]).timeout(.seconds(10)).run() } catch {
+            do { _ = try await Simctl(context: context.shell).shutdown(device: udid).timeout(.seconds(10)).run() } catch {
                 context.logger.warning("Simulator cleanup failed for \(udid): \(error)")
             }
         }
     }
     private func captureDeviceFailure(_ udid: String, directory: URL) async {
         _ = try? await Simctl(context: context.shell).io(
-            udid, command: "screenshot", arguments: [directory.appendingPathComponent("failure.png").path]
+            device: udid, .screenshot(path: directory.appendingPathComponent("failure.png").path)
         ).timeout(.seconds(10)).run()
-        let output = try? await Simctl(context: context.shell).spawn(
-            udid, executable: "log", arguments: ["show", "--last", "1m", "--style", "compact"]
+        let output = try? await Simctl(context: context.shell).spawnProcess(
+            device: udid, executable: "log", arguments: ["show", "--last", "1m", "--style", "compact"]
         ).timeout(.seconds(10)).run()
         try? (output?.stdout ?? "Device logs unavailable").write(
             to: directory.appendingPathComponent("device.log"), atomically: true, encoding: .utf8)

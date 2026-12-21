@@ -177,7 +177,7 @@ struct AndroidDeviceProvisioner: Sendable {
             logger.info("Uninstalling existing Android app '\(packageName)' from '\(serial)' before test run")
             do {
                 _ = try await Adb(context: shell)
-                    .serial(serial)
+                    .device(serial)
                     .uninstall(package: packageName)
                     .run()
             } catch let ShellError.exitFailure(_, shellOutput) {
@@ -240,9 +240,9 @@ struct AndroidDeviceProvisioner: Sendable {
         let executable = context.config.androidCLI.executablePath ?? "android"
         let cli = AndroidCLI(
             context: shell,
-            executablePath: executable,
-            sdkPath: context.config.androidCLI.sdkPath
+            executablePath: executable
         )
+        .sdk(context.config.androidCLI.sdkPath)
         let output: ShellOutput
         do {
             try await AndroidCLIVersionGate.ensureSupported(cli)
