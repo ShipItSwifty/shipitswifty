@@ -17,6 +17,30 @@ struct CLIErrorSuggestionAuditTests {
         #expect(suggestions.contains { $0.contains("no upstream") || $0.contains("upstream") })
     }
 
+    @Test("Failed destination listing suggests checking the scheme, Xcode, or explicit destinations")
+    func destinationListingFailureSuggestions() {
+        let suggestions = errorSuggestions(
+            for: .invalidConfiguration(
+                reason:
+                    "Could not list destinations for scheme 'ExampleApp': `xcodebuild -showdestinations` exited 65 and listed none.\nxcodebuild: error: scheme not found"
+            )
+        )
+
+        #expect(suggestions.contains { $0.contains("xcodebuild -list") })
+        #expect(suggestions.contains { $0.contains("destinations explicitly") })
+    }
+
+    @Test("Ambiguous simulator destination suggests OS or id")
+    func ambiguousSimulatorSuggestions() {
+        let suggestions = errorSuggestions(
+            for: .invalidConfiguration(
+                reason: "Ambiguous simulator destination 'platform=iOS Simulator,name=iPhone 17' matches 2 simulators: …"
+            )
+        )
+
+        #expect(suggestions.contains { $0.contains("OS=<version>") })
+    }
+
     @Test("dSYM upload URL failure suggests workflow config fix")
     func dsymUploadUrlSuggestions() {
         let suggestions = errorSuggestions(

@@ -480,6 +480,21 @@ private func invalidConfigurationSuggestions(for reason: String) -> [String] {
         ]
     }
 
+    if normalizedReason.contains("could not list destinations for scheme") {
+        return [
+            "Check the scheme and the project or workspace: `xcodebuild -list` shows the schemes Xcode can see.",
+            "Check that Xcode is usable: `xcode-select -p` and `xcodebuild -version`.",
+            "Or set destinations explicitly in the test step (for example \"platform=iOS Simulator,id=<udid>\") to skip discovery.",
+        ]
+    }
+
+    if normalizedReason.contains("ambiguous simulator destination") {
+        return [
+            "Add OS=<version> to the destination, or select the simulator by id: \"platform=iOS Simulator,id=<udid>\".",
+            "`xcrun simctl list devices available` lists each simulator with its id and OS.",
+        ]
+    }
+
     if normalizedReason.contains("requires app.bundle_id")
         || normalizedReason.contains("requires a bundle id")
     {
