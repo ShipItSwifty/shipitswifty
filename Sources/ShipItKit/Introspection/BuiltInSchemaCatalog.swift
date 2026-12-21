@@ -1289,13 +1289,15 @@ public enum BuiltInSchemaCatalog {
     private static func frameOptions() -> [SchemaField] {
         [
             .string(
-                "screenshots_directory", description: "Directory containing raw screenshots.",
+                "screenshots_directory",
+                description:
+                    "Directory containing raw screenshots, searched recursively for PNG files. Defaults to the screenshot output directory. Runs fastlane's `frame_screenshots` (frameit), which writes `<name>_framed.png` next to each original and overwrites an existing framed file. Needs `fastlane` and ImageMagick on PATH; a `Framefile.json` in the directory adds titles and backgrounds.",
                 example: .string("./screenshots")),
             .string(
-                "output_directory", description: "Directory for framed screenshots.",
+                "output_directory",
+                description:
+                    "Directory to copy the framed screenshots into, keeping their locale/device sub-directories. Omit to leave them next to the originals. Originals are never copied or changed.",
                 example: .string("./screenshots_framed")),
-            .boolean(
-                "force", description: "Overwrite existing output when supported.", example: .bool(true)),
         ]
     }
 

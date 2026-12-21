@@ -11,10 +11,10 @@ struct FrameCommand: AsyncParsableCommand {
 
     @OptionGroup var global: GlobalOptions
 
-    @Option(name: .long, help: "Directory containing raw screenshots")
+    @Option(name: .long, help: "Directory containing raw screenshots, searched recursively for PNG files")
     var screenshotsDirectory: String?
 
-    @Option(name: .long, help: "Output directory for framed screenshots")
+    @Option(name: .long, help: "Directory to copy the framed screenshots into (default: leave them next to the originals as *_framed.png)")
     var outputDirectory: String?
 
     func run() async throws {
@@ -31,9 +31,11 @@ struct FrameCommand: AsyncParsableCommand {
             )
 
             if global.dryRun {
+                let plan = FrameAction.plan(options: options, context: context)
+                let destination = plan.outputDirectory.map { " and copy the results to '\($0)'" } ?? ""
                 try outputDryRun(
                     action: "frame",
-                    message: "Would frame screenshots from '\(screenshotsDirectory ?? config.screenshotOutputDirectory)'",
+                    message: "Would run `\(plan.command.joined(separator: " "))`\(destination)",
                     global: global
                 )
                 return
