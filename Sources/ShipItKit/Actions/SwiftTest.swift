@@ -113,18 +113,24 @@ public struct SwiftTestAction: Action {
                 selector = "^(?:" + selectors.joined(separator: "|") + ")(?:/|$)"
             }
             // Pass `nil`, never `false`, for coverage: `false` would add `--disable-code-coverage`.
+            //
+            // `--xunit-output` stays two arguments rather than the wrapper's `--xunit-output=<path>`. `swift test`
+            // forwards its own command line to Swift Testing and removes only a separate `--xunit-output <path>`
+            // pair before pointing Swift Testing at `xctest-swift-testing.xml`. The joined form reaches Swift Testing,
+            // which then writes its report over XCTest's, so every XCTest result is lost on Linux.
             var command = SwiftPM(context: context.shell)
                 .packagePath(options.packagePath ?? ".")
                 .scratchPath(options.scratchPath)
                 .test(
                     parallel: .enabled(workers: options.parallelWorkers),
                     eventStreamOutputPath: events.path,
-                    xunitOutput: directory.appendingPathComponent("xctest.xml").path,
                     attachmentsPath: attachments.path,
                     codeCoverage: options.enableCodeCoverage == true ? true : nil,
                     skipBuild: selectedRuns > 0,
                     filter: selector.map { [$0] } ?? [],
-                    skip: options.skip.map { [$0] } ?? [])
+                    skip: options.skip.map { [$0] } ?? []
+                )
+                .trailingArguments(["--xunit-output", directory.appendingPathComponent("xctest.xml").path])
             for (key, value) in options.environment ?? [:] { command = command.env(key, value) }
             let output: ShellOutput
             let started = Date()
