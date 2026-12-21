@@ -145,7 +145,7 @@ Sources/
     ShipItCLI.swift   `@main` entry + GlobalOptions mixin
 ```
 
-Typed tool wrappers (`xcodebuild`, `xcrun`/`simctl`, Gradle, `adb`, `emulator`, `bundletool`, AndroidCLI, `xcodegen`, Flutter, React Native, `swift`, `security`, `plutil`, `frameit`) come from the separate [`cli-wrappers`](https://github.com/ShipItSwifty/cli-wrappers) package, one product per tool, imported explicitly where used.
+Typed tool wrappers (`xcodebuild`, `xcrun`/`simctl`, Gradle, `adb`, `emulator`, `bundletool`, AndroidCLI, `xcodegen`, Flutter, React Native, `swift`, `security`, `plutil`, `fastlane`) come from the separate [`cli-wrappers`](https://github.com/ShipItSwifty/cli-wrappers) package, one product per tool, imported explicitly where used.
 
 ## See also
 

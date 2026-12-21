@@ -114,7 +114,7 @@ ShipItKit builds on external packages and imports each module explicitly; nothin
 
 | Package | Provides | Boundary in this repo |
 |---|---|---|
-| [`cli-wrappers`](https://github.com/ShipItSwifty/cli-wrappers) | One typed wrapper per tool (`XcodeBuildKit`, `XcrunKit`, `GradleKit`, `AdbKit`, `EmulatorKit`, `BundletoolKit`, `AndroidCLIKit`, `FlutterKit`, `ReactNativeKit`, `SwiftPMKit`, `SwiftLintKit`, `SecurityKit`, `PlutilKit`, `XcodeGenKit`, `FrameitKit`) | Call sites import the product they use |
+| [`cli-wrappers`](https://github.com/ShipItSwifty/cli-wrappers) | One typed wrapper per tool (`XcodeBuildKit`, `XcrunKit`, `GradleKit`, `AdbKit`, `EmulatorKit`, `BundletoolKit`, `AndroidCLIKit`, `FlutterKit`, `ReactNativeKit`, `SwiftPMKit`, `SwiftLintKit`, `SecurityKit`, `PlutilKit`, `XcodeGenKit`, `FastlaneKit`) | Call sites import the product they use |
 | [`mobile-kits`](https://github.com/ShipItSwifty/mobile-kits) | Mechanisms shared with Amoo: `MobileCore` (`AppFramework`, `JSONValue`), `MobileBuild` (`XcodeBuilder`, `GradleBuilder`, `XcodeTestRunner`, `JavaScriptProject`), `MobileTesting` (result parsers), `MobileDevices` (device claims), `MobileProject` (`FrameworkDetector`) | `BuildBridge.swift` adapts builders and maps `BuildFailure` → `ShipItError`. Retries, flaky classification, evidence, reports and coverage stay here (`Test.swift`, `NativeTestExecution.swift`) |
 | [`app-store-connect-mcp`](https://github.com/ShipItSwifty/app-store-connect-mcp) | `AppStoreConnectKit` (client, JWT, rate limiter, DTOs, Xcode Cloud read API), macOS-only `AppStoreConnectUploadKit` | `mappingASCErrors { }` in `AppStoreConnect/ASCErrorBridge.swift`. Actions pass `context.ascCredentials` + `context.shell`, not the whole context |
 | [`google-play-store-mcp`](https://github.com/ShipItSwifty/google-play-store-mcp) | `GoogleAuthKit` (service-account JWT, Workload Identity Federation), `GooglePlayKit` (Play API, edit → upload → track → commit) | `mappingGoogleErrors { }` in `GooglePlay/GooglePlayErrorBridge.swift`. `FirebaseAppDistributionClient` stays here on top of `GoogleAuthKit` |
@@ -222,7 +222,7 @@ Finish with `swift build` and `swift test --filter ShipItKitTests` (plus `CLITes
 | Gradle variant task with a test filter | `context.gradle().task(GradleTask.unitTest(variant: "debug").qualified(module: "app").filteringTests(["com.example.FooTest"])).run()` |
 | Variant task name | `GradleTask.variantTask(prefix: "bundle", flavor: flavor, variant: variant)`; never `String.capitalized`, which lower-cases camelCase variants |
 | Boot / find Android devices | `AndroidDeviceProvisioner(context:logger:).prepare(devices:)`, then `teardown(_:)` |
-| Read Info.plist | `Plutil(context: context.shell).extractRaw(key, expectedType: .string, from: plistPath).run()` |
+| Read Info.plist | `Plutil(context: context.shell).extractRaw(key, expectedType: .string, path: plistPath).run()` |
 | Call App Store Connect | `context.appStoreConnect`, or a package service given `context.ascCredentials`, inside `mappingASCErrors { }` |
 
 ## Reference docs
