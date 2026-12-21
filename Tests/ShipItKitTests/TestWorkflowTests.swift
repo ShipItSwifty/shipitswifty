@@ -45,9 +45,8 @@ struct TestWorkflowTests {
         let executor = MockExecutor { command, _ in
             calls.withLock { $0.append(command.arguments) }
             let args = command.arguments
-            guard let flag = args.firstIndex(of: "--event-stream-output-path") else { return .init(stdout: "", stderr: "", exitCode: 0) }
+            guard let path = command.optionValue("--event-stream-output-path") else { return .init(stdout: "", stderr: "", exitCode: 0) }
             let failed = !args.contains("--skip-build")
-            let path = args[flag + 1]
             let issue =
                 failed
                 ? "{\"kind\":\"event\",\"payload\":{\"kind\":\"issueRecorded\",\"testID\":\"Tests.Suite/test()\",\"messages\":[{\"text\":\"boom\"}]}}\n"
@@ -227,13 +226,12 @@ struct TestWorkflowTests {
                 return $0
             }
             if number == 1 { return .init(stdout: "", stderr: "Connection reset by peer", exitCode: 1) }
-            let args = command.arguments
-            let flag = try #require(args.firstIndex(of: "--event-stream-output-path"))
+            let eventsPath = try #require(command.optionValue("--event-stream-output-path"))
             try """
             {"kind":"test","payload":{"kind":"function","id":"Tests.Suite/test()","name":"test"}}
             {"kind":"event","payload":{"kind":"testStarted","testID":"Tests.Suite/test()","instant":{"absolute":1}}}
             {"kind":"event","payload":{"kind":"testEnded","testID":"Tests.Suite/test()","instant":{"absolute":2}}}
-            """.write(toFile: args[flag + 1], atomically: true, encoding: .utf8)
+            """.write(toFile: eventsPath, atomically: true, encoding: .utf8)
             return .init(stdout: "", stderr: "", exitCode: 0)
         }
         let result = try await SwiftTestAction().run(

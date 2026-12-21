@@ -155,3 +155,43 @@ func absoluteInCurrentDirectory(_ relativePath: String) -> String {
         relativeTo: URL(fileURLWithPath: FileManager.default.currentDirectoryPath, isDirectory: true)
     ).standardizedFileURL.path
 }
+
+/// Rendering-agnostic lookups for tests that locate a tool argument in a recorded command.
+///
+/// A wrapper may render an option as `--name value` or `--name=value`, and may place `--` before
+/// operands. Tests that find an argument by position or substring would silently stop matching if the
+/// rendering changed, so they go through these helpers instead.
+enum ArgvLookup {
+    /// The value of option `name`, in either `--name value` or `--name=value` form.
+    static func optionValue(_ name: String, in arguments: [String]) -> String? {
+        let prefix = name + "="
+        for (index, argument) in arguments.enumerated() {
+            if argument == name {
+                let next = index + 1
+                return next < arguments.count ? arguments[next] : nil
+            }
+            if argument.hasPrefix(prefix) { return String(argument.dropFirst(prefix.count)) }
+        }
+        return nil
+    }
+
+    /// Whether `arguments` read `getprop <property>`, with or without a `--` before the operands.
+    static func isGetprop(_ property: String, in arguments: [String]) -> Bool {
+        let operands = arguments.filter { $0 != "--" }
+        guard let index = operands.firstIndex(of: "getprop") else { return false }
+        let next = index + 1
+        return next < operands.count && operands[next] == property
+    }
+}
+
+extension Command {
+    /// The value of option `name` in this command, in either `--name value` or `--name=value` form.
+    func optionValue(_ name: String) -> String? {
+        ArgvLookup.optionValue(name, in: arguments)
+    }
+
+    /// Whether this command queries the Android `sys.boot_completed` property.
+    var isBootCompletedQuery: Bool {
+        ArgvLookup.isGetprop("sys.boot_completed", in: arguments)
+    }
+}

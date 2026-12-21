@@ -212,14 +212,14 @@ struct TestDestinationTests {
         let scratch = try TemporaryDirectory()
         defer { try? scratch.remove() }
         let executor = MockExecutor { command, _ in
-            guard let flag = command.arguments.firstIndex(of: "--event-stream-output-path") else {
+            guard let eventsPath = command.optionValue("--event-stream-output-path") else {
                 return .init(stdout: "", stderr: "", exitCode: 0)
             }
             try """
             {"kind":"test","payload":{"kind":"function","id":"Tests.Suite/test()","name":"test"}}
             {"kind":"event","payload":{"kind":"testStarted","testID":"Tests.Suite/test()","instant":{"absolute":1}}}
             {"kind":"event","payload":{"kind":"testEnded","testID":"Tests.Suite/test()","instant":{"absolute":2}}}
-            """.write(toFile: command.arguments[flag + 1], atomically: true, encoding: .utf8)
+            """.write(toFile: eventsPath, atomically: true, encoding: .utf8)
             return .init(stdout: "", stderr: "", exitCode: 0)
         }
         let result = try await SwiftTestAction().run(

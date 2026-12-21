@@ -945,7 +945,7 @@ struct TestActionTests {
                 return ShellOutput(stdout: "Medium_Phone_API_35\nOK\n", stderr: "", exitCode: 0)
             }
 
-            if description.contains("getprop sys.boot_completed") {
+            if command.isBootCompletedQuery {
                 return ShellOutput(stdout: "1\n", stderr: "", exitCode: 0)
             }
 
@@ -1020,7 +1020,7 @@ struct TestActionTests {
                 )
             }
 
-            if description.contains("getprop sys.boot_completed") {
+            if command.isBootCompletedQuery {
                 return ShellOutput(stdout: "1\n", stderr: "", exitCode: 0)
             }
 
@@ -1080,7 +1080,7 @@ struct TestActionTests {
                 )
             }
 
-            if description.contains("getprop sys.boot_completed") {
+            if command.isBootCompletedQuery {
                 return ShellOutput(stdout: "1\n", stderr: "", exitCode: 0)
             }
 

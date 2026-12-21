@@ -227,7 +227,9 @@ struct ReportReconciliationTests {
         defer { try? scratch.remove() }
         let executor = MockExecutor { command, _ in
             let args = command.arguments
-            guard let flag = args.firstIndex(of: "--event-stream-output-path") else { return .init(stdout: "", stderr: "", exitCode: 0) }
+            guard let eventsPath = command.optionValue("--event-stream-output-path") else {
+                return .init(stdout: "", stderr: "", exitCode: 0)
+            }
             if args.contains("--skip-build") {
                 return .init(stdout: "", stderr: "crashed", exitCode: 1)  // writes no events at all
             }
@@ -236,7 +238,7 @@ struct ReportReconciliationTests {
             {"kind":"event","payload":{"kind":"testStarted","testID":"Tests.Suite/test()","instant":{"absolute":1}}}
             {"kind":"event","payload":{"kind":"issueRecorded","testID":"Tests.Suite/test()","messages":[{"text":"boom"}]}}
             {"kind":"event","payload":{"kind":"testEnded","testID":"Tests.Suite/test()","instant":{"absolute":2}}}
-            """.write(toFile: args[flag + 1], atomically: true, encoding: .utf8)
+            """.write(toFile: eventsPath, atomically: true, encoding: .utf8)
             return .init(stdout: "", stderr: "failed", exitCode: 1)
         }
         let output = scratch.url.appendingPathComponent("run")

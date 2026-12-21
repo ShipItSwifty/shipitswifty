@@ -219,6 +219,10 @@ private let fakeNpxScript = """
       saw_release=0
       while [ $# -gt 0 ]; do
         case "$1" in
+          --mode=Release)
+            saw_release=1
+            shift
+            ;;
           --mode)
             if [ "${2:-}" = "Release" ]; then
               saw_release=1
@@ -247,6 +251,20 @@ private let fakeNpxScript = """
           --mode=release)
             saw_release=1
             shift
+            ;;
+          --mode)
+            if [ "${2:-}" = "release" ]; then
+              saw_release=1
+            fi
+            shift 2
+            ;;
+          --tasks=bundleRelease)
+            saw_bundle=1
+            shift
+            ;;
+          --tasks=*)
+            printf 'Unexpected React Native bundle task: %s\n' "${1#--tasks=}" >&2
+            exit 1
             ;;
           --tasks)
             if [ "${2:-}" = "bundleRelease" ]; then

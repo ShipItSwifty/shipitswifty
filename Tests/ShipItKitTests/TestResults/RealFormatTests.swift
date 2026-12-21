@@ -143,7 +143,7 @@ struct RealFormatTests {
             // xcresulttool: the first attempt's bundle is the clone failure, the second's is the recovery.
             if args.contains("summary") || args.contains("tests") {
                 let directory =
-                    (args.firstIndex(of: "--path").map { args[$0 + 1] } ?? "").contains("attempt-1")
+                    (ArgvLookup.optionValue("--path", in: args) ?? "").contains("attempt-1")
                     ? "xcresult-clone-failure" : "xcresult-recovered"
                 return .init(
                     stdout: try Self.text("\(directory)/\(args.contains("summary") ? "summary" : "tests").json"), stderr: "", exitCode: 0)
