@@ -15,8 +15,8 @@ let package = Package(
         // Shell execution
         .package(url: "https://github.com/maniramezan/SwiftyShell.git", from: "0.7.0"),
         .package(url: "https://github.com/maniramezan/SwiftyTerminal.git", .upToNextMinor(from: "0.1.0")),
-        .package(url: "https://github.com/ShipItSwifty/cli-wrappers.git", .upToNextMinor(from: "0.2.0")),
-        .package(url: "https://github.com/ShipItSwifty/mobile-kits.git", .upToNextMinor(from: "0.2.0")),
+        .package(url: "https://github.com/ShipItSwifty/cli-wrappers.git", branch: "main"),
+        .package(url: "https://github.com/ShipItSwifty/mobile-kits.git", branch: "main"),
         // DocC generation command plugin
         .package(url: "https://github.com/swiftlang/swift-docc-plugin", from: "1.5.0"),
         // CLI argument parsing
@@ -54,7 +54,7 @@ let package = Package(
                 .product(name: "BundletoolKit", package: "cli-wrappers"),
                 .product(name: "EmulatorKit", package: "cli-wrappers"),
                 .product(name: "FlutterKit", package: "cli-wrappers"),
-                .product(name: "FrameitKit", package: "cli-wrappers"),
+                .product(name: "FastlaneKit", package: "cli-wrappers"),
                 .product(name: "GradleKit", package: "cli-wrappers"),
                 .product(name: "PlutilKit", package: "cli-wrappers"),
                 .product(name: "ReactNativeKit", package: "cli-wrappers"),
