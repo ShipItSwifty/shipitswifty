@@ -15,7 +15,7 @@ struct GoldenArgvToolingTests {
 
     // MARK: - swift format
 
-    @Test("swift-format lint emits --recursive and --strict, then the configuration, then the paths")
+    @Test("swift-format lint emits the configuration attached, then --recursive and --strict, then -- and the paths")
     func swiftFormatWithConfiguration() async throws {
         let recorder = GoldenArgvRecorder()
 
@@ -25,7 +25,7 @@ struct GoldenArgvToolingTests {
 
         #expect(
             recorder.commands == [
-                ["swift", "format", "lint", "--recursive", "--strict", "--configuration", ".swift-format", "Sources", "Tests"]
+                ["swift", "format", "lint", "--configuration=.swift-format", "--recursive", "--strict", "--", "Sources", "Tests"]
             ])
     }
 
@@ -35,7 +35,7 @@ struct GoldenArgvToolingTests {
 
         _ = try await SwiftFormatAction().run(with: .init(), context: .mock(executor: recorder.executor))
 
-        #expect(recorder.commands == [["swift", "format", "lint", "--recursive", "--strict", "Sources", "Tests"]])
+        #expect(recorder.commands == [["swift", "format", "lint", "--recursive", "--strict", "--", "Sources", "Tests"]])
     }
 
     @Test("A swift-format violation exits 1 and surfaces as a lint failure")
@@ -52,7 +52,7 @@ struct GoldenArgvToolingTests {
             guard case ShipItError.lintFailed(let exitCode, _) = error else { return false }
             return exitCode == 1
         }
-        #expect(recorder.commands == [["swift", "format", "lint", "--recursive", "--strict", "Sources"]])
+        #expect(recorder.commands == [["swift", "format", "lint", "--recursive", "--strict", "--", "Sources"]])
     }
 
     // MARK: - swift test
@@ -93,12 +93,11 @@ struct GoldenArgvToolingTests {
         #expect(
             arguments == [
                 [
-                    "swift", "test", "--package-path", "Package", "--parallel",
-                    "--event-stream-output-path", "<run>/attempt-1/events.jsonl",
-                    "--xunit-output", "<run>/attempt-1/xctest.xml",
-                    "--scratch-path", "scratch",
-                    "--attachments-path", "<run>/attempt-1/attachments",
-                    "--filter", "ExampleTests", "--skip", "SlowTests",
+                    "swift", "test", "--package-path=Package", "--scratch-path=scratch", "--parallel",
+                    "--event-stream-output-path=<run>/attempt-1/events.jsonl",
+                    "--xunit-output=<run>/attempt-1/xctest.xml",
+                    "--attachments-path=<run>/attempt-1/attachments",
+                    "--filter=ExampleTests", "--skip=SlowTests",
                 ]
             ])
     }
@@ -114,10 +113,10 @@ struct GoldenArgvToolingTests {
         #expect(
             arguments == [
                 [
-                    "swift", "test", "--package-path", ".", "--parallel",
-                    "--event-stream-output-path", "<run>/attempt-1/events.jsonl",
-                    "--xunit-output", "<run>/attempt-1/xctest.xml",
-                    "--attachments-path", "<run>/attempt-1/attachments",
+                    "swift", "test", "--package-path=.", "--parallel",
+                    "--event-stream-output-path=<run>/attempt-1/events.jsonl",
+                    "--xunit-output=<run>/attempt-1/xctest.xml",
+                    "--attachments-path=<run>/attempt-1/attachments",
                 ]
             ])
     }
@@ -133,13 +132,13 @@ struct GoldenArgvToolingTests {
         #expect(
             arguments == [
                 [
-                    "swift", "test", "--package-path", ".", "--parallel",
-                    "--event-stream-output-path", "<run>/attempt-1/events.jsonl",
-                    "--xunit-output", "<run>/attempt-1/xctest.xml",
-                    "--attachments-path", "<run>/attempt-1/attachments",
+                    "swift", "test", "--package-path=.", "--parallel",
+                    "--event-stream-output-path=<run>/attempt-1/events.jsonl",
+                    "--xunit-output=<run>/attempt-1/xctest.xml",
+                    "--attachments-path=<run>/attempt-1/attachments",
                     "--enable-code-coverage",
                 ],
-                ["swift", "test", "--package-path", ".", "--show-codecov-path"],
+                ["swift", "test", "--package-path=.", "--show-codecov-path"],
             ])
     }
 
@@ -154,10 +153,10 @@ struct GoldenArgvToolingTests {
         #expect(
             arguments == [
                 [
-                    "swift", "test", "--package-path", ".", "--parallel", "--num-workers", "2",
-                    "--event-stream-output-path", "<run>/attempt-1/events.jsonl",
-                    "--xunit-output", "<run>/attempt-1/xctest.xml",
-                    "--attachments-path", "<run>/attempt-1/attachments",
+                    "swift", "test", "--package-path=.", "--parallel", "--num-workers=2",
+                    "--event-stream-output-path=<run>/attempt-1/events.jsonl",
+                    "--xunit-output=<run>/attempt-1/xctest.xml",
+                    "--attachments-path=<run>/attempt-1/attachments",
                 ]
             ])
     }
@@ -212,7 +211,7 @@ struct GoldenArgvToolingTests {
 
     // MARK: - React Native
 
-    @Test("React Native Android build renders --mode=release as one argument")
+    @Test("React Native Android build renders --mode and its value as two arguments")
     func reactNativeAndroidBuild() async throws {
         let recorder = GoldenArgvRecorder { _ in Self.success }
         let config = ResolvedConfig(
@@ -221,7 +220,7 @@ struct GoldenArgvToolingTests {
         _ = try await BuildAction().run(
             with: .init(), context: makeTestActionContext(executor: recorder.executor, config: config, platform: .android))
 
-        #expect(recorder.commands == [["npx", "react-native", "build-android", "--mode=release"]])
+        #expect(recorder.commands == [["npx", "react-native", "build-android", "--mode", "release"]])
     }
 
     @Test("React Native Android archive adds --tasks with the bundle task as a separate argument")
@@ -234,6 +233,6 @@ struct GoldenArgvToolingTests {
             with: .init(), context: makeTestActionContext(executor: recorder.executor, config: config, platform: .android))
 
         #expect(
-            recorder.commands == [["npx", "react-native", "build-android", "--mode=release", "--tasks", "bundleRelease"]])
+            recorder.commands == [["npx", "react-native", "build-android", "--mode", "release", "--tasks", "bundleRelease"]])
     }
 }
