@@ -670,7 +670,7 @@ public actor RateLimiter: Sendable {
 | `PlayStoreAction` | Android only | Upload AAB to Google Play via service account |
 | `ValidateBundleAction` | Android only | `bundletool validate --bundle` — pre-upload AAB/APK checks |
 | `SnapshotAction` | iOS only | Simulator screenshot capture per locale/device |
-| `FrameAction` | iOS only | Device frame overlay on screenshots |
+| `FrameAction` | iOS only | Device frames via fastlane `frame_screenshots`; writes `*_framed.png` beside the originals |
 | `VersionAction` | iOS + Android | Bump `CFBundleVersion` / `CFBundleShortVersionString` (iOS) or `versionCode`/`versionName` (Android) |
 | `MetadataAction` | iOS only | Pull/push localized metadata; optional review submit |
 | `PrecheckAction` | iOS only | Validate metadata before submission |

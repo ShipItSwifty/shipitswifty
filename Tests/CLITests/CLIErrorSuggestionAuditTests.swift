@@ -41,6 +41,14 @@ struct CLIErrorSuggestionAuditTests {
         #expect(suggestions.contains { $0.contains("OS=<version>") })
     }
 
+    @Test("A missing fastlane suggests installing it and ImageMagick")
+    func missingFastlaneSuggestions() {
+        let suggestions = errorSuggestions(for: .missingTool(name: "fastlane"))
+
+        #expect(suggestions.contains { $0.contains("fastlane") && $0.contains("install") })
+        #expect(suggestions.contains { $0.contains("ImageMagick") })
+    }
+
     @Test("dSYM upload URL failure suggests workflow config fix")
     func dsymUploadUrlSuggestions() {
         let suggestions = errorSuggestions(

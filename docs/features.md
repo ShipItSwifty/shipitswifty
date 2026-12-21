@@ -131,7 +131,7 @@ This document covers the planned feature surface, current v1 scope, the long-ter
 | **Capture** | Launch simulators per device/locale matrix, run UI test suite |
 | **Organize** | Sort into `locale/device/` matching ASC upload format |
 | **Clear** | `--clear` / `clear: true` removes only `png`, `jpg` and `jpeg` files directly inside this run's `locale/device/` directories. Other files, locales and devices are kept. A symlinked capture directory, an invalid locale or device name, or an output directory that is the filesystem root, the home directory, the working directory, the project root or an ancestor of those is rejected before any capture. |
-| **Frame** | Copies screenshots unframed when `frameit` is not installed; device framing itself is not supported yet and fails with an error |
+| **Frame** | Runs fastlane's `frame_screenshots` (frameit) over the screenshots directory: every PNG gets a device frame, written next to the original as `<name>_framed.png` (an existing framed file is overwritten, originals are untouched). `--output-directory` / `output_directory` copies the framed files, with their `locale/device/` folders, into another directory. Needs `fastlane` and ImageMagick on `PATH`; a missing `fastlane` is reported as a missing tool. Fails when the directory has no PNGs or fastlane writes no framed file. A `Framefile.json` in the directory adds titles and backgrounds |
 | **Upload** | Batch upload to ASC per locale/display size |
 | **Diff** | Visual diff against previously uploaded screenshots |
 
