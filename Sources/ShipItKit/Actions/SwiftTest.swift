@@ -112,11 +112,25 @@ public struct SwiftTestAction: Action {
                 }
                 selector = "^(?:" + selectors.joined(separator: "|") + ")(?:/|$)"
             }
-            var command = SwiftPM(context: context.shell).test(
-                packagePath: options.packagePath ?? ".", scratchPath: options.scratchPath,
-                eventStream: events.path, attachments: attachments.path, coverage: options.enableCodeCoverage ?? false,
-                skipBuild: selectedRuns > 0, filter: selector, skip: options.skip,
-                xunit: directory.appendingPathComponent("xctest.xml").path, workers: options.parallelWorkers)
+            // Pass `nil`, never `false`, for coverage: `false` would add `--disable-code-coverage`.
+            //
+            // `--xunit-output` stays two arguments rather than the wrapper's `--xunit-output=<path>`. `swift test`
+            // forwards its own command line to Swift Testing and removes only a separate `--xunit-output <path>`
+            // pair before pointing Swift Testing at `xctest-swift-testing.xml`. The joined form reaches Swift Testing,
+            // which then writes its report over XCTest's, so every XCTest result is lost on Linux.
+            var command = SwiftPM(context: context.shell)
+                .packagePath(options.packagePath ?? ".")
+                .scratchPath(options.scratchPath)
+                .test(
+                    parallel: .enabled(workers: options.parallelWorkers),
+                    eventStreamOutputPath: events.path,
+                    attachmentsPath: attachments.path,
+                    codeCoverage: options.enableCodeCoverage == true ? true : nil,
+                    skipBuild: selectedRuns > 0,
+                    filter: selector.map { [$0] } ?? [],
+                    skip: options.skip.map { [$0] } ?? []
+                )
+                .trailingArguments(["--xunit-output", directory.appendingPathComponent("xctest.xml").path])
             for (key, value) in options.environment ?? [:] { command = command.env(key, value) }
             let output: ShellOutput
             let started = Date()
@@ -202,9 +216,11 @@ public struct SwiftTestAction: Action {
                 initial = parsed
                 remaining = failures
                 if options.enableCodeCoverage == true {
-                    let located = try await SwiftPM(context: context.shell).codeCoveragePath(
-                        packagePath: options.packagePath ?? ".", scratchPath: options.scratchPath
-                    ).run()
+                    let located = try await SwiftPM(context: context.shell)
+                        .packagePath(options.packagePath ?? ".")
+                        .scratchPath(options.scratchPath)
+                        .codeCoveragePath()
+                        .run()
                     let source = located.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
                     if !source.isEmpty {
                         // SwiftPM writes no coverage JSON when a test fails, so this recomputes it from the raw

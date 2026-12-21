@@ -30,7 +30,10 @@ public struct SwiftFormatAction: Action {
         let output: ShellOutput
         do {
             output = try await SwiftPM(context: context.shell).formatLint(
-                paths: options.paths ?? ["Sources", "Tests"], configuration: options.configuration
+                paths: options.paths ?? ["Sources", "Tests"],
+                configuration: options.configuration,
+                recursive: true,
+                strict: true
             ).run()
         } catch let ShellError.exitFailure(_, captured) { output = captured }
         if let path = options.reportPath {

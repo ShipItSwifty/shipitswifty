@@ -69,9 +69,9 @@ extension AndroidCLIFamilyAction {
         let executable = context.config.androidCLI.executablePath ?? "android"
         let cli = AndroidCLI(
             context: context.shell,
-            executablePath: executable,
-            sdkPath: context.config.androidCLI.sdkPath
+            executablePath: executable
         )
+        .sdk(context.config.androidCLI.sdkPath)
 
         do {
             try await AndroidCLIVersionGate.ensureSupported(cli)
@@ -79,7 +79,7 @@ extension AndroidCLIFamilyAction {
                 operation: operation,
                 arguments: options.arguments ?? []
             )
-            let output = try await cli.rawArguments(commandArguments).run()
+            let output = try await cli.custom(commandArguments).run()
             return Result(
                 command: commandArguments,
                 stdout: output.stdout,

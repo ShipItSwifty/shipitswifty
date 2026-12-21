@@ -79,7 +79,7 @@ This document covers the planned feature surface, current v1 scope, the long-ter
 | **Simulator recovery between retries** | Implemented | Before a rerun or infrastructure retry, a simulator that stopped answering is restarted (shutdown + boot, never erase) through mobile-kits; a responsive one is restarted only after an infrastructure failure and only if the run booted it. |
 | **UI Tests** | Implemented | `--only-testing` / `--skip-testing` target filtering; run on any simulator or device destination |
 | **Multi-destination runs** | Implemented | `destinations` array — each entry triggers a separate `xcodebuild test` pass; pass/fail/skip counts are aggregated across all destinations. Supports simulators, physical devices, and mixed matrices in one step. |
-| **Destination discovery** | Implemented | `DestinationDiscovery` calls `xcodebuild -showdestinations` for the selected scheme and returns typed `XcodebuildDestination` values sorted simulators-first. Used by `ai session` and `suggest-config` to avoid inventing simulator names. |
+| **Destination discovery** | Implemented | `DestinationDiscovery` calls `xcodebuild -showdestinations` for the selected scheme and returns typed `XcodeBuildDestination` values sorted simulators-first. Used by `ai session` and `suggest-config` to avoid inventing simulator names. |
 | **No-destination guard** | Implemented | When `destinations` (and the legacy `destination`) are both absent, the action auto-discovers a suitable iPhone simulator using `DestinationDiscovery`. If no iPhone simulator is available, it throws `ShipItError.invalidConfiguration` with an actionable message listing what was found. |
 | **Automatic destination discovery** | Implemented | When no destinations are configured, the test action auto-discovers available iPhone simulators via `xcodebuild -showdestinations`, preferring the highest OS version and Pro models. Eliminates manual simulator configuration for most projects. |
 | **Code Coverage** | Implemented | `-enableCodeCoverage YES`; auto-derives `./build/<scheme>-tests.xcresult` when coverage enabled and no explicit path given; any existing bundle at the resolved path is removed before xcodebuild runs, making repeated local and CI runs safe without manual cleanup |
@@ -130,7 +130,7 @@ This document covers the planned feature surface, current v1 scope, the long-ter
 | **Capture** | Launch simulators per device/locale matrix, run UI test suite |
 | **Organize** | Sort into `locale/device/` matching ASC upload format |
 | **Clear** | `--clear` / `clear: true` removes only `png`, `jpg` and `jpeg` files directly inside this run's `locale/device/` directories. Other files, locales and devices are kept. A symlinked capture directory, an invalid locale or device name, or an output directory that is the filesystem root, the home directory, the working directory, the project root or an ancestor of those is rejected before any capture. |
-| **Frame** | Overlay device bezels; fallback copy if `frameit` unavailable |
+| **Frame** | Copies screenshots unframed when `frameit` is not installed; device framing itself is not supported yet and fails with an error |
 | **Upload** | Batch upload to ASC per locale/display size |
 | **Diff** | Visual diff against previously uploaded screenshots |
 
@@ -324,7 +324,7 @@ See [`docs/kmp-quickstart.md`](kmp-quickstart.md) for a worked KMP example.
 
 The typed command wrappers ShipIt runs (`xcodebuild`, `xcrun`/`simctl`/`xccov`/`xcresulttool`, Gradle,
 `adb`, `emulator`, `bundletool`, Google's `android` CLI, `xcodegen`, `flutter`, `react-native`, `swift`,
-`security`, `plutil`, `frameit`) live in [`ShipItSwifty/cli-wrappers`](https://github.com/ShipItSwifty/cli-wrappers), one SwiftPM product per
+`security`, `plutil`, `fastlane`) live in [`ShipItSwifty/cli-wrappers`](https://github.com/ShipItSwifty/cli-wrappers), one SwiftPM product per
 tool. ShipItKit imports them explicitly and re-exports none of them; scripts that only need a wrapper
 depend on `cli-wrappers` directly. See <https://github.com/ShipItSwifty/cli-wrappers#readme> for the full list and capabilities.
 

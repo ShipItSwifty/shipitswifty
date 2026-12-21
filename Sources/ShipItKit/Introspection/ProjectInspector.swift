@@ -207,7 +207,7 @@ public struct ProjectInspector: Sendable {
         let output: ShellOutput
         do {
             output = try await xcodebuild(for: container)
-                .option(.list)
+                .list()
                 .run()
         } catch {
             // Inspection is best-effort. A project can still have useful on-disk

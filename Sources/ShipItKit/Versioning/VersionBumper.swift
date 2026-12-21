@@ -178,7 +178,7 @@ public struct VersionBumper: Sendable {
 
         // Try agvtool next (works when VERSIONING_SYSTEM = apple-generic is set).
         do {
-            let output = try await Agvtool(context: context.shell).whatMarketingVersionTerse().run()
+            let output = try await Agvtool(context: context.shell).whatMarketingVersion(terse: .terse).run()
             let version = output.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
             if !version.isEmpty { return version }
         } catch {
@@ -234,7 +234,7 @@ public struct VersionBumper: Sendable {
         }
 
         do {
-            let output = try await Agvtool(context: context.shell).whatVersionTerse().run()
+            let output = try await Agvtool(context: context.shell).whatVersion(terse: true).run()
             let build = output.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
             if !build.isEmpty { return build }
         } catch {
@@ -346,7 +346,7 @@ public struct VersionBumper: Sendable {
         }
 
         do {
-            _ = try await Agvtool(context: context.shell).newVersionAll(build).run()
+            _ = try await Agvtool(context: context.shell).newVersion(build, all: true).run()
         } catch {
             logger.warning("agvtool failed, falling back to plutil: \(error.localizedDescription)")
             try await writePlistValue(key: "CFBundleVersion", value: build)
@@ -504,7 +504,7 @@ public struct VersionBumper: Sendable {
         case "MARKETING_VERSION":
             _ = try await Agvtool(context: context.shell).newMarketingVersion(value).run()
         case "CURRENT_PROJECT_VERSION":
-            _ = try await Agvtool(context: context.shell).newVersionAll(value).run()
+            _ = try await Agvtool(context: context.shell).newVersion(value, all: true).run()
         default:
             throw ShipItError.invalidConfiguration(reason: "No write strategy for build setting '\(setting)'")
         }
@@ -521,7 +521,7 @@ public struct VersionBumper: Sendable {
         // plutil exits 0 on success; fall through to NSDictionary on failure.
         do {
             let output = try await Plutil(context: context.shell)
-                .extractRaw(key, expectedType: .string, from: plistPath)
+                .extractRaw(key, expectedType: .string, path: plistPath)
                 .run()
             return output.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
         } catch {
@@ -545,7 +545,7 @@ public struct VersionBumper: Sendable {
 
         // Command.run() throws on non-zero exit; propagate plutil failures directly.
         _ = try await Plutil(context: context.shell)
-            .replace(.string(value), at: key, in: plistPath)
+            .replace(.string(value), at: key, path: plistPath)
             .run()
     }
 

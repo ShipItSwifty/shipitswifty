@@ -697,7 +697,7 @@ These types live in `Sources/ShipItKit/Introspection/` and power `ai session`, `
 | `SchemaValidator` | Validates a `JSONValue` tree against `SchemaField` rules |
 | `ShipfileValidator` | Full YAML parse + schema + semantic workflow rule validation |
 | `AISessionBuilder` | Builds a versioned `AISessionPayload` from a `ProjectInspection` + goal + platform. Android gets a Play Store-oriented agent prompt, Google Play secret descriptors, and workflow guidance that reflects bundle auto-discovery and required Play track selection. |
-| `DestinationDiscovery` | Runs `xcodebuild -showdestinations` and parses the output into `[XcodebuildDestination]`; used by agents and `ai session` to surface real simulator/device options instead of invented names |
+| `DestinationDiscovery` (mobile-kits `MobileBuild`) | Runs `xcodebuild -showdestinations` and parses the output into `[XcodeBuildDestination]`; used by agents and `ai session` to surface real simulator/device options instead of invented names |
 
 ### AI session model types (`AISessionTypes.swift`)
 

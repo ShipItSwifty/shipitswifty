@@ -236,17 +236,13 @@ extension ActionContext {
     ///
     /// - Returns: A `Gradle` builder ready for tasks and properties.
     public func gradle() -> Gradle {
-        var gradle = Gradle(context: shell)
+        var gradle = Gradle(context: shell, executablePath: config.gradlewPath ?? "gradlew")
             .projectDir(config.gradleProjectDir)
             .workingDirectory(config.gradleProjectDir)
             .flag(.noDaemon)
 
-        if let gradlewPath = config.gradlewPath {
-            gradle = gradle.settingGradlewPath(gradlewPath)
-        }
-
         for flag in config.androidGradleFlags where flag != "--no-daemon" {
-            gradle = gradle.flag(.custom(flag))
+            gradle = gradle.flag(GradleFlag(flag))
         }
 
         if verbose {

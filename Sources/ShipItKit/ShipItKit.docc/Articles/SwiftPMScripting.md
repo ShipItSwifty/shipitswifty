@@ -61,22 +61,20 @@ AndroidCLIKit is independent of the Gradle build pipeline and can be used withou
 ```swift
 import AndroidCLIKit
 
-let project = try await AndroidCLI(
-    executablePath: "android",
-    sdkPath: "/opt/android-sdk"
-)
-.describe(arguments: ["--json"])
-.run()
+let project = try await AndroidCLI(executablePath: "android")
+    .sdk("/opt/android-sdk")
+    .describe(projectDir: ".")
+    .run()
 
 let emulators = try await AndroidCLI()
-    .emulatorList(arguments: ["--long"])
+    .emulatorList(long: true)
     .run()
 
 print(project.stdout)
 print(emulators.stdout)
 ```
 
-The raw-argument builder is available for preview-version drift, while typed methods cover AndroidCLI 1.0 command families. AndroidCLI itself may report basic command/option telemetry; consult Google's AndroidCLI documentation before enabling it in sensitive environments.
+The `custom(_:)` escape hatch is available for preview-version drift, while typed methods cover AndroidCLI 1.0 command families. AndroidCLI itself may report basic command/option telemetry; consult Google's AndroidCLI documentation before enabling it in sensitive environments.
 
 ## XcodeBuildKit script
 
@@ -106,8 +104,8 @@ let exported = try await XcodeBuild()
 
 Use `.build(clean:)`, `.test()`, `.showBuildSettings(json:)`,
 `.showDestinations()`, and `.createXCFramework(inputs:output:)` for the other
-modeled operations. Raw `.option(...)` and `.trailingArgument(...)` builders are
-still available for unsupported or newly introduced `xcodebuild` arguments.
+modeled operations. `XcodeBuildOption("-flag", "value")`, `.custom(_:)` and
+`.trailingArguments(_:)` cover unsupported or newly introduced `xcodebuild` arguments.
 
 ## ShipItKit workflow script
 

@@ -236,7 +236,7 @@ public struct BuildAction: Action {
         logger.info("Building Flutter iOS app (flutter build ios\(flavor.map { " --flavor \($0)" } ?? ""))")
 
         let flutter = Flutter(context: context.shell)
-            .buildIOS(flavor: flavor)
+            .build(.ios(mode: .release, flavor: flavor, codesign: false))
 
         let output = try await ShellRunHelpers.run(flutter) { exitCode, log in
             logger.error("Flutter iOS build failed with exit code \(exitCode)")
@@ -256,7 +256,7 @@ public struct BuildAction: Action {
         logger.info("Building Flutter Android APK\(flavor.map { " (flavor: \($0))" } ?? "")")
 
         let flutter = Flutter(context: context.shell)
-            .buildAPK(flavor: flavor)
+            .build(.apk(mode: .release, flavor: flavor))
 
         let output = try await ShellRunHelpers.run(flutter) { exitCode, log in
             logger.error("Flutter Android build failed with exit code \(exitCode)")
@@ -286,7 +286,7 @@ public struct BuildAction: Action {
         logger.info("Building React Native iOS (npx react-native build-ios --mode \(configuration))")
 
         let rn = ReactNative(context: context.shell)
-            .buildIOS(mode: configuration, scheme: scheme)
+            .buildIOS(mode: .other(configuration), scheme: scheme)
 
         do {
             let output = try await rn.run()
@@ -325,7 +325,7 @@ public struct BuildAction: Action {
         logger.info("Building React Native Android (npx react-native build-android --mode=\(variant))")
 
         let rn = ReactNative(context: context.shell)
-            .buildAndroid(mode: variant)
+            .buildAndroid(mode: .other(variant))
 
         do {
             let output = try await rn.run()

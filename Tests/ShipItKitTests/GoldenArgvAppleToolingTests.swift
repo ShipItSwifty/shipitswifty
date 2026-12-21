@@ -16,7 +16,7 @@ struct GoldenArgvAppleToolingTests {
 
     // MARK: - Flutter iOS
 
-    @Test("Flutter iOS build emits --release then --no-codesign, then the flavor")
+    @Test("Flutter iOS build emits --release, then the flavor, then --no-codesign")
     func flutterIOSBuild() async throws {
         let config = ResolvedConfig(appScheme: "Runner", platform: .ios, iosBuildSystem: .flutter)
 
@@ -29,7 +29,7 @@ struct GoldenArgvAppleToolingTests {
         _ = try await BuildAction().run(
             with: .init(flavor: "free"),
             context: makeTestActionContext(executor: flavor.executor, config: config, platform: .ios))
-        #expect(flavor.commands == [["flutter", "build", "ios", "--release", "--no-codesign", "--flavor", "free"]])
+        #expect(flavor.commands == [["flutter", "build", "ios", "--release", "--flavor", "free", "--no-codesign"]])
     }
 
     @Test("Flutter iOS archive emits --release and no --no-codesign")
@@ -89,10 +89,10 @@ struct GoldenArgvAppleToolingTests {
 
         #expect(
             recorder.commands == [
-                ["security", "create-keychain", "-p", "example-keychain-password", "example.keychain"],
-                ["security", "set-keychain-settings", "-lut", "21600", "example.keychain"],
-                ["security", "list-keychains", "-d", "user", "-s", "example.keychain", "login.keychain-db"],
-                ["security", "unlock-keychain", "-p", "example-keychain-password", "example.keychain"],
+                ["security", "create-keychain", "-p", "example-keychain-password", "--", "example.keychain"],
+                ["security", "set-keychain-settings", "-l", "-u", "-t", "21600", "--", "example.keychain"],
+                ["security", "list-keychains", "-d", "user", "-s", "--", "example.keychain", "login.keychain-db"],
+                ["security", "unlock-keychain", "-p", "example-keychain-password", "--", "example.keychain"],
             ])
     }
 
@@ -111,8 +111,8 @@ struct GoldenArgvAppleToolingTests {
                     "-T", "/usr/bin/codesign", "-T", "/usr/bin/security",
                 ],
                 [
-                    "security", "set-key-partition-list", "-S", "apple-tool:,apple:", "-s", "-k", "example-p12-password",
-                    "example.keychain",
+                    "security", "set-key-partition-list", "-S", "apple-tool:,apple:", "-k", "example-p12-password", "-s",
+                    "--", "example.keychain",
                 ],
             ])
     }
@@ -125,8 +125,8 @@ struct GoldenArgvAppleToolingTests {
 
         #expect(
             recorder.commands == [
-                ["security", "delete-keychain", "shipit-ci.keychain"],
-                ["security", "list-keychains", "-d", "user", "-s", "login.keychain-db"],
+                ["security", "delete-keychain", "--", "shipit-ci.keychain"],
+                ["security", "list-keychains", "-d", "user", "-s", "--", "login.keychain-db"],
             ])
     }
 
@@ -149,7 +149,7 @@ struct GoldenArgvAppleToolingTests {
             return true
         }
         #expect(
-            recorder.commands == [["security", "create-keychain", "-p", "example-keychain-password", "example.keychain"]])
+            recorder.commands == [["security", "create-keychain", "-p", "example-keychain-password", "--", "example.keychain"]])
     }
 
     // MARK: - Versioning

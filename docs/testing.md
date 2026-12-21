@@ -150,7 +150,7 @@ make verify-cross-platform
 
 ## DestinationDiscovery tests
 
-`DestinationDiscovery` parses the text output of `xcodebuild -showdestinations`. Test the parser and sort order with a `MockExecutor`:
+`DestinationDiscovery` (from mobile-kits' `MobileBuild`) parses the text output of `xcodebuild -showdestinations`. Test the parser and sort order with a `MockExecutor`:
 
 ```swift
 @Test("DestinationDiscovery parses simulator and device entries")
@@ -163,14 +163,13 @@ func destinationDiscoveryParsesOutput() async throws {
     let executor = MockExecutor { _, _ in
         ShellOutput(stdout: rawOutput, stderr: "", exitCode: 0)
     }
-    let context = ActionContext.mock(executor: executor)
-    let destinations = try await DestinationDiscovery(context: context)
-        .discover(scheme: "MyApp")
+    let destinations = try await DestinationDiscovery(shell: ShellContext(executor: executor))
+        .availableDestinations(scheme: "MyApp")
 
     // Simulators are sorted first, then physical devices
     #expect(destinations.count == 2)
-    #expect(destinations[0].platform == "iOS Simulator")
-    #expect(destinations[1].platform == "iOS")
+    #expect(destinations[0].platform == .iOSSimulator)
+    #expect(destinations[1].platform == .iOS)
 }
 
 @Test("DestinationDiscovery returns empty array when xcodebuild emits no destinations")
@@ -178,9 +177,8 @@ func destinationDiscoveryEmpty() async throws {
     let executor = MockExecutor { _, _ in
         ShellOutput(stdout: "Available destinations for ...\n", stderr: "", exitCode: 0)
     }
-    let context = ActionContext.mock(executor: executor)
-    let destinations = try await DestinationDiscovery(context: context)
-        .discover(scheme: "NoScheme")
+    let destinations = try await DestinationDiscovery(shell: ShellContext(executor: executor))
+        .availableDestinations(scheme: "NoScheme")
     #expect(destinations.isEmpty)
 }
 ```

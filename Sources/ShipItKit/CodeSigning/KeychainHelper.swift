@@ -42,7 +42,7 @@ public struct KeychainHelper: Sendable {
         // Throws ShipItError.keychainError on failure via do-catch below.
         do {
             _ = try await SecurityCLI(context: context.shell)
-                .createKeychain(name: name, password: keychainPassword)
+                .createKeychain(name, password: .plain(keychainPassword))
                 .run()
         } catch {
             throw ShipItError.keychainError(
@@ -54,7 +54,7 @@ public struct KeychainHelper: Sendable {
         // Non-fatal — log a warning if this fails.
         do {
             _ = try await SecurityCLI(context: context.shell)
-                .setKeychainSettings(name: name, timeout: 21600)
+                .setKeychainSettings(name, lockOnSleep: true, lockAfterTimeout: true, timeout: 21600)
                 .run()
         } catch {
             logger.warning("Failed to set keychain settings: \(error.localizedDescription)")
@@ -64,7 +64,7 @@ public struct KeychainHelper: Sendable {
         // Non-fatal — log a warning if this fails.
         do {
             _ = try await SecurityCLI(context: context.shell)
-                .setUserKeychainSearchList([name, "login.keychain-db"])
+                .setKeychainSearchList([name, "login.keychain-db"], domain: .user)
                 .run()
         } catch {
             logger.warning("Failed to add keychain to search list: \(error.localizedDescription)")
@@ -93,10 +93,10 @@ public struct KeychainHelper: Sendable {
 
         do {
             _ = try await SecurityCLI(context: context.shell)
-                .importCertificate(
-                    at: p12Path,
-                    keychainName: keychainName,
-                    password: password,
+                .importItems(
+                    p12Path,
+                    keychain: keychainName,
+                    passphrase: password,
                     trustedApplications: ["/usr/bin/codesign", "/usr/bin/security"]
                 )
                 .run()
@@ -110,7 +110,12 @@ public struct KeychainHelper: Sendable {
         // Non-fatal — log a warning if this fails.
         do {
             _ = try await SecurityCLI(context: context.shell)
-                .setKeyPartitionList(services: "apple-tool:,apple:", password: password, keychainName: keychainName)
+                .setKeyPartitionList(
+                    keychainName,
+                    partitionIDs: ["apple-tool:", "apple:"],
+                    password: password,
+                    matching: [.canSign]
+                )
                 .run()
         } catch {
             logger.warning("Failed to set key partition list: \(error.localizedDescription)")
@@ -153,7 +158,7 @@ public struct KeychainHelper: Sendable {
     public func unlockKeychain(name: String, password: String, context: ActionContext) async throws {
         do {
             _ = try await SecurityCLI(context: context.shell)
-                .unlockKeychain(name: name, password: password)
+                .unlockKeychain(name, password: .plain(password))
                 .run()
         } catch {
             throw ShipItError.keychainError(
@@ -174,7 +179,7 @@ public struct KeychainHelper: Sendable {
         // Non-fatal — keychain may not exist when cleanup runs.
         do {
             _ = try await SecurityCLI(context: context.shell)
-                .deleteKeychain(name: name)
+                .deleteKeychain(name)
                 .run()
         } catch {
             logger.debug("delete-keychain returned non-zero (may not exist): \(error.localizedDescription)")
@@ -184,7 +189,7 @@ public struct KeychainHelper: Sendable {
         // Non-fatal — log a warning if this fails.
         do {
             _ = try await SecurityCLI(context: context.shell)
-                .setUserKeychainSearchList(["login.keychain-db"])
+                .setKeychainSearchList(["login.keychain-db"], domain: .user)
                 .run()
         } catch {
             logger.warning("Failed to restore keychain search list: \(error.localizedDescription)")

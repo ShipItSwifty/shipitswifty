@@ -116,13 +116,16 @@ public struct EvidenceExporter: Sendable {
             #if os(macOS)
             if source.hasSuffix(".xcresult") {
                 let prefix = "extracted/\(index + 1)"
-                for kind in [XCResultExportKind.attachments, .diagnostics] {
+                let exports: [(name: String, content: XCResultExport)] = [
+                    ("attachments", .attachments()), ("diagnostics", .diagnostics),
+                ]
+                for (kind, content) in exports {
                     do {
-                        let output = root.appendingPathComponent("\(prefix)/\(kind.rawValue)")
+                        let output = root.appendingPathComponent("\(prefix)/\(kind)")
                         try FileManager.default.createDirectory(at: output.deletingLastPathComponent(), withIntermediateDirectories: true)
-                        _ = try await XCResultTool(context: shell).export(kind, path: source, outputPath: output.path).run()
-                        entries.append(.init(kind: kind.rawValue, path: "\(prefix)/\(kind.rawValue)", source: source))
-                        if kind == .attachments, let data = try? Data(contentsOf: output.appendingPathComponent("manifest.json")),
+                        _ = try await XCResultTool(context: shell).export(content, path: source, outputPath: output.path).run()
+                        entries.append(.init(kind: kind, path: "\(prefix)/\(kind)", source: source))
+                        if kind == "attachments", let data = try? Data(contentsOf: output.appendingPathComponent("manifest.json")),
                             let tests = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]]
                         {
                             for test in tests {
@@ -144,12 +147,12 @@ public struct EvidenceExporter: Sendable {
                         }
                     } catch {
                         if error is CancellationError || Task.isCancelled { throw error }
-                        diagnostics.append(.init(severity: .warning, message: "\(kind.rawValue) unavailable: \(error)", source: source))
+                        diagnostics.append(.init(severity: .warning, message: "\(kind) unavailable: \(error)", source: source))
                     }
                 }
                 for kind in [XCResultLogType.build, .action, .console] {
                     do {
-                        let output = try await XCResultTool(context: shell).log(path: source, type: kind).run()
+                        let output = try await XCResultTool(context: shell).log(path: source, type: kind, compact: true).run()
                         let relative = "\(prefix)/\(kind.rawValue)-log.json"
                         try output.stdout.write(to: root.appendingPathComponent(relative), atomically: true, encoding: .utf8)
                         entries.append(.init(kind: "log", path: relative, source: source))

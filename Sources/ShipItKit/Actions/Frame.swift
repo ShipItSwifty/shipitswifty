@@ -1,6 +1,5 @@
 #if os(macOS)
 import Foundation
-import FrameitKit
 import Logging
 import SwiftyShell
 
@@ -95,31 +94,15 @@ public struct FrameAction: Action {
             return Result(framedCount: count, outputDirectory: outputDir)
         }
 
-        try FileManager.default.createDirectory(
-            atPath: outputDir,
-            withIntermediateDirectories: true,
-            attributes: nil
+        // The FrameitKit wrapper this action used is gone, and the `frameit --path --output` form it
+        // ran is not one frameit accepts, so that path always failed. Fail the same way, with the
+        // reason spelled out, until framing moves to fastlane's `frame_screenshots` action.
+        logger.error("Device framing through frameit is not available")
+        throw ShipItError.screenshotCaptureFailed(
+            device: "all",
+            locale: "all",
+            reason: "frameit failed: device framing is not supported yet; frameit takes no --path or --output"
         )
-
-        // Run frameit in the screenshots directory.
-        // Command.run() throws ShellError.exitFailure on non-zero exit; convert
-        // to a typed ShipItError for callers.
-        do {
-            _ = try await Frameit(context: context.shell)
-                .render(screenshotsDirectory: screenshotsDir, outputDirectory: outputDir)
-                .run()
-        } catch {
-            logger.error("frameit failed: \(error.localizedDescription)")
-            throw ShipItError.screenshotCaptureFailed(
-                device: "all",
-                locale: "all",
-                reason: "frameit failed: \(error.localizedDescription)"
-            )
-        }
-
-        let count = countScreenshots(in: outputDir)
-        logger.info("Framed \(count) screenshots")
-        return Result(framedCount: count, outputDirectory: outputDir)
     }
 
     private func copyScreenshots(from source: String, to destination: String) throws {

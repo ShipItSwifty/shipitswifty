@@ -99,7 +99,7 @@ Internally every Gradle invocation goes through `Gradle`, which builds the comma
 ```swift
 let output = try await Gradle(context: context.shell)
     .task(.assembleRelease)
-    .property(.custom(key: "stage", value: "production"))
+    .property(GradleProperty(key: "stage", value: "production"))
     .flag(.noDaemon)
     .run()
 ```

@@ -44,7 +44,7 @@ struct IOSCoverageParser: Sendable {
     private func runXccov(xcresultPath: String) async throws -> ShellOutput {
         do {
             return try await Xccov(context: shell)
-                .viewReportJSON(xcresultPath: xcresultPath)
+                .viewReport(.resultBundle(xcresultPath), json: true)
                 .run()
         } catch let ShellError.commandNotFound(name) {
             throw ShipItError.missingTool(name: name)

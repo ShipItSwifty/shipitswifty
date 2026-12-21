@@ -207,7 +207,7 @@ struct DoctorCommand: AsyncParsableCommand {
                 ToolCheck(name: "Xcode installed", command: XcodeSelect(context: shell).printPath().command()),
                 ToolCheck(
                     name: "xcodebuild available",
-                    command: Xcrun(context: shell).tool("xcodebuild").trailingArgument("-version").command()),
+                    command: Xcrun(context: shell).tool("xcodebuild", arguments: ["-version"]).command()),
                 ToolCheck(name: "security CLI available", command: SecurityCLI(context: shell).help().command()),
                 ToolCheck(name: "xcrun simctl available", command: Simctl(context: shell).list(json: true).command()),
             ]
@@ -233,9 +233,9 @@ struct DoctorCommand: AsyncParsableCommand {
         if config.platform == .android, config.androidCLI.enabled == true {
             let androidCLI = AndroidCLI(
                 context: shell,
-                executablePath: config.androidCLI.executablePath ?? "android",
-                sdkPath: config.androidCLI.sdkPath
+                executablePath: config.androidCLI.executablePath ?? "android"
             )
+            .sdk(config.androidCLI.sdkPath)
             checks.append(ToolCheck(name: "AndroidCLI 1.0+ available", command: androidCLI.version().command()))
             checks.append(ToolCheck(name: "AndroidCLI skills catalog available", command: androidCLI.skillsList(long: true).command()))
         }

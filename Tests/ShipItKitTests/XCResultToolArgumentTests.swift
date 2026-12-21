@@ -39,13 +39,13 @@ struct XCResultToolArgumentTests {
         #expect(
             exports.map { Array($0.prefix(3)) } == [["xcresulttool", "export", "attachments"], ["xcresulttool", "export", "diagnostics"]])
         for (export, kind) in zip(exports, ["attachments", "diagnostics"]) {
-            #expect(export.count == 7)
-            #expect(export[3] == "--path" && export[4] == source.path)
-            #expect(export[5] == "--output-path" && export[6].hasSuffix("/extracted/1/\(kind)"))
+            try #require(export.count == 5)
+            #expect(export[3] == "--path=\(source.path)")
+            #expect(export[4].hasPrefix("--output-path=") && export[4].hasSuffix("/extracted/1/\(kind)"))
         }
     }
 
-    @Test("Evidence log reads use get log with the type and compact flags in order")
+    @Test("Evidence log reads use get log with the type, path and compact flags in order")
     func evidenceLogArguments() async throws {
         let scratch = try TemporaryDirectory(prefix: "EvidenceLogArgv")
         defer { try? scratch.remove() }
@@ -62,7 +62,7 @@ struct XCResultToolArgumentTests {
 
         let captured = arguments()
         for type in ["build", "action", "console"] {
-            #expect(captured.contains(["xcresulttool", "get", "log", "--path", source.path, "--type", type, "--compact"]))
+            #expect(captured.contains(["xcresulttool", "get", "log", "--type=\(type)", "--path=\(source.path)", "--compact"]))
         }
     }
 
@@ -91,10 +91,10 @@ struct XCResultToolArgumentTests {
 
         let merges = arguments().filter { $0.starts(with: ["xcresulttool", "merge"]) }
         #expect(merges.count == 1)
-        #expect(merges.first == ["xcresulttool", "merge", "--output-path", resultBundlePath, first, second])
+        #expect(merges.first == ["xcresulttool", "merge", "--output-path=\(resultBundlePath)", first, second])
     }
 
-    @Test("Lint analyze appears exactly once after the scheme, configuration and workspace")
+    @Test("Lint analyze appears exactly once after the workspace, scheme and configuration")
     func lintAnalyzeArguments() async throws {
         let (executor, arguments) = makeRecorder()
         let config = ResolvedConfig(appWorkspace: "Apps/My App.xcworkspace", platform: .ios)
@@ -110,7 +110,7 @@ struct XCResultToolArgumentTests {
         #expect(analyzeCalls.count == 1)
         #expect(
             analyzeCalls.first == [
-                "-scheme", "ExampleApp", "-configuration", "Release", "-workspace", "Apps/My App.xcworkspace", "analyze",
+                "-workspace", "Apps/My App.xcworkspace", "-scheme", "ExampleApp", "-configuration", "Release", "analyze",
             ])
     }
 }
