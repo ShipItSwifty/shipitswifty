@@ -182,6 +182,25 @@ With `type: manual`, `shipit sign sync` installs the configured `.p12` certifica
 | `scheme` | string | — | Screenshot UI test scheme |
 | `output_directory` | string | `./screenshots` | Output directory. With `shipit snapshot --clear`, only images in this run's `locale/device/` directories are removed; see [Screenshots](features.md#screenshots). |
 
+## `frame` action options
+
+`shipit frame` and the `frame` workflow step run fastlane's `frame_screenshots` action (frameit) on the
+screenshots directory. frameit has no output option: it frames every `*.png` under the directory,
+recursively, and writes `<name>_framed.png` beside each original, overwriting an earlier framed file and
+leaving the original unchanged. ShipIt passes frameit the absolute directory, so the result does not depend
+on where fastlane starts. It needs `fastlane` and ImageMagick on `PATH`.
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| `screenshots_directory` | string | `screenshots.output_directory` (`./screenshots`) | Directory of raw screenshots, searched recursively for PNG files. A `Framefile.json` in it adds titles and backgrounds. |
+| `output_directory` | string | — | Copy the framed screenshots here, keeping their `locale/device/` sub-directories. Without it they stay beside the originals. Originals are never copied. |
+
+The result reports `framedCount` and `framedFiles` (the framed files this run wrote or rewrote, relative to
+`outputDirectory`) and `outputDirectory` (the copy destination, or the screenshots directory). The action
+fails, instead of reporting zero, when the directory has no PNGs to frame or fastlane succeeds without
+writing a framed file (frameit skips screenshots whose device it cannot recognise). The earlier `force`
+option is removed: frameit always overwrites.
+
 ## `metadata`
 
 | Key | Type | Default | Description |
