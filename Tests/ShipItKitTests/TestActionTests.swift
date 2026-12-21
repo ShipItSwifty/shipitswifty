@@ -130,7 +130,7 @@ struct TestActionTests {
                 return ShellOutput(stdout: initialTestsJSON, stderr: "", exitCode: 0)
             }
             if command.executableName == "xcodebuild" && arguments.contains("test") {
-                if arguments.contains("MyAppTests/LoginTests/testFlaky()") {
+                if arguments.contains("-only-testing:MyAppTests/LoginTests/testFlaky()") {
                     rerunTriggered.withLock { $0 = true }
                     return ShellOutput(
                         stdout: "Executed 1 test\n", stderr: "", exitCode: changedFailure ? 65 : 0)
@@ -160,9 +160,7 @@ struct TestActionTests {
         }
         #expect(
             executor.recordedCommands.contains { command in
-                zip(command.arguments, command.arguments.dropFirst()).contains {
-                    $0 == "-only-testing" && $1 == "MyAppTests/LoginTests/testFlaky()"
-                }
+                command.arguments.contains("-only-testing:MyAppTests/LoginTests/testFlaky()")
             })
     }
 
@@ -630,8 +628,8 @@ struct TestActionTests {
         )
 
         let command = firstXcodebuildTestCommand(from: commands())
-        #expect(command.contains("-only-testing MockAppTests/FeatureATests"))
-        #expect(command.contains("-only-testing MockAppTests/FeatureBTests"))
+        #expect(command.contains("-only-testing:MockAppTests/FeatureATests"))
+        #expect(command.contains("-only-testing:MockAppTests/FeatureBTests"))
     }
 
     @Test("Emits -skip-testing for each target in skipTesting array")
@@ -652,7 +650,7 @@ struct TestActionTests {
         )
 
         let command = firstXcodebuildTestCommand(from: commands())
-        #expect(command.contains("-skip-testing MockAppTests/SlowTests"))
+        #expect(command.contains("-skip-testing:MockAppTests/SlowTests"))
     }
 
     @Test("Emits -retry-tests-on-failure when retryOnFailure is true")

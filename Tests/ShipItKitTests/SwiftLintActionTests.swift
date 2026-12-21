@@ -52,7 +52,7 @@ struct SwiftLintActionTests {
         #expect(run.command.executableName == "swiftlint")
         #expect(
             run.command.arguments == [
-                "lint", "--quiet", "--config", ".swiftlint.yml", "--config", "Tests/.swiftlint.yml", "--strict", "Sources",
+                "lint", "--quiet", "--config=.swiftlint.yml", "--config=Tests/.swiftlint.yml", "--strict", "--", "Sources",
             ])
         #expect(run.command.workingDirectoryOverride == nil)
     }
@@ -60,13 +60,13 @@ struct SwiftLintActionTests {
     @Test("strict false and a reporter are passed through")
     func lenientWithReporter() async throws {
         let (_, run) = try await run(.init(strict: false, reporter: "github-actions-logging"))
-        #expect(run.command.arguments == ["lint", "--quiet", "--reporter", "github-actions-logging"])
+        #expect(run.command.arguments == ["lint", "--quiet", "--reporter=github-actions-logging"])
     }
 
     @Test("working_directory runs SwiftLint in that directory rather than passing its flag")
     func workingDirectoryIsProcessDirectory() async throws {
         let (_, run) = try await run(.init(paths: ["Sources"], workingDirectory: "App"))
-        #expect(run.command.arguments == ["lint", "--quiet", "--strict", "Sources"])
+        #expect(run.command.arguments == ["lint", "--quiet", "--strict", "--", "Sources"])
         #expect(run.command.workingDirectoryOverride == "App")
     }
 

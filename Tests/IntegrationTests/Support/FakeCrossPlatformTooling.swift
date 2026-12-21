@@ -248,9 +248,11 @@ private let fakeNpxScript = """
       saw_bundle=0
       while [ $# -gt 0 ]; do
         case "$1" in
-          --mode=release)
-            saw_release=1
-            shift
+          --mode)
+            if [ "${2:-}" = "release" ]; then
+              saw_release=1
+            fi
+            shift 2
             ;;
           --mode)
             if [ "${2:-}" = "release" ]; then
