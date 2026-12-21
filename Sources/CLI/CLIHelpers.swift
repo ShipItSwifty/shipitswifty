@@ -745,6 +745,13 @@ private func missingToolSuggestions(for name: String) -> [String] {
         ]
     }
 
+    if name == "fastlane" {
+        return [
+            "Install fastlane (`brew install fastlane` or `gem install fastlane`); device framing runs its `frame_screenshots` action.",
+            "frameit also needs ImageMagick (`brew install imagemagick`). Then rerun the command.",
+        ]
+    }
+
     return [
         "Install \(name) and make sure it is available on PATH before rerunning."
     ]

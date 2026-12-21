@@ -6,7 +6,7 @@ A practical guide to porting a Ruby `Fastfile` to a Swift-native `Shipfile.yml`.
 
 ShipItSwifty is a direct, opinionated replacement for fastlane. The mapping is mostly mechanical: each lane becomes a workflow, each tool (`gym`, `pilot`, `match`, `deliver`) maps to a built-in action. The big wins:
 
-- **No Ruby toolchain.** A single Swift binary with no gem-version drift.
+- **No Ruby toolchain.** A single Swift binary with no gem-version drift. The one exception is `shipit frame`, which delegates device framing to fastlane's `frame_screenshots`.
 - **Type safety.** Action options are `Codable` Swift types validated at load time.
 - **Structured output.** Every command can emit JSON for CI and AI agents.
 - **First-class Android.** Same Shipfile, same workflows, same JSON envelope.
@@ -25,7 +25,7 @@ ShipItSwifty is a direct, opinionated replacement for fastlane. The mapping is m
 | `deliver` | `shipit metadata` and `shipit upload` |
 | `precheck` | `shipit validate metadata` (alias: `shipit precheck`) |
 | `screengrab` / `snapshot` | `shipit snapshot` |
-| `frameit` | `shipit frame` |
+| `frameit` | `shipit frame` (runs fastlane's `frame_screenshots`, so fastlane and ImageMagick must still be installed) |
 | `increment_build_number` / `increment_version_number` | `shipit version` |
 | `supply` | `shipit play-store` |
 | `add_git_tag` / `push_to_git_remote` | `git` workflow steps (`operation: tag` / `commit` / `push`), tagging with the `{{version}}` token |
