@@ -1442,6 +1442,104 @@ struct TestActionTests {
         #expect(xcodebuildTestCommands(from: commands()).contains { $0.contains("iPhone 15") })
     }
 
+    /// Rows as Xcode lists them: the Mac once per variant, generic rows, and one simulator once per architecture.
+    private static let duplicateRowListing = """
+        \tDestinations compatible with the "MockApp" scheme:
+        \t\t{ platform:macOS, arch:arm64, id:MAC-1, name:My Mac }
+        \t\t{ platform:macOS, arch:arm64, variant:Mac Catalyst, id:MAC-1, name:My Mac }
+        \t\t{ platform:iOS Simulator, id:dvtdevice-DVTiOSDeviceSimulatorPlaceholder-iphonesimulator:placeholder, name:Any iOS Simulator Device }
+        \t\t{ platform:macOS, name:Any Mac }
+        \t\t{ platform:iOS Simulator, arch:arm64, id:SIM-PRO, OS:27.3, name:iPhone 18 Pro }
+        \t\t{ platform:iOS Simulator, arch:x86_64, id:SIM-PRO, OS:27.3, name:iPhone 18 Pro }
+        \t\t{ platform:iOS Simulator, arch:arm64, id:SIM-17, OS:27.3, name:iPhone 17 }
+        """
+
+    @Test("Auto-discovery passes one simulator by id when it is listed once per architecture")
+    func autoDiscoveryCollapsesDuplicateArchitectures() async throws {
+        let (executor, commands) = makeCaptureExecutor { command, _ in
+            if command.description.contains("-showdestinations") {
+                return ShellOutput(stdout: Self.duplicateRowListing, stderr: "", exitCode: 0)
+            }
+            return ShellOutput(stdout: "Executed 1 test, with 0 failures\n", stderr: "", exitCode: 0)
+        }
+
+        _ = try await TestAction().run(with: .init(legacyCombinedTest: true, scheme: "MockApp"), context: .mock(executor: executor))
+
+        let testCommand = firstXcodebuildTestCommand(from: commands())
+        #expect(testCommand.contains("platform=iOS Simulator,id=SIM-PRO"))
+        #expect(!testCommand.contains("arch="))
+        #expect(!testCommand.contains("MAC-1"))
+    }
+
+    @Test("Auto-discovery keeps destinations xcodebuild lists even when it exits non-zero")
+    func autoDiscoveryUsesListingFromFailedRun() async throws {
+        let executor = MockExecutor { _, _ in
+            ShellOutput(stdout: Self.duplicateRowListing, stderr: "xcodebuild: error: some destinations are ineligible", exitCode: 70)
+        }
+
+        let destination = try await TestAction().autoDiscoverDestination(
+            scheme: "MockApp", context: .mock(executor: executor), retryDelay: .zero)
+
+        #expect(destination == "platform=iOS Simulator,id=SIM-PRO")
+    }
+
+    @Test("A failed destination listing stops the run with invalidConfiguration naming the exit status")
+    func autoDiscoveryCommandFailure() async throws {
+        let (executor, commands) = makeCaptureExecutor { command, _ in
+            if command.description.contains("-showdestinations") {
+                return ShellOutput(
+                    stdout: "",
+                    stderr: "xcodebuild: error: The project named \"MockApp\" does not contain a scheme named \"Missing\".",
+                    exitCode: 65
+                )
+            }
+            return ShellOutput(stdout: "Executed 1 test, with 0 failures\n", stderr: "", exitCode: 0)
+        }
+
+        await #expect {
+            _ = try await TestAction().run(with: .init(legacyCombinedTest: true, scheme: "Missing"), context: .mock(executor: executor))
+        } throws: { error in
+            guard case ShipItError.invalidConfiguration(let reason) = error else { return false }
+            return reason.contains("Could not list destinations for scheme 'Missing'") && reason.contains("exited 65")
+                && reason.contains("does not contain a scheme named")
+        }
+        #expect(xcodebuildTestCommands(from: commands()).isEmpty)
+    }
+
+    @Test("A named simulator destination resolves to one id when the simulator is listed once per architecture")
+    func resolveNamedSimulatorWithDuplicateArchitectures() async throws {
+        let (executor, commands) = makeCaptureExecutor { _, _ in
+            ShellOutput(stdout: Self.duplicateRowListing, stderr: "", exitCode: 0)
+        }
+        let context = ActionContext.mock(executor: executor)
+
+        let named = try await TestAction().resolveSimulatorUDID(
+            scheme: "MockApp", destination: "platform=iOS Simulator,name=iPhone 18 Pro", context: context)
+        let missing = try await TestAction().resolveSimulatorUDID(
+            scheme: "MockApp", destination: "platform=iOS Simulator,name=iPhone 99", context: context)
+        let mac = try await TestAction().resolveSimulatorUDID(scheme: "MockApp", destination: "platform=macOS,arch=arm64", context: context)
+
+        #expect(named == "SIM-PRO")
+        #expect(missing == nil)
+        #expect(mac == nil)
+        #expect(commands().filter { $0.contains("-showdestinations") }.count == 2, "a macOS destination needs no listing")
+    }
+
+    @Test("Resolving a named simulator surfaces a failed listing as invalidConfiguration")
+    func resolveNamedSimulatorCommandFailure() async throws {
+        let executor = MockExecutor { _, _ in
+            ShellOutput(stdout: "", stderr: "xcodebuild: error: Could not resolve package dependencies.", exitCode: 74)
+        }
+
+        await #expect {
+            _ = try await TestAction().resolveSimulatorUDID(
+                scheme: "MockApp", destination: "platform=iOS Simulator,name=iPhone 18 Pro", context: .mock(executor: executor))
+        } throws: { error in
+            guard case ShipItError.invalidConfiguration(let reason) = error else { return false }
+            return reason.contains("exited 74")
+        }
+    }
+
     // MARK: - Missing scheme
 
     #if os(macOS)
