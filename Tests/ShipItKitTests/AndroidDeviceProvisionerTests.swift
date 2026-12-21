@@ -145,7 +145,7 @@ struct AndroidDeviceProvisionerTests {
             let description = command.description
             if description.contains("-list-avds") { return ShellOutput(stdout: "Pixel_7\n", stderr: "", exitCode: 0) }
             if description.contains("emu avd name") { return ShellOutput(stdout: "Pixel_7\nOK\n", stderr: "", exitCode: 0) }
-            if description.contains("getprop sys.boot_completed") {
+            if command.isBootCompletedQuery {
                 return ShellOutput(stdout: bootCompleted, stderr: "", exitCode: 0)
             }
             if description.contains("adb") && description.contains("devices") {
