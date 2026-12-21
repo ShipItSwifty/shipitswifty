@@ -95,11 +95,26 @@ struct GoldenArgvToolingTests {
                 [
                     "swift", "test", "--package-path=Package", "--scratch-path=scratch", "--parallel",
                     "--event-stream-output-path=<run>/attempt-1/events.jsonl",
-                    "--xunit-output=<run>/attempt-1/xctest.xml",
                     "--attachments-path=<run>/attempt-1/attachments",
                     "--filter=ExampleTests", "--skip=SlowTests",
+                    "--xunit-output", "<run>/attempt-1/xctest.xml",
                 ]
             ])
+    }
+
+    /// `swift test` strips only a separate `--xunit-output <path>` pair before forwarding its command line to Swift
+    /// Testing. The joined `--xunit-output=<path>` reaches Swift Testing, which then overwrites XCTest's report.
+    @Test("swift test passes --xunit-output and its path as two arguments so XCTest keeps its report")
+    func swiftTestXUnitOutputStaysSeparate() async throws {
+        let scratch = try TemporaryDirectory(prefix: "GoldenSwiftTestXUnit")
+        defer { try? scratch.remove() }
+
+        let arguments = try await swiftTestArguments(options: .init(), runDirectory: scratch.url.appendingPathComponent("run"))
+
+        let command = try #require(arguments.first)
+        #expect(!command.contains { $0.hasPrefix("--xunit-output=") })
+        let flag = try #require(command.firstIndex(of: "--xunit-output"))
+        #expect(command.dropFirst(flag + 1).first == "<run>/attempt-1/xctest.xml")
     }
 
     @Test("swift test with coverage off emits the same argv as the default")
@@ -115,8 +130,8 @@ struct GoldenArgvToolingTests {
                 [
                     "swift", "test", "--package-path=.", "--parallel",
                     "--event-stream-output-path=<run>/attempt-1/events.jsonl",
-                    "--xunit-output=<run>/attempt-1/xctest.xml",
                     "--attachments-path=<run>/attempt-1/attachments",
+                    "--xunit-output", "<run>/attempt-1/xctest.xml",
                 ]
             ])
     }
@@ -134,9 +149,9 @@ struct GoldenArgvToolingTests {
                 [
                     "swift", "test", "--package-path=.", "--parallel",
                     "--event-stream-output-path=<run>/attempt-1/events.jsonl",
-                    "--xunit-output=<run>/attempt-1/xctest.xml",
                     "--attachments-path=<run>/attempt-1/attachments",
                     "--enable-code-coverage",
+                    "--xunit-output", "<run>/attempt-1/xctest.xml",
                 ],
                 ["swift", "test", "--package-path=.", "--show-codecov-path"],
             ])
@@ -155,8 +170,8 @@ struct GoldenArgvToolingTests {
                 [
                     "swift", "test", "--package-path=.", "--parallel", "--num-workers=2",
                     "--event-stream-output-path=<run>/attempt-1/events.jsonl",
-                    "--xunit-output=<run>/attempt-1/xctest.xml",
                     "--attachments-path=<run>/attempt-1/attachments",
+                    "--xunit-output", "<run>/attempt-1/xctest.xml",
                 ]
             ])
     }
