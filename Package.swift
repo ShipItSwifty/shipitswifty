@@ -15,8 +15,8 @@ let package = Package(
         // Shell execution
         .package(url: "https://github.com/maniramezan/SwiftyShell.git", from: "0.7.0"),
         .package(url: "https://github.com/maniramezan/SwiftyTerminal.git", .upToNextMinor(from: "0.1.0")),
-        .package(url: "https://github.com/ShipItSwifty/cli-wrappers.git", branch: "main"),
-        .package(url: "https://github.com/ShipItSwifty/mobile-kits.git", branch: "main"),
+        .package(url: "https://github.com/ShipItSwifty/cli-wrappers.git", .upToNextMinor(from: "0.3.0")),
+        .package(url: "https://github.com/ShipItSwifty/mobile-kits.git", .upToNextMinor(from: "0.3.0")),
         // DocC generation command plugin
         .package(url: "https://github.com/swiftlang/swift-docc-plugin", from: "1.5.0"),
         // CLI argument parsing
