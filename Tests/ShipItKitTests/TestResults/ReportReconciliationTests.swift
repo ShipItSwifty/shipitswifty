@@ -84,7 +84,8 @@ struct ReportReconciliationTests {
         let root = scratch.url.appendingPathComponent("evidence")
         context.testEvidence = TestEvidenceRecorder(root: root, redactor: ArgumentRedactor())
         _ = try await executeRecordedTest(
-            SwiftPM(context: context.shell).formatLint(paths: ["--password=sentinel-pw"]), context: context, parse: { _ in nil })
+            SwiftPM(context: context.shell).formatLint(paths: ["--password=sentinel-pw"], recursive: true, strict: true), context: context,
+            parse: { _ in nil })
         let sent = executed.withLock { $0.flatMap { $0 } }
         #expect(sent.contains { $0.contains("sentinel-pw") })
         let files = try FileManager.default.subpathsOfDirectory(atPath: root.path).filter { $0.hasSuffix("command.json") }
@@ -197,7 +198,7 @@ struct ReportReconciliationTests {
         // Unrecorded, the shell's non-zero exit surfaces exactly as it does for any other command.
         do {
             _ = try await executeRecordedTest(
-                SwiftPM(context: context.shell).formatLint(paths: []), context: context, parse: { _ in nil })
+                SwiftPM(context: context.shell).formatLint(paths: [], recursive: true, strict: true), context: context, parse: { _ in nil })
             Issue.record("the command's failing exit must propagate")
         } catch let ShellError.exitFailure(_, captured) {
             #expect(captured.stdout == "ran")
@@ -215,7 +216,7 @@ struct ReportReconciliationTests {
         var context = ActionContext.mock(executor: MockExecutor { _, _ in .init(stdout: "ran", stderr: "", exitCode: 3) })
         context.testEvidence = TestEvidenceRecorder(root: root)
         let output = try await executeRecordedTest(
-            SwiftPM(context: context.shell).formatLint(paths: []), context: context, parse: { _ in nil })
+            SwiftPM(context: context.shell).formatLint(paths: [], recursive: true, strict: true), context: context, parse: { _ in nil })
         #expect(output.exitCode == 3)
     }
 
