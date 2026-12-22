@@ -341,14 +341,6 @@ public struct ArchiveAction: Action {
         return (anchoredProjectDir as NSString).appendingPathComponent(path)
     }
 
-    private func shouldFallbackFromReactNativeBuildCommand(log: String) -> Bool {
-        let normalized = log.lowercased()
-        return normalized.contains("unknown command 'build-ios'")
-            || normalized.contains("unknown command 'build-android'")
-            || normalized.contains("depends on @react-native-community/cli for cli commands")
-            || normalized.contains("is not a recognized command")
-    }
-
     #if os(macOS)
     private func runKMPIOSArchive(options: Options, context: ActionContext) async throws -> Result {
         let configuration = options.configuration ?? context.config.buildConfiguration

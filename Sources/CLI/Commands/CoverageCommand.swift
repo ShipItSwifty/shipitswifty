@@ -149,7 +149,7 @@ struct CoverageCommand: AsyncParsableCommand {
 
             switch coverageFormat {
             case .json:
-                outputResult(action: CoverageAction.name, result: result, format: .json, colorMode: global.effectiveColorMode)
+                try outputResult(action: CoverageAction.name, result: result, format: .json, colorMode: global.effectiveColorMode)
             case .markdown:
                 printMarkdown(result: result, options: options)
             case .text, .none:

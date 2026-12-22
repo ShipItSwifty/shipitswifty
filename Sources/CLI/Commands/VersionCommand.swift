@@ -72,7 +72,7 @@ struct VersionCommand: AsyncParsableCommand {
             case .human:
                 formatter.printSuccess("version \(result.version) (\(result.buildNumber))")
             case .json:
-                outputResult(action: "version", result: result, format: global.output, colorMode: global.effectiveColorMode)
+                try outputResult(action: "version", result: result, format: global.output, colorMode: global.effectiveColorMode)
             }
         } catch let error as ShipItError {
             outputError(action: "version", error: error, format: global.output, colorMode: global.effectiveColorMode)

@@ -5,15 +5,6 @@ preview and artifact hand-off, screenshot clearing, evidence redaction, typed to
 Each item was checked against `main` and the pinned package versions on 2026-12-22. Remove an item
 when it ships, and delete this file when the list is empty.
 
-## Ready to do in this repository
-
-### Keep fixture evidence when a real-tool test fails
-
-The iOS fixture test failed once in CI with one of its two test plans missing, and passed on a
-re-run. The cause is unknown: `withFixtureCopy` deletes the temporary project, including its test
-evidence, so the CI artifact holds only the outer `swift test` run. On failure, copy the fixture's
-evidence into the outer run's artifact directory before cleanup.
-
 ## Needs an upstream release first
 
 ### App Store metadata push (`app-store-connect-mcp`)
@@ -48,9 +39,7 @@ Real but small or unproven. Pick one up when the trigger applies.
 | Item | Current state | Trigger |
 | --- | --- | --- |
 | Reuse `FlutterBuilder` from `mobile-kits` | `Build` and `Archive` call `Flutter` directly and return conventional paths | Output and option parity verified on a real Flutter project |
-| One React Native fallback classifier | `shouldFallbackFromReactNativeBuildCommand` is duplicated in `Build` and `Archive` | The next change that touches both |
 | Process inspection in `MobileDevices` | `SimulatorLease` runs `ps` itself | Upstream work on device claims |
 | Git and version-probe wrappers | `GitCLI` and `DoctorCommand` build commands by hand | A wrapper product exists for them |
 | `flutter-setup` playbook and quickstart | No playbook or quickstart | Steps verified on a Flutter project |
 | AI platform fallback | `autoDetectAIPlatform` answers iOS when it cannot tell | Aligning `ai`, `generate`, `doctor` and `ShipfileSuggester` detection |
-| JSON encoding failures | `JSONFormatter.printResult` reports success with a null payload | Any result that can fail to encode |

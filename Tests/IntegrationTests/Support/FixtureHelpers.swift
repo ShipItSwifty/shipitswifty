@@ -7,6 +7,11 @@ import Foundation
 /// directory must use this helper so concurrent test runs don't conflict on
 /// derived data, Gradle project locks, or build output directories.
 ///
+/// When `evidenceDirectory` is set (CI sets `SHIPIT_FIXTURE_EVIDENCE_DIR`), the
+/// copy's test evidence is saved there before the copy is deleted. It is saved
+/// for passing tests too: a failed `#expect` does not throw, so the helper cannot
+/// tell the two apart.
+///
 /// Usage:
 /// ```swift
 /// try await withFixtureCopy(of: FixturePaths.iosSample) { tmpDir in
@@ -15,13 +20,49 @@ import Foundation
 /// ```
 func withFixtureCopy(
     of fixture: URL,
+    evidenceDirectory: URL? = ProcessInfo.processInfo.environment["SHIPIT_FIXTURE_EVIDENCE_DIR"]
+        .map { URL(fileURLWithPath: $0) },
     body: (URL) async throws -> Void
 ) async throws {
-    let tmp = FileManager.default.temporaryDirectory
-        .appendingPathComponent("ShipItTest-\(UUID().uuidString)")
-    defer { try? FileManager.default.removeItem(at: tmp) }
+    let name = "ShipItTest-\(UUID().uuidString)"
+    let tmp = FileManager.default.temporaryDirectory.appendingPathComponent(name)
+    defer {
+        if let evidenceDirectory {
+            saveEvidence(
+                of: tmp,
+                to: evidenceDirectory.appendingPathComponent("\(fixture.lastPathComponent)-\(name)")
+            )
+        }
+        try? FileManager.default.removeItem(at: tmp)
+    }
     try FileManager.default.copyItem(at: fixture, to: tmp)
     try await body(tmp)
+}
+
+/// Copies the directories ShipIt writes test evidence to. Losing evidence must
+/// not fail a test, so a copy error is only printed.
+private func saveEvidence(of project: URL, to destination: URL) {
+    for path in ["build/cli-output", "build/test-runs", "build/workflow-artifacts"] {
+        let source = project.appendingPathComponent(path)
+        guard FileManager.default.fileExists(atPath: source.path) else { continue }
+        do {
+            let target = destination.appendingPathComponent(path)
+            try FileManager.default.createDirectory(
+                at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try FileManager.default.copyItem(at: source, to: target)
+            try removeTestProducts(in: target)
+        } catch {
+            print("Could not save fixture evidence from \(source.path): \(error)")
+        }
+    }
+}
+
+/// Compiled test bundles are large and say nothing about why a run failed.
+private func removeTestProducts(in directory: URL) throws {
+    let paths = try FileManager.default.subpathsOfDirectory(atPath: directory.path)
+    for path in paths where path.hasSuffix(".xctestproducts") {
+        try FileManager.default.removeItem(at: directory.appendingPathComponent(path))
+    }
 }
 
 /// Copies a Shipfile into `directory` (typically a fixture copy) and returns the

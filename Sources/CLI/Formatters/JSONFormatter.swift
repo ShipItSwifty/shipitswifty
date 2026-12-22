@@ -18,20 +18,24 @@ public struct JSONFormatter: Sendable {
     /// - Parameters:
     ///   - action: The action name.
     ///   - result: The Codable result value.
-    public func printResult<T: Codable & Sendable>(action: String, result: T) {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+    /// - Throws: When the result cannot be encoded. Nothing is printed, so no success is reported.
+    public func printResult<T: Codable & Sendable>(action: String, result: T) throws {
+        let data = try JSONEncoder().encode(result)
+        let payload = try JSONDecoder().decode(JSONValue.self, from: data)
+        print(try reporter.encode(ActionResultEnvelope(action: action, status: "success", payload: payload)))
+    }
 
-        let payload: JSONValue
-        if let data = try? encoder.encode(result),
-            let jsonValue = try? JSONDecoder().decode(JSONValue.self, from: data)
-        {
-            payload = jsonValue
-        } else {
-            payload = .null
-        }
-
-        let envelope = ActionResultEnvelope(action: action, status: "success", payload: payload)
+    /// Print the envelope for an action that completed but whose result could not be encoded.
+    public func printUnencodableResult(action: String, message: String) {
+        let envelope = ActionResultEnvelope(
+            action: action,
+            status: "failure",
+            payload: .object([
+                "error": .string(message),
+                "exitCode": .int(1),
+                "actionCompleted": .bool(true),
+            ])
+        )
         if let json = try? reporter.encode(envelope) {
             print(json)
         }

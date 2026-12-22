@@ -367,7 +367,7 @@ GLOBAL OPTIONS:
 | Code | Meaning |
 |---|---|
 | `0` | Success |
-| `1` | General error |
+| `1` | General error, including an action that completed but whose result could not be encoded |
 | `2` | Invalid arguments / config, including missing Shipfile.yml |
 | `10` | Build failed |
 | `11` | Test failed |

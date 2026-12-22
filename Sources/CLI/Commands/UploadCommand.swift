@@ -40,7 +40,7 @@ struct UploadCommand: AsyncParsableCommand {
             }
 
             let result = try await UploadAction().run(with: options, context: context)
-            outputResult(action: "upload", result: result, format: global.output, colorMode: global.effectiveColorMode)
+            try outputResult(action: "upload", result: result, format: global.output, colorMode: global.effectiveColorMode)
         } catch let error as ShipItError {
             outputError(action: "upload", error: error, format: global.output, colorMode: global.effectiveColorMode)
             throw ExitCode(error.exitCode)

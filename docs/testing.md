@@ -520,3 +520,6 @@ SHIPIT_E2E_BUILD=1 SHIPIT_E2E_IOS_DESTINATION="platform=iOS Simulator,id=<udid>"
 
 Refresh a capture by re-running the tool and replacing the file (local paths scrubbed); the tests state what each
 artifact must produce, and `Fixtures/real/README.md` records how each was made.
+
+Set `SHIPIT_FIXTURE_EVIDENCE_DIR` to keep each fixture copy's test evidence after the copy is deleted. CI sets it
+so the evidence is part of the job's uploaded artifact.
