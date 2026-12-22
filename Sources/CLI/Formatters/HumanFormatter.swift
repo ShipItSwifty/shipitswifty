@@ -65,16 +65,13 @@ public struct HumanFormatter: Sendable {
     }
 
     /// Print an action result in human-readable form.
-    public func printResult<T: Codable & Sendable>(action: String, result: T) {
+    ///
+    /// - Throws: When the result cannot be encoded.
+    public func printResult<T: Codable & Sendable>(action: String, result: T) throws {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        if let data = try? encoder.encode(result),
-            let json = String(data: data, encoding: .utf8)
-        {
-            console.print("\n\(completed(action))\n\(json)")
-        } else {
-            console.print("\n\(completed(action))")
-        }
+        let json = String(decoding: try encoder.encode(result), as: UTF8.self)
+        console.print("\n\(completed(action))\n\(json)")
     }
 
     private func styledMessage(_ message: String) -> String {

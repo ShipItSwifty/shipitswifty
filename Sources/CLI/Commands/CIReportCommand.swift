@@ -75,7 +75,7 @@ struct CIReportCommand: AsyncParsableCommand {
                     at: URL(fileURLWithPath: resultPath).deletingLastPathComponent(), withIntermediateDirectories: true)
                 try encoder.encode(result).write(to: URL(fileURLWithPath: resultPath), options: .atomic)
             }
-            outputResult(action: "ci-report", result: result, format: global.output, colorMode: global.effectiveColorMode)
+            try outputResult(action: "ci-report", result: result, format: global.output, colorMode: global.effectiveColorMode)
             if !passes {
                 throw ShipItError.testFailed(
                     exitCode: 1, failureCount: digest.consistentFailures.count + digest.runErrors + (failOnFlaky ? digest.flaky : 0),

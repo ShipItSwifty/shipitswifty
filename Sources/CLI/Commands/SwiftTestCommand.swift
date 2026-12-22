@@ -40,7 +40,7 @@ struct SwiftTestCommand: AsyncParsableCommand {
                     rerunFailedTests: rerunFailedTests ? .init(enabled: true, maxAttempts: maxRerunAttempts) : nil,
                     infrastructureRetry: infrastructureAttempts.map { .init(maxAttempts: $0) }, parallelWorkers: parallelWorkers),
                 context: context)
-            outputResult(action: "swift-test", result: result, format: global.output, colorMode: global.effectiveColorMode)
+            try outputResult(action: "swift-test", result: result, format: global.output, colorMode: global.effectiveColorMode)
         } catch let error as ShipItError {
             outputError(action: "swift-test", error: error, format: global.output, colorMode: global.effectiveColorMode)
             throw ExitCode(error.exitCode)
@@ -61,6 +61,6 @@ struct SwiftFormatCommand: AsyncParsableCommand {
         let context = try await buildFallbackActionContext(platform: global.platform ?? .android, verbose: global.verbose)
         let result = try await SwiftFormatAction().run(
             with: .init(paths: paths.isEmpty ? nil : paths, configuration: configuration, reportPath: reportPath), context: context)
-        outputResult(action: "swift-format", result: result, format: global.output, colorMode: global.effectiveColorMode)
+        try outputResult(action: "swift-format", result: result, format: global.output, colorMode: global.effectiveColorMode)
     }
 }

@@ -64,4 +64,3 @@ Real but small or unproven. Pick one up when the trigger applies.
 | Git and version-probe wrappers | `GitCLI` and `DoctorCommand` build commands by hand | A wrapper product exists for them |
 | `flutter-setup` playbook and quickstart | No playbook or quickstart | Steps verified on a Flutter project |
 | AI platform fallback | `autoDetectAIPlatform` answers iOS when it cannot tell | Aligning `ai`, `generate`, `doctor` and `ShipfileSuggester` detection |
-| JSON encoding failures | `JSONFormatter.printResult` reports success with a null payload | Any result that can fail to encode |

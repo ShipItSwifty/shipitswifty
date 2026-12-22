@@ -50,7 +50,7 @@ struct CIIssuesCommand: AsyncParsableCommand {
             let branch = environment["GITHUB_REF_NAME"]
             if let onlyRef, branch != onlyRef {
                 let reason = "Skipping issues: running on '\(branch ?? "unknown")', issues are only filed from '\(onlyRef)'."
-                outputResult(
+                try outputResult(
                     action: "ci-issues", result: CIIssuesResult(skipped: reason, actions: []), format: global.output,
                     colorMode: global.effectiveColorMode)
                 return
@@ -77,7 +77,7 @@ struct CIIssuesCommand: AsyncParsableCommand {
                     runURL: runUrl ?? defaultRunURL, artifactURL: artifactUrl, branch: branch),
                 dryRun: global.dryRun)
             let actions = try await sync.sync(digest)
-            outputResult(
+            try outputResult(
                 action: "ci-issues", result: CIIssuesResult(skipped: nil, actions: actions), format: global.output,
                 colorMode: global.effectiveColorMode)
         } catch let error as ShipItError {
