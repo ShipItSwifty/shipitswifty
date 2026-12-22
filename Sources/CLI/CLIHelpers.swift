@@ -1,4 +1,5 @@
 import AppStoreConnectKit
+import ArgumentParser
 import Foundation
 import GoogleAuthKit
 import GooglePlayKit
@@ -164,14 +165,30 @@ func buildFallbackActionContext(
 }
 
 /// Output a successful action result in the specified format.
+///
+/// A result that cannot be encoded is reported as a failure with exit code 1. The message says the action
+/// completed, so that a CI job does not repeat an upload or release to get the output.
 func outputResult<T: Codable & Sendable>(
     action: String, result: T, format: OutputFormat, colorMode: ColorMode = .auto
-) {
-    switch format {
-    case .human:
-        HumanFormatter(colorMode: colorMode).printResult(action: action, result: result)
-    case .json:
-        JSONFormatter().printResult(action: action, result: result)
+) throws {
+    do {
+        switch format {
+        case .human:
+            try HumanFormatter(colorMode: colorMode).printResult(action: action, result: result)
+        case .json:
+            try JSONFormatter().printResult(action: action, result: result)
+        }
+    } catch {
+        let message =
+            "\(action) completed, but its result could not be encoded: \(error). "
+            + "Do not run it again just to recover the output."
+        switch format {
+        case .human:
+            HumanFormatter(colorMode: colorMode).printError(message)
+        case .json:
+            JSONFormatter().printUnencodableResult(action: action, message: message)
+        }
+        throw ExitCode(1)
     }
 }
 

@@ -126,7 +126,7 @@ struct TestResultsCommand: AsyncParsableCommand {
             let result = try await TestResultsAction().run(with: options, context: context)
             switch resolvedFormat {
             case .json:
-                outputResult(action: TestResultsAction.name, result: result, format: .json, colorMode: global.effectiveColorMode)
+                try outputResult(action: TestResultsAction.name, result: result, format: .json, colorMode: global.effectiveColorMode)
             case .markdown:
                 printMarkdown(result: result)
             case .text, .none:

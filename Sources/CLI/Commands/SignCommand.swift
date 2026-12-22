@@ -47,7 +47,7 @@ struct SignInitCommand: AsyncParsableCommand {
             let options = SignAction.Options(operation: .`init`, gitUrl: gitUrl)
 
             let result = try await SignAction().run(with: options, context: context)
-            outputResult(
+            try outputResult(
                 action: "sign init", result: result, format: global.output,
                 colorMode: global.effectiveColorMode)
         } catch let error as ShipItError {
@@ -89,7 +89,7 @@ struct SignSyncCommand: AsyncParsableCommand {
             }
 
             let result = try await SignAction().run(with: options, context: context)
-            outputResult(
+            try outputResult(
                 action: "sign sync", result: result, format: global.output,
                 colorMode: global.effectiveColorMode)
         } catch let error as ShipItError {
@@ -133,7 +133,7 @@ struct SignImportCommand: AsyncParsableCommand {
             )
 
             let result = try await SignAction().run(with: options, context: context)
-            outputResult(
+            try outputResult(
                 action: "sign import", result: result, format: global.output,
                 colorMode: global.effectiveColorMode)
         } catch let error as ShipItError {
@@ -158,7 +158,7 @@ struct SignCleanupCommand: AsyncParsableCommand {
             let options = SignAction.Options(operation: .cleanup)
 
             let result = try await SignAction().run(with: options, context: context)
-            outputResult(
+            try outputResult(
                 action: "sign cleanup", result: result, format: global.output,
                 colorMode: global.effectiveColorMode)
         } catch let error as ShipItError {

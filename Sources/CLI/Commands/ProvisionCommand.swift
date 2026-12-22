@@ -54,7 +54,7 @@ struct ProvisionCommand: AsyncParsableCommand {
             )
 
             let result = try await ProvisionAction().run(with: options, context: context)
-            outputResult(action: "provision", result: result, format: global.output, colorMode: global.effectiveColorMode)
+            try outputResult(action: "provision", result: result, format: global.output, colorMode: global.effectiveColorMode)
         } catch let error as ShipItError {
             outputError(action: "provision", error: error, format: global.output, colorMode: global.effectiveColorMode)
             throw ExitCode(error.exitCode)

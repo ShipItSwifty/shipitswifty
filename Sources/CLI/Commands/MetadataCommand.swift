@@ -68,7 +68,7 @@ struct MetadataCommand: AsyncParsableCommand {
             let context = try await buildActionContext(config: config, verbose: global.verbose)
 
             let result = try await MetadataAction().run(with: options, context: context)
-            outputResult(action: "metadata", result: result, format: global.output, colorMode: global.effectiveColorMode)
+            try outputResult(action: "metadata", result: result, format: global.output, colorMode: global.effectiveColorMode)
         } catch let error as ShipItError {
             outputError(action: "metadata", error: error, format: global.output, colorMode: global.effectiveColorMode)
             throw ExitCode(error.exitCode)

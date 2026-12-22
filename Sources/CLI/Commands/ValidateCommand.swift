@@ -139,7 +139,7 @@ struct ValidateMetadataCommand: AsyncParsableCommand {
                                 failOnWarnings: failOnWarnings)
                         )))
             case .human:
-                outputResult(
+                try outputResult(
                     action: "validate metadata", result: result, format: global.output,
                     colorMode: global.effectiveColorMode)
             }
