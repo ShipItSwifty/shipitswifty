@@ -89,7 +89,7 @@ enum CLI {
             )
         }
 
-        return try await withCheckedThrowingContinuation { continuation in
+        let result: CLIResult = try await withCheckedThrowingContinuation { continuation in
             let runner = ProcessRunner(
                 binaryPath: binary,
                 arguments: arguments,
@@ -100,6 +100,23 @@ enum CLI {
             runner.launch { result in
                 continuation.resume(with: result)
             }
+        }
+        if let workingDirectory, ProcessInfo.processInfo.environment["SHIPIT_FIXTURE_EVIDENCE_DIR"] != nil {
+            record(result, of: arguments, in: workingDirectory)
+        }
+        return result
+    }
+
+    /// Keeps what `shipit` printed with the fixture's evidence: its warnings and retries are in no
+    /// run directory. A write error must not fail a test, so it is only printed.
+    private static func record(_ result: CLIResult, of arguments: [String], in directory: URL) {
+        let logs = directory.appendingPathComponent("build/cli-output")
+        let text = "shipit \(arguments.joined(separator: " "))\nexit code \(result.exitCode)\n\n\(result.output)\n"
+        do {
+            try FileManager.default.createDirectory(at: logs, withIntermediateDirectories: true)
+            try Data(text.utf8).write(to: logs.appendingPathComponent("\(UUID().uuidString).log"))
+        } catch {
+            print("Could not record shipit output: \(error)")
         }
     }
 }

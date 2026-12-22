@@ -129,6 +129,7 @@ let package = Package(
             dependencies: [
                 .product(name: "MobileCore", package: "mobile-kits"),
                 "ShipItKit",
+                .product(name: "TestCommons", package: "SwiftTestCommons"),
                 .product(name: "Logging", package: "swift-log"),
             ],
             path: "Tests/IntegrationTests",

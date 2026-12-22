@@ -173,6 +173,7 @@ jobs:
         working-directory: ShipItSwifty
         run: |
           SHIPIT_BIN="$(swift build --show-bin-path)/shipit"
+          export SHIPIT_FIXTURE_EVIDENCE_DIR="$PWD/build/workflow-artifacts/fixtures"
           "$SHIPIT_BIN" run fixtures --ci
       - name: Upload fixture evidence
         if: always()
@@ -228,6 +229,7 @@ jobs:
         working-directory: ShipItSwifty
         run: |
           SHIPIT_BIN="$(swift build --show-bin-path)/shipit"
+          export SHIPIT_FIXTURE_EVIDENCE_DIR="$PWD/build/workflow-artifacts/fixtures"
           "$SHIPIT_BIN" run fixtures-real --ci
       - name: Upload real-tool fixture evidence
         if: always()
@@ -289,6 +291,7 @@ jobs:
         working-directory: ShipItSwifty
         run: |
           SHIPIT_BIN="$(swift build --show-bin-path)/shipit"
+          export SHIPIT_FIXTURE_EVIDENCE_DIR="$PWD/build/workflow-artifacts/fixtures"
           "$SHIPIT_BIN" run fixtures-linux --ci
 
       - name: Upload Linux test evidence
