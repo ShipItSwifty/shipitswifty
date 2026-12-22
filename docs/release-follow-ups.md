@@ -59,7 +59,6 @@ Real but small or unproven. Pick one up when the trigger applies.
 | Item | Current state | Trigger |
 | --- | --- | --- |
 | Reuse `FlutterBuilder` from `mobile-kits` | `Build` and `Archive` call `Flutter` directly and return conventional paths | Output and option parity verified on a real Flutter project |
-| One React Native fallback classifier | `shouldFallbackFromReactNativeBuildCommand` is duplicated in `Build` and `Archive` | The next change that touches both |
 | Process inspection in `MobileDevices` | `SimulatorLease` runs `ps` itself | Upstream work on device claims |
 | Git and version-probe wrappers | `GitCLI` and `DoctorCommand` build commands by hand | A wrapper product exists for them |
 | `flutter-setup` playbook and quickstart | No playbook or quickstart | Steps verified on a Flutter project |

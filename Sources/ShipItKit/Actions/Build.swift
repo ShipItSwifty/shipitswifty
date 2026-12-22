@@ -382,14 +382,6 @@ public struct BuildAction: Action {
         )
     }
 
-    private func shouldFallbackFromReactNativeBuildCommand(log: String) -> Bool {
-        let normalized = log.lowercased()
-        return normalized.contains("unknown command 'build-ios'")
-            || normalized.contains("unknown command 'build-android'")
-            || normalized.contains("depends on @react-native-community/cli for cli commands")
-            || normalized.contains("is not a recognized command")
-    }
-
     // MARK: - KMP iOS Build
 
     #if os(macOS)
