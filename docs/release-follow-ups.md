@@ -18,13 +18,6 @@ hard rule 2 with no upstream blocker.
   captured before any rerun.
 - Assert that the argv is unchanged, then update `agent-skills/verify-linux`.
 
-### Keep fixture evidence when a real-tool test fails
-
-The iOS fixture test failed once in CI with one of its two test plans missing, and passed on a
-re-run. The cause is unknown: `withFixtureCopy` deletes the temporary project, including its test
-evidence, so the CI artifact holds only the outer `swift test` run. On failure, copy the fixture's
-evidence into the outer run's artifact directory before cleanup.
-
 ## Needs an upstream release first
 
 ### App Store metadata push (`app-store-connect-mcp`)
