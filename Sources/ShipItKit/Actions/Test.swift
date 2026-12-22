@@ -1915,44 +1915,53 @@ public struct TestAction: Action {
         }
     }
 
+    /// The identifier of the simulator `destination` names, or `nil` when it names no concrete simulator.
+    ///
+    /// A value that carries `id=` is used as is. Otherwise the scheme's destinations are listed and the value
+    /// must match exactly one simulator; see ``XcodeDestinationSelection/simulatorUDID(for:in:)``.
     func resolveSimulatorUDID(
         scheme: String,
         destination: String,
         context: ActionContext
     ) async throws -> String? {
-        let requestedParts = parseDestinationComponents(destination)
-        guard let platform = requestedParts["platform"], platform.contains("Simulator") else { return nil }
-        if let id = requestedParts["id"] { return id }
+        let requested = XcodeDestinationSelection.components(of: destination)
+        guard let platform = requested["platform"], XcodeBuildDestinationPlatform(platform).isSimulator else { return nil }
+        if let id = requested["id"] { return id }
 
-        let discoverer = DestinationDiscovery(shell: context.shell)
-        let destinations = try await discoverer.availableDestinations(
-            scheme: scheme,
-            workspace: context.config.appWorkspace,
-            project: context.config.appProject
-        )
-
-        let matches = destinations.filter {
-            $0.isSimulator
-                && $0.platform.rawValue == platform
-                && (requestedParts["name"] == nil || $0.name == requestedParts["name"])
-                && (requestedParts["OS"] == nil || $0.os == requestedParts["OS"])
+        let destinations = try await discoverDestinations(scheme: scheme, includeGeneric: false, context: context)
+        let udid = try XcodeDestinationSelection.simulatorUDID(for: destination, in: destinations)
+        if let udid {
+            logger.debug("Resolved simulator destination to a device", metadata: ["scheme": "\(scheme)", "udid": "\(udid)"])
+        } else {
+            logger.debug("No listed simulator matches the destination", metadata: ["scheme": "\(scheme)"])
         }
-        guard matches.count <= 1 else {
-            throw ShipItError.invalidConfiguration(reason: "Ambiguous simulator destination; specify id or name plus OS: \(destination)")
-        }
-        return matches.first?.udid
+        return udid
     }
 
-    private func parseDestinationComponents(_ destination: String) -> [String: String] {
-        var parts: [String: String] = [:]
-        for segment in destination.split(separator: ",") {
-            let trimmed = segment.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard let separator = trimmed.firstIndex(of: "=") else { continue }
-            let key = String(trimmed[..<separator])
-            let value = String(trimmed[trimmed.index(after: separator)...])
-            parts[key] = value
+    /// Lists the scheme's destinations with mobile-kits' `DestinationDiscovery`, mapping its failures to
+    /// ``ShipItError`` so the CLI reports them with an exit code and suggestions.
+    func discoverDestinations(
+        scheme: String,
+        includeGeneric: Bool,
+        context: ActionContext
+    ) async throws -> [XcodeBuildDestination] {
+        logger.debug("Listing destinations", metadata: ["scheme": "\(scheme)"])
+        do {
+            let destinations = try await DestinationDiscovery(shell: context.shell).availableDestinations(
+                scheme: scheme,
+                workspace: context.config.appWorkspace,
+                project: context.config.appProject,
+                includeGeneric: includeGeneric
+            )
+            logger.debug("Listed destinations", metadata: ["scheme": "\(scheme)", "count": "\(destinations.count)"])
+            return destinations
+        } catch {
+            logger.error(
+                "Listing destinations failed",
+                metadata: ["feature": "test", "action": "discover-destinations", "scheme": "\(scheme)", "error": "\(error)"]
+            )
+            throw XcodeDestinationSelection.discoveryError(error, scheme: scheme)
         }
-        return parts
     }
     #endif
 
@@ -2181,41 +2190,34 @@ public struct TestAction: Action {
     #if os(macOS)
     /// Auto-discovers a suitable iPhone simulator destination for test runs.
     ///
-    /// Uses `DestinationDiscovery` to enumerate available destinations, then selects
-    /// the best iPhone simulator. Prefers the highest OS version, and among equal
-    /// versions prefers Pro models.
+    /// Lists the scheme's destinations with mobile-kits' `DestinationDiscovery` and ranks the concrete iPhone
+    /// simulators with ``XcodeDestinationSelection/rankedIPhoneSimulators(in:)``: highest OS version first, then
+    /// Pro models, then name. Rows that list one simulator more than once (one per architecture) count once,
+    /// and the result is always `platform=iOS Simulator,id=<udid>`, which names exactly one simulator. Among
+    /// the ranked simulators, the first that is shut down and not claimed by another tool wins.
     ///
     /// - Parameters:
     ///   - scheme: The Xcode scheme to query destinations for.
     ///   - context: Action context providing shell and config.
+    ///   - retryDelay: Wait before the first re-query when only simulator placeholders are listed; doubles each time.
     /// - Returns: A destination string suitable for `-destination`.
-    /// - Throws: `ShipItError.invalidConfiguration` when no suitable simulator is found.
-    /// - Parameter retryDelay: Wait before the first re-query when no iPhone simulator is listed; doubles each time.
+    /// - Throws: `ShipItError.invalidConfiguration` when no suitable simulator is found or listing destinations
+    ///   fails; `ShipItError.missingTool` when `xcodebuild` is not installed.
     func autoDiscoverDestination(
         scheme: String, context: ActionContext, retryDelay: Duration = .seconds(2)
     ) async throws -> String {
-        let discoverer = DestinationDiscovery(shell: context.shell)
         let maxAttempts = 3
         var allDestinations: [XcodeBuildDestination] = []
-        var iPhoneSimulators: [XcodeBuildDestination] = []
+        var iPhoneSimulators: [DiscoveredSimulator] = []
         var delay = retryDelay
         // On a machine whose CoreSimulator has not loaded its devices yet (a fresh CI runner, observed on
         // macos-26), `-showdestinations` lists only the "Any iOS Simulator Device" placeholder. Listing the devices
         // loads them, so ask again before concluding there is no simulator. A list with real simulators but no
         // iPhone is final.
         for attempt in 1...maxAttempts {
-            allDestinations = try await discoverer.availableDestinations(
-                scheme: scheme,
-                workspace: context.config.appWorkspace,
-                project: context.config.appProject,
-                includeGeneric: true
-            )
-            iPhoneSimulators = allDestinations.filter { $0.isSimulator && !$0.isGeneric && $0.name.contains("iPhone") }
-            // Placeholders carry no OS version. Only a list with a simulator placeholder and no real simulator is
-            // the cold-CoreSimulator answer; anything else is final.
-            let onlyPlaceholders =
-                allDestinations.contains { $0.isSimulator && $0.os == nil }
-                && !allDestinations.contains { $0.isSimulator && $0.os != nil }
+            allDestinations = try await discoverDestinations(scheme: scheme, includeGeneric: true, context: context)
+            iPhoneSimulators = XcodeDestinationSelection.rankedIPhoneSimulators(in: allDestinations)
+            let onlyPlaceholders = XcodeDestinationSelection.listsOnlySimulatorPlaceholders(allDestinations)
             if !iPhoneSimulators.isEmpty || !onlyPlaceholders || attempt == maxAttempts { break }
             logger.warning(
                 "No iPhone simulator listed for scheme '\(scheme)' (attempt \(attempt) of \(maxAttempts), \(allDestinations.count) destination(s)); loading simulators and asking again"
@@ -2225,7 +2227,7 @@ public struct TestAction: Action {
             delay *= 2
         }
 
-        guard !iPhoneSimulators.isEmpty else {
+        guard let best = iPhoneSimulators.first else {
             // Build a helpful error message listing what we found
             let found = allDestinations.map { "\($0.platform.rawValue): \($0.name)" }.joined(separator: "\n  - ")
             let foundSummary =
@@ -2246,18 +2248,7 @@ public struct TestAction: Action {
             )
         }
 
-        // Sort: highest OS version first, then prefer Pro models, then by name
-        let sorted = iPhoneSimulators.sorted { lhs, rhs in
-            let lhsOS = lhs.os ?? "0"
-            let rhsOS = rhs.os ?? "0"
-            if lhsOS != rhsOS { return lhsOS.compare(rhsOS, options: .numeric) == .orderedDescending }
-            let lhsPro = lhs.name.contains("Pro")
-            let rhsPro = rhs.name.contains("Pro")
-            if lhsPro != rhsPro { return lhsPro }
-            return lhs.name < rhs.name
-        }
-
-        var selected = sorted[0]
+        var selected = best
         if let output = try? await Simctl(context: context.shell).list(.devices, json: true).run(),
             let data = output.stdout.data(using: .utf8), let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
             let devices = object["devices"] as? [String: [[String: Any]]]
@@ -2267,17 +2258,15 @@ public struct TestAction: Action {
             let leaseRoot =
                 context.shell.environment["AMOO_LEASE_DIR"].map { URL(fileURLWithPath: $0) }
                 ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".amoo/leases")
-            if let available = sorted.first(where: { destination in
-                guard let id = destination.udid else { return false }
-                return unused.contains(id) && !FileManager.default.fileExists(atPath: leaseRoot.appendingPathComponent(id + ".json").path)
+            if let available = iPhoneSimulators.first(where: { simulator in
+                unused.contains(simulator.udid)
+                    && !FileManager.default.fileExists(atPath: leaseRoot.appendingPathComponent(simulator.udid + ".json").path)
             }) {
                 selected = available
             }
         }
-        logger.info("Auto-selected simulator: '\(selected.name)' (OS \(selected.os ?? "?"))")
-        // Keep the `platform=…,id=…` form: `destinationString` now also carries `arch=` and `variant=`.
-        guard let udid = selected.udid else { return selected.destinationString }
-        return XcodeBuildDestinationSpecifier.id(platform: selected.platform, id: udid).value
+        logger.info("Auto-selected simulator: '\(selected.name)' (OS \(selected.os))", metadata: ["udid": "\(selected.udid)"])
+        return selected.specifier.value
     }
     #endif
 }

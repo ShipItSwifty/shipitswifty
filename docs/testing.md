@@ -148,38 +148,29 @@ make verify-cross-platform
 
 ---
 
-## DestinationDiscovery tests
+## Destination selection tests
 
-`DestinationDiscovery` (from mobile-kits' `MobileBuild`) parses the text output of `xcodebuild -showdestinations`. Test the parser and sort order with a `MockExecutor`:
+Running `xcodebuild -showdestinations` and parsing it belong to mobile-kits (`DestinationDiscovery`) and
+cli-wrappers (`XcodeBuildDestination.parse`), which test them. ShipIt tests what it does with the rows:
+`XcodeDestinationSelection` is pure, so its tests (`XcodeDestinationSelectionTests`) run on Linux too and feed
+it `XcodeBuildDestination.parse` output in the shape Xcode prints. Cover rows that share an identifier (the Mac
+once per variant, a simulator once per architecture), generic rows (`Any iOS Simulator Device`, `Any Mac`),
+no matching simulator, ranking, and the error a failed listing becomes. The `TestAction` paths that run
+discovery are macOS-only and use a `MockExecutor` with a realistic exit code for a failed listing (65, 70 or 74,
+never 0 with error text):
 
 ```swift
-@Test("DestinationDiscovery parses simulator and device entries")
-func destinationDiscoveryParsesOutput() async throws {
-    let rawOutput = """
-    Available destinations for the "MyApp" scheme:
-        { platform:iOS Simulator, id:00000000-1111-2222-3333-444444444444, OS:17.0, name:iPhone 15 }
-        { platform:iOS, id:AA:BB:CC:DD:EE:FF, name:My iPhone }
-    """
+@Test("A failed destination listing stops the run with invalidConfiguration")
+func listingFailure() async throws {
     let executor = MockExecutor { _, _ in
-        ShellOutput(stdout: rawOutput, stderr: "", exitCode: 0)
+        ShellOutput(stdout: "", stderr: "xcodebuild: error: The project does not contain a scheme named \"Missing\".", exitCode: 65)
     }
-    let destinations = try await DestinationDiscovery(shell: ShellContext(executor: executor))
-        .availableDestinations(scheme: "MyApp")
-
-    // Simulators are sorted first, then physical devices
-    #expect(destinations.count == 2)
-    #expect(destinations[0].platform == .iOSSimulator)
-    #expect(destinations[1].platform == .iOS)
-}
-
-@Test("DestinationDiscovery returns empty array when xcodebuild emits no destinations")
-func destinationDiscoveryEmpty() async throws {
-    let executor = MockExecutor { _, _ in
-        ShellOutput(stdout: "Available destinations for ...\n", stderr: "", exitCode: 0)
+    await #expect {
+        _ = try await TestAction().autoDiscoverDestination(scheme: "Missing", context: .mock(executor: executor))
+    } throws: { error in
+        guard case ShipItError.invalidConfiguration(let reason) = error else { return false }
+        return reason.contains("exited 65")
     }
-    let destinations = try await DestinationDiscovery(shell: ShellContext(executor: executor))
-        .availableDestinations(scheme: "NoScheme")
-    #expect(destinations.isEmpty)
 }
 ```
 
@@ -487,6 +478,10 @@ Rules every change to test execution, results or reporting must keep:
 - Android instrumented runs claim devices through `DeviceClaimStore`, hold the claim through teardown, and scope
   resets, `ANDROID_SERIAL` and evidence to those serials. Connected discovery skips occupied devices; explicit
   named emulators refuse them. Managed devices keep Gradle lifecycle ownership.
+- Destination selection never emits an ambiguous `-destination`: an auto-discovered simulator is always
+  `platform=iOS Simulator,id=<udid>` (no `arch`/`variant`), generic, Mac and device rows are never auto-selected, and a
+  named destination must resolve to one simulator or fail. User-supplied `destinations` pass to `xcodebuild` unchanged.
+  A listing that fails with no destinations is `invalidConfiguration`, not a test failure.
 - Simulator claims share Amoo's lease format. Never reap another tool's lease or erase an already booted simulator;
   tear down only devices the run booted.
 - This repo's `Shipfile.yml` defines `format`, `ci-macos`, `ci-linux`, `fixtures` and `integration-advisory`.

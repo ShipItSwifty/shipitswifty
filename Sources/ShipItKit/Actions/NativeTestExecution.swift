@@ -34,7 +34,7 @@ struct NativeTestExecution: Sendable {
             at: URL(fileURLWithPath: options.testProductsPath ?? "build/test-runs").deletingLastPathComponent(),
             withIntermediateDirectories: true)
         guard !destinations.isEmpty else { throw ShipItError.invalidConfiguration(reason: "At least one destination is required") }
-        guard Set(destinations.map { $0.contains("Simulator") ? "simulator" : "device" }).count == 1 else {
+        guard Set(destinations.map(XcodeDestinationSelection.isSimulatorDestination)).count == 1 else {
             throw ShipItError.invalidConfiguration(reason: "Simulator and physical-device tests require separate shared builds")
         }
         let root = URL(
