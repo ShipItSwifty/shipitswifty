@@ -121,7 +121,16 @@ struct UploadActionTests {
                     "data": ["id": "version-1", "attributes": ["versionString": "1.2.3"]]
                 ])
             }
+            if path == "/v1/reviewSubmissions", request.httpMethod == "GET" {
+                return .json(["data": []])
+            }
             if path == "/v1/reviewSubmissions", request.httpMethod == "POST" {
+                return .json(["data": ["id": "review-123"]])
+            }
+            if path == "/v1/reviewSubmissionItems", request.httpMethod == "POST" {
+                return .json(["data": ["id": "item-1"]])
+            }
+            if path == "/v1/reviewSubmissions/review-123", request.httpMethod == "PATCH" {
                 return .json(["data": ["id": "review-123"]])
             }
             return .error(statusCode: 404, body: "not found")

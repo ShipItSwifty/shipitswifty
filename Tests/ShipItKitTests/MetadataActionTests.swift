@@ -293,17 +293,18 @@ struct MetadataActionTests {
                     ]
                 ]
             ]),
+            // Draft submissions, none.
+            .json(["data": []]),
             .json([
                 "data": [
                     "id": "version-1",
                     "attributes": ["versionString": "1.2.3"],
                 ]
             ]),
-            .json([
-                "data": [
-                    "id": "review-1"
-                ]
-            ]),
+            // New submission, its version item, then the submit.
+            .json(["data": ["id": "review-1"]]),
+            .json(["data": ["id": "item-1"]]),
+            .json(["data": ["id": "review-1"]]),
         ])
         defer { stub.invalidate() }
 
@@ -329,8 +330,8 @@ struct MetadataActionTests {
         #expect(result.operation == "push")
         #expect(result.localesProcessed == 1)
         #expect(stub.requests.filter { $0.url?.path == "/v1/apps" }.count == 1)
-        #expect(stub.requests.last?.url?.path == "/v1/reviewSubmissions")
-        #expect(stub.requests.last?.httpMethod == "POST")
+        #expect(stub.requests.last?.url?.path == "/v1/reviewSubmissions/review-1")
+        #expect(stub.requests.last?.httpMethod == "PATCH")
     }
 
     @Test("MetadataAction rejects contradictory direction before any request")
@@ -475,7 +476,7 @@ struct MetadataActionTests {
                 with: .init(push: true, directory: scratch.url.path, submitForReview: true),
                 context: pushContext(client: client, directory: scratch.url, submit: true))
         }
-        #expect(stub.requests.last?.url?.path == "/v1/reviewSubmissions")
+        #expect(stub.requests.last?.url?.path == "/v1/reviewSubmissions/review-1")
     }
 
     private func submissionResponses(finalResponse: StubResponse) -> [StubResponse] {
@@ -486,7 +487,11 @@ struct MetadataActionTests {
             .json(["data": [["id": "info-loc-1", "attributes": ["locale": "en-US", "name": "Old"]]]]),
             .json(["data": ["id": "info-loc-1", "attributes": ["locale": "en-US", "name": "Release Name"]]]),
             .json(["data": [["id": "version-1", "attributes": ["versionString": "1.2.3"]]]]),
+            // Draft submissions, none.
+            .json(["data": []]),
             .json(["data": ["id": "version-1", "attributes": ["versionString": "1.2.3"]]]),
+            .json(["data": ["id": "review-1"]]),
+            .json(["data": ["id": "item-1"]]),
             finalResponse,
         ]
     }
