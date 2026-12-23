@@ -1,8 +1,12 @@
 #if os(macOS)
 import AndroidCLIKit
 import ArgumentParser
+import FlutterKit
 import Foundation
+import GitCLIKit
+import JavaCLIKit
 import MobileCore
+import NodeCLIKit
 import SecurityKit
 import ShipItKit
 import SwiftyShell
@@ -38,8 +42,26 @@ struct DoctorCommand: AsyncParsableCommand {
     ]
 
     struct ToolCheck: Sendable {
+        /// What has to succeed for the check to pass.
+        enum Probe: Sendable {
+            /// The command exits with status 0.
+            case command(Command)
+            /// The file exists and may be executed.
+            case executableFile(path: String)
+        }
+
         let name: String
-        let command: Command
+        let probe: Probe
+
+        init(name: String, command: Command) {
+            self.name = name
+            self.probe = .command(command)
+        }
+
+        init(name: String, executableFile path: String) {
+            self.name = name
+            self.probe = .executableFile(path: path)
+        }
     }
 
     @OptionGroup var global: GlobalOptions
@@ -68,25 +90,17 @@ struct DoctorCommand: AsyncParsableCommand {
 
             var allPassed = true
 
-            for toolCheck in Self.toolCheckCommands(shell: shell, platform: platform) {
-                allPassed =
-                    await check(
-                        name: toolCheck.name,
-                        formatter: formatter
-                    ) {
-                        let output = try await toolCheck.command.run(in: shell)
-                        return output.exitCode == 0
-                    } && allPassed
-            }
+            let toolChecks =
+                Self.toolCheckCommands(shell: shell, platform: platform)
+                + Self.buildSystemToolCheckCommands(shell: shell, config: config)
 
-            for toolCheck in Self.buildSystemToolCheckCommands(shell: shell, config: config) {
+            for toolCheck in toolChecks {
                 allPassed =
                     await check(
                         name: toolCheck.name,
                         formatter: formatter
                     ) {
-                        let output = try await toolCheck.command.run(in: shell)
-                        return output.exitCode == 0
+                        try await Self.passes(toolCheck.probe, shell: shell)
                     } && allPassed
             }
 
@@ -163,6 +177,16 @@ struct DoctorCommand: AsyncParsableCommand {
         }
     }
 
+    static func passes(_ probe: ToolCheck.Probe, shell: ShellContext) async throws -> Bool {
+        switch probe {
+        case .command(let command):
+            let output = try await command.run(in: shell)
+            return output.exitCode == 0
+        case .executableFile(let path):
+            return FileManager.default.isExecutableFile(atPath: path)
+        }
+    }
+
     private func check(
         name: String,
         formatter: HumanFormatter,
@@ -221,7 +245,7 @@ struct DoctorCommand: AsyncParsableCommand {
             ]
         case .android:
             checks += [
-                ToolCheck(name: "java on PATH (for Gradle)", command: Command("java", arguments: "-version"))
+                ToolCheck(name: "java on PATH (for Gradle)", command: JavaCLI(context: shell).version().command())
             ]
         }
 
@@ -252,36 +276,17 @@ struct DoctorCommand: AsyncParsableCommand {
             case .native:
                 continue
             case .flutter:
-                checks.append(
-                    ToolCheck(
-                        name: "flutter on PATH",
-                        command: Command("flutter", arguments: "--version")
-                    )
-                )
+                checks.append(ToolCheck(name: "flutter on PATH", command: Flutter(context: shell).version().command()))
             case .reactNative:
+                checks.append(ToolCheck(name: "node on PATH", command: NodeCLI(context: shell).version().command()))
                 checks.append(
-                    ToolCheck(
-                        name: "node on PATH",
-                        command: Command("node", arguments: "--version")
-                    )
-                )
-                checks.append(
-                    ToolCheck(
-                        name: "npx on PATH (for react-native)",
-                        command: Command("npx", arguments: "--version")
-                    )
-                )
+                    ToolCheck(name: "npx on PATH (for react-native)", command: NpxCLI(context: shell).version().command()))
             case .kmp:
-                checks.append(
-                    ToolCheck(
-                        name: "java on PATH (for Gradle/Kotlin)",
-                        command: Command("java", arguments: "-version")
-                    )
-                )
+                checks.append(ToolCheck(name: "java on PATH (for Gradle/Kotlin)", command: JavaCLI(context: shell).version().command()))
                 checks.append(
                     ToolCheck(
                         name: "gradlew present in project root",
-                        command: Command("test", arguments: "-x", config.gradlewPath ?? "\(config.gradleProjectDir)/gradlew")
+                        executableFile: config.gradlewPath ?? "\(config.gradleProjectDir)/gradlew"
                     )
                 )
             }

@@ -1,4 +1,5 @@
 import Foundation
+import GitCLIKit
 import Logging
 import PlutilKit
 import SwiftyShell
@@ -400,7 +401,7 @@ public struct VersionBumper: Sendable {
 
         case .commitCount:
             do {
-                let output = try await GitCLI(context: context.shell).revisionCount().run()
+                let output = try await GitCLI(context: context.shell).revList("HEAD", count: true).run()
                 return output.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
             } catch {
                 logger.warning("git rev-list failed, keeping current build number: \(error.localizedDescription)")

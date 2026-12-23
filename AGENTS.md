@@ -114,7 +114,7 @@ ShipItKit builds on external packages and imports each module explicitly; nothin
 
 | Package | Provides | Boundary in this repo |
 |---|---|---|
-| [`cli-wrappers`](https://github.com/ShipItSwifty/cli-wrappers) | One typed wrapper per tool (`XcodeBuildKit`, `XcrunKit`, `GradleKit`, `AdbKit`, `EmulatorKit`, `BundletoolKit`, `AndroidCLIKit`, `FlutterKit`, `ReactNativeKit`, `SwiftPMKit`, `LLVMCovKit`, `LLVMProfdataKit`, `SwiftLintKit`, `SecurityKit`, `PlutilKit`, `XcodeGenKit`, `FastlaneKit`) | Call sites import the product they use |
+| [`cli-wrappers`](https://github.com/ShipItSwifty/cli-wrappers) | One typed wrapper per tool (`XcodeBuildKit`, `XcrunKit`, `GradleKit`, `AdbKit`, `EmulatorKit`, `BundletoolKit`, `AndroidCLIKit`, `FlutterKit`, `ReactNativeKit`, `SwiftPMKit`, `SwiftLintKit`, `SecurityKit`, `PlutilKit`, `XcodeGenKit`, `FastlaneKit`, `LLVMCovKit`, `LLVMProfdataKit`, `GitCLIKit`, `JavaCLIKit`, `NodeCLIKit`) | Call sites import the product they use |
 | [`mobile-kits`](https://github.com/ShipItSwifty/mobile-kits) | Mechanisms shared with Amoo: `MobileCore` (`AppFramework`, `JSONValue`), `MobileBuild` (`XcodeBuilder`, `GradleBuilder`, `XcodeTestRunner`, `JavaScriptProject`), `MobileTesting` (result parsers), `MobileDevices` (device claims), `MobileProject` (`FrameworkDetector`) | `BuildBridge.swift` adapts builders and maps `BuildFailure` → `ShipItError`. Retries, flaky classification, evidence, reports and coverage stay here (`Test.swift`, `NativeTestExecution.swift`) |
 | [`app-store-connect-mcp`](https://github.com/ShipItSwifty/app-store-connect-mcp) | `AppStoreConnectKit` (client, JWT, rate limiter, DTOs, Xcode Cloud read API), macOS-only `AppStoreConnectUploadKit` | `mappingASCErrors { }` in `AppStoreConnect/ASCErrorBridge.swift`. Actions pass `context.ascCredentials` + `context.shell`, not the whole context |
 | [`google-play-store-mcp`](https://github.com/ShipItSwifty/google-play-store-mcp) | `GoogleAuthKit` (service-account JWT, Workload Identity Federation), `GooglePlayKit` (Play API, edit → upload → track → commit) | `mappingGoogleErrors { }` in `GooglePlay/GooglePlayErrorBridge.swift`. `FirebaseAppDistributionClient` stays here on top of `GoogleAuthKit` |
@@ -191,8 +191,12 @@ swift package config set-mirror \
   --mirror /path/to/local/cli-wrappers
 ```
 
-Remove the mirror (`swift package config unset-mirror --original …`) once the change is on `cli-wrappers` `main`, then
-`swift package update cli-wrappers`.
+A mirror only offers the checkout's tagged versions. To build against commits that are not tagged yet, also run
+`swift package edit cli-wrappers --path /path/to/local/cli-wrappers` while the manifest's requirement still resolves,
+then raise the requirement. An edited package drops its `Package.resolved` pin; don't commit that.
+
+Once the change is released, run `swift package unedit cli-wrappers` (if edited) and
+`swift package config unset-mirror --original …`, then `swift package update cli-wrappers`.
 
 ### Change checklist
 
