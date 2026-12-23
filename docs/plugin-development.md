@@ -81,16 +81,16 @@ The `ActionContext` you receive in `run(with:context:)` exposes:
 | `googlePlay` | `GooglePlayClient?` | Google Play client (Android only; `nil` otherwise) |
 | `platform` | `Platform` | `.ios` or `.android` |
 
-To run a shell command, use the SwiftyShell `Command` API (never `Foundation.Process` directly):
+To run a tool, prefer the typed wrappers from [`cli-wrappers`](https://github.com/ShipItSwifty/cli-wrappers), one library per tool (`GitCLIKit`, `XcodeBuildKit`, `GradleKit`, …). They handle quoting, options, and operands that start with a dash. ShipItKit does not re-export them: a plugin depends on `cli-wrappers` and imports the products it uses.
 
 ```swift
-import SwiftyShell
+import GitCLIKit
 
-let output = try await Command("git", "status", "--porcelain").run(in: context.shell)
+let output = try await GitCLI(context: context.shell).status(porcelain: true).run()
 context.logger.info("git status: \(output.stdout)")
 ```
 
-For `xcodebuild` and `gradle`, prefer the typed `XcodeBuild` / `Gradle` fluent wrappers from [`cli-wrappers`](https://github.com/ShipItSwifty/cli-wrappers) (`XcodeBuildKit`, `GradleKit`) — they handle quoting, options, and build settings safely.
+For a tool without a wrapper, use the SwiftyShell `Command` API (never `Foundation.Process` directly).
 
 `JSONValue`, which action options use, is defined in `MobileCore` from [`mobile-kits`](https://github.com/ShipItSwifty/mobile-kits). ShipItKit does not re-export it: a plugin depends on `mobile-kits` and adds `import MobileCore` alongside `import ShipItKit`.
 
