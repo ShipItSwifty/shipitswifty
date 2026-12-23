@@ -217,9 +217,11 @@ struct SwiftPMCoverageTests {
         let recorded = calls.withLock { $0 }
         let merge = try #require(recorded.first { $0.contains("merge") })
         #expect(merge.contains { $0.hasSuffix("a.profraw") } && merge.contains { $0.hasSuffix("b.profraw") })
-        #expect(merge.last?.hasSuffix("initial.profdata") == true, "merged next to the saved coverage, not into SwiftPM's directory")
+        let merged = paths.target.deletingLastPathComponent().appendingPathComponent("initial.profdata").path
+        #expect(merge.contains("--output=" + merged), "merged next to the saved coverage, not into SwiftPM's directory")
+        #expect(merge.contains("--sparse"))
         let export = try #require(recorded.first { $0.contains("export") })
-        #expect(export.contains { $0.hasSuffix("initial.profdata") })
+        #expect(export.contains("-instr-profile=" + merged))
     }
 
     @Test("When SwiftPM did write its JSON for a single test product, it is copied as is")
@@ -257,7 +259,7 @@ struct SwiftPMCoverageTests {
             source: paths.source, target: paths.target,
             shell: ShellContext(executor: llvmTools { args in calls.withLock { $0.append(args) } }))
         let export = try #require(calls.withLock { $0 }.first { $0.contains("export") })
-        #expect(export.contains("-object"), "the second product is passed with -object")
+        #expect(export.contains { $0.hasPrefix("-object=") && $0.contains("B.xctest") }, "the second product is passed with -object")
     }
 }
 

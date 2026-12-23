@@ -5,19 +5,6 @@ preview and artifact hand-off, screenshot clearing, evidence redaction, typed to
 Each item was checked against `main` and the pinned package versions on 2026-12-22. Remove an item
 when it ships, and delete this file when the list is empty.
 
-## Ready to do in this repository
-
-### Typed LLVM coverage commands
-
-`TestResults/SwiftPMCoverage.swift` builds `llvm-profdata merge` and `llvm-cov export` arguments by
-hand. The pinned `cli-wrappers` 0.3.0 has both (`LLVMProfdataKit`, `LLVMCov.export`), so this breaks
-hard rule 2 with no upstream blocker.
-
-- Add the two products to `ShipItKit` and replace the private `llvm(_:_:shell:)` helper.
-- Keep `xcrun` on macOS and direct tools on Linux, multiple test products (`-object`), and coverage
-  captured before any rerun.
-- Assert that the argv is unchanged, then update `agent-skills/verify-linux`.
-
 ## Needs an upstream release first
 
 ### App Store metadata push (`app-store-connect-mcp`)

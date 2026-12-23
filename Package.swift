@@ -56,6 +56,8 @@ let package = Package(
                 .product(name: "FlutterKit", package: "cli-wrappers"),
                 .product(name: "FastlaneKit", package: "cli-wrappers"),
                 .product(name: "GradleKit", package: "cli-wrappers"),
+                .product(name: "LLVMCovKit", package: "cli-wrappers"),
+                .product(name: "LLVMProfdataKit", package: "cli-wrappers"),
                 .product(name: "PlutilKit", package: "cli-wrappers"),
                 .product(name: "ReactNativeKit", package: "cli-wrappers"),
                 .product(name: "SecurityKit", package: "cli-wrappers"),
