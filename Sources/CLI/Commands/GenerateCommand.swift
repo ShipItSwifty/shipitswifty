@@ -3,6 +3,7 @@ import Foundation
 import Logging
 import MobileCore
 import ShipItKit
+import SwiftyShell
 import SwiftyTerminal
 
 /// Generate a Shipfile.yml from project inspection and user confirmation.
@@ -120,7 +121,7 @@ struct GenerateCommand: AsyncParsableCommand {
             }
         }
 
-        let yaml = try buildYAML(
+        let yaml = try await buildYAML(
             suggestion: suggestion,
             focus: focus,
             platform: platform,
@@ -214,7 +215,7 @@ struct GenerateCommand: AsyncParsableCommand {
         focus: PlatformFocus,
         platform: Platform,
         formatter: HumanFormatter
-    ) throws -> String {
+    ) async throws -> String {
         guard !nonInteractive else {
             return suggestion.yaml
         }
@@ -235,7 +236,7 @@ struct GenerateCommand: AsyncParsableCommand {
         let overrides =
             suggestion.kind == .swiftPackage
             ? [:]
-            : collectOverrides(
+            : await collectOverrides(
                 suggestion: suggestion, platform: platform, formatter: formatter)
         var confirmedYAML = apply(overrides: overrides, to: suggestion.yaml)
         if platform == .ios, suggestion.inspection.testPlans.count > 1, confirmedYAML.contains("- action: test") {
@@ -337,10 +338,10 @@ struct GenerateCommand: AsyncParsableCommand {
         suggestion: SuggestedShipfile,
         platform: Platform,
         formatter: HumanFormatter
-    ) -> [String: String] {
+    ) async -> [String: String] {
         if suggestion.inspection.detectedBuildSystem == .reactNative {
             var overrides = collectIOSOverrides(suggestion: suggestion, formatter: formatter)
-            for (key, value) in collectAndroidOverrides(suggestion: suggestion, formatter: formatter) {
+            for (key, value) in await collectAndroidOverrides(suggestion: suggestion, formatter: formatter) {
                 overrides[key] = value
             }
             return overrides
@@ -350,7 +351,7 @@ struct GenerateCommand: AsyncParsableCommand {
         case .ios:
             return collectIOSOverrides(suggestion: suggestion, formatter: formatter)
         case .android:
-            return collectAndroidOverrides(suggestion: suggestion, formatter: formatter)
+            return await collectAndroidOverrides(suggestion: suggestion, formatter: formatter)
         }
     }
 
@@ -436,9 +437,7 @@ struct GenerateCommand: AsyncParsableCommand {
 
     private func collectAndroidOverrides(
         suggestion: SuggestedShipfile, formatter: HumanFormatter
-    )
-        -> [String: String]
-    {
+    ) async -> [String: String] {
         formatter.printHeader("Android Configuration")
         formatter.print("Tip: For any value, you can enter ${MY_ENV_VAR} to reference an environment variable at runtime.\n")
 
@@ -459,7 +458,7 @@ struct GenerateCommand: AsyncParsableCommand {
         addOverride(&overrides, placeholder: "build_variant: release", value: "build_variant: \(buildVariant)")
 
         // --- Keystore setup ---
-        let (keystorePath, keystoreAlias, keystorePassword, keyPassword) = collectAndroidKeystore(
+        let (keystorePath, keystoreAlias, keystorePassword, keyPassword) = await collectAndroidKeystore(
             formatter: formatter)
         addOverride(&overrides, placeholder: "${SHIPIT_ANDROID__KEYSTORE_PATH}", value: keystorePath)
         addOverride(&overrides, placeholder: "${SHIPIT_ANDROID__KEY_ALIAS}", value: keystoreAlias)
@@ -638,9 +637,7 @@ struct GenerateCommand: AsyncParsableCommand {
     /// Returns `(keystorePath, keystoreAlias, keystorePassword, keyPassword)`.
     private func collectAndroidKeystore(
         formatter: HumanFormatter
-    )
-        -> (path: String, alias: String, keystorePassword: String, keyPassword: String)
-    {
+    ) async -> (path: String, alias: String, keystorePassword: String, keyPassword: String) {
         formatter.printHeader("Android Keystore")
 
         // If we can detect an existing keystore path from env or .env, skip the "do you have one?" question
@@ -656,9 +653,9 @@ struct GenerateCommand: AsyncParsableCommand {
         }
 
         if hasKeystore {
-            return collectExistingKeystore(formatter: formatter)
+            return await collectExistingKeystore(formatter: formatter)
         } else {
-            return createNewKeystore(formatter: formatter)
+            return await createNewKeystore(formatter: formatter)
         }
     }
 
@@ -666,9 +663,7 @@ struct GenerateCommand: AsyncParsableCommand {
     /// via `keytool -list -v`.  Falls back to manual alias entry on any failure.
     private func collectExistingKeystore(
         formatter: HumanFormatter
-    )
-        -> (path: String, alias: String, keystorePassword: String, keyPassword: String)
-    {
+    ) async -> (path: String, alias: String, keystorePassword: String, keyPassword: String) {
         let env = ProcessInfo.processInfo.environment
 
         // Check for existing env vars that could prefill values
@@ -732,7 +727,7 @@ struct GenerateCommand: AsyncParsableCommand {
         if !keystorePassword.isEmpty {
             // Use the actual filesystem path for keytool, not the ${ENV_VAR} reference
             let actualKeystorePath = prefillPath ?? keystorePath
-            resolvedAlias = readAliasFromKeystore(
+            resolvedAlias = await readAliasFromKeystore(
                 path: actualKeystorePath, password: keystorePassword, formatter: formatter)
         }
 
@@ -784,39 +779,23 @@ struct GenerateCommand: AsyncParsableCommand {
     /// Returns the selected alias, or an empty string on failure.
     private func readAliasFromKeystore(
         path: String, password: String, formatter: HumanFormatter
-    ) -> String {
-        let keytoolPath = resolveKeytoolPath()
-        guard let keytoolPath else {
+    ) async -> String {
+        guard let keytool = keystoreTool() else {
             formatter.printWarning("keytool not found on PATH — alias must be entered manually.")
             return ""
         }
 
-        let proc = Process()
-        proc.executableURL = URL(fileURLWithPath: keytoolPath)
-        proc.arguments = [
-            "-list", "-v",
-            "-keystore", path,
-            "-storepass", password,
-        ]
-        let pipe = Pipe()
-        proc.standardOutput = pipe
-        proc.standardError = Pipe()  // suppress keytool warnings
-
+        let output: String
         do {
-            try proc.run()
-            proc.waitUntilExit()
+            output = try await keytool.listing(keystorePath: path, storePassword: password)
+        } catch ShellError.exitFailure {
+            formatter.printWarning("keytool exited with error — check keystore path and password.")
+            return ""
         } catch {
             formatter.printWarning("Could not run keytool: \(error.localizedDescription)")
             return ""
         }
 
-        guard proc.terminationStatus == 0 else {
-            formatter.printWarning("keytool exited with error — check keystore path and password.")
-            return ""
-        }
-
-        let data = pipe.fileHandleForReading.readDataToEndOfFile()
-        let output = String(data: data, encoding: .utf8) ?? ""
         let aliases = parseAliases(from: output)
 
         switch aliases.count {
@@ -847,14 +826,12 @@ struct GenerateCommand: AsyncParsableCommand {
     /// name fields and invoking `keytool -genkeypair`.
     private func createNewKeystore(
         formatter: HumanFormatter
-    )
-        -> (path: String, alias: String, keystorePassword: String, keyPassword: String)
-    {
+    ) async -> (path: String, alias: String, keystorePassword: String, keyPassword: String) {
         formatter.printHeader("Android Create Keystore")
         formatter.print("ShipIt will run keytool to generate a new keystore for you.")
         formatter.print("")
 
-        guard let keytoolPath = resolveKeytoolPath() else {
+        guard let keytool = keystoreTool() else {
             formatter.printWarning(
                 "keytool not found on PATH. Install a JDK (e.g. via `brew install openjdk`) and re-run.")
             formatter.print("Then run: keytool -genkeypair -v -keystore ./keystore.jks -alias <alias> \\")
@@ -905,65 +882,35 @@ struct GenerateCommand: AsyncParsableCommand {
         formatter.print("")
         formatter.print("Generating keystore…")
 
-        let proc = Process()
-        proc.executableURL = URL(fileURLWithPath: keytoolPath)
-        proc.arguments = [
-            "-genkeypair", "-v",
-            "-keystore", outputPath,
-            "-alias", alias,
-            "-keyalg", "RSA",
-            "-keysize", "2048",
-            "-validity", validityDays,
-            "-storepass", keystorePassword,
-            "-keypass", keyPassword,
-            "-dname", dname,
-        ]
-        proc.standardOutput = Pipe()
-        proc.standardError = Pipe()
-
-        do {
-            try proc.run()
-            proc.waitUntilExit()
-        } catch {
-            formatter.printWarning("Failed to run keytool: \(error.localizedDescription)")
+        guard let days = Int(validityDays), days > 0 else {
+            formatter.printWarning("Validity must be a whole number of days — keystore not created.")
             return (outputPath, alias, keystorePassword, keyPassword)
         }
 
-        if proc.terminationStatus == 0 {
+        do {
+            try await keytool.generateKeyPair(
+                keystorePath: outputPath,
+                alias: alias,
+                validityDays: days,
+                storePassword: keystorePassword,
+                keyPassword: keyPassword,
+                distinguishedName: dname
+            )
             formatter.print("Keystore created at: \(outputPath)")
-        } else {
+        } catch ShellError.exitFailure(_, let output) {
             formatter.printWarning(
-                "keytool exited with status \(proc.terminationStatus) — check output above.")
+                "keytool exited with status \(output.exitCode) — check the keystore path, alias, and passwords.")
+        } catch {
+            formatter.printWarning("Failed to run keytool: \(error.localizedDescription)")
         }
 
         return (outputPath, alias, keystorePassword, keyPassword)
     }
 
-    /// Returns the path to `keytool`, preferring `JAVA_HOME/bin/keytool` then PATH lookup.
-    private func resolveKeytoolPath() -> String? {
-        if let javaHome = ProcessInfo.processInfo.environment["JAVA_HOME"] {
-            let candidate = "\(javaHome)/bin/keytool"
-            if FileManager.default.fileExists(atPath: candidate) {
-                return candidate
-            }
-        }
-        // Fall back to PATH lookup via `which keytool`.
-        let which = Process()
-        which.executableURL = URL(fileURLWithPath: "/usr/bin/which")
-        which.arguments = ["keytool"]
-        let pipe = Pipe()
-        which.standardOutput = pipe
-        which.standardError = Pipe()
-        do {
-            try which.run()
-            which.waitUntilExit()
-        } catch {
-            return nil
-        }
-        guard which.terminationStatus == 0 else { return nil }
-        let found = (String(data: pipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? "")
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        return found.isEmpty ? nil : found
+    private func keystoreTool() -> KeystoreTool? {
+        let shell = ShellContext()
+        return KeystoreTool.locate(environment: shell.environment, searchPaths: shell.searchPaths)
+            .map { KeystoreTool(shell: shell, executablePath: $0) }
     }
 
     /// Describes a single environment variable that ShipIt needs.

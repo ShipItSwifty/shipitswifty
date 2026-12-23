@@ -95,9 +95,9 @@ struct GoldenArgvToolingTests {
                 [
                     "swift", "test", "--package-path=Package", "--scratch-path=scratch", "--parallel",
                     "--event-stream-output-path=<run>/attempt-1/events.jsonl",
+                    "--xunit-output", "<run>/attempt-1/xctest.xml",
                     "--attachments-path=<run>/attempt-1/attachments",
                     "--filter=ExampleTests", "--skip=SlowTests",
-                    "--xunit-output", "<run>/attempt-1/xctest.xml",
                 ]
             ])
     }
@@ -130,8 +130,8 @@ struct GoldenArgvToolingTests {
                 [
                     "swift", "test", "--package-path=.", "--parallel",
                     "--event-stream-output-path=<run>/attempt-1/events.jsonl",
-                    "--attachments-path=<run>/attempt-1/attachments",
                     "--xunit-output", "<run>/attempt-1/xctest.xml",
+                    "--attachments-path=<run>/attempt-1/attachments",
                 ]
             ])
     }
@@ -149,9 +149,9 @@ struct GoldenArgvToolingTests {
                 [
                     "swift", "test", "--package-path=.", "--parallel",
                     "--event-stream-output-path=<run>/attempt-1/events.jsonl",
+                    "--xunit-output", "<run>/attempt-1/xctest.xml",
                     "--attachments-path=<run>/attempt-1/attachments",
                     "--enable-code-coverage",
-                    "--xunit-output", "<run>/attempt-1/xctest.xml",
                 ],
                 ["swift", "test", "--package-path=.", "--show-codecov-path"],
             ])
@@ -170,8 +170,8 @@ struct GoldenArgvToolingTests {
                 [
                     "swift", "test", "--package-path=.", "--parallel", "--num-workers=2",
                     "--event-stream-output-path=<run>/attempt-1/events.jsonl",
-                    "--attachments-path=<run>/attempt-1/attachments",
                     "--xunit-output", "<run>/attempt-1/xctest.xml",
+                    "--attachments-path=<run>/attempt-1/attachments",
                 ]
             ])
     }

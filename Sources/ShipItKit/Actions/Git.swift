@@ -1,4 +1,5 @@
 import Foundation
+import GitCLIKit
 import Logging
 import SwiftyShell
 
@@ -123,7 +124,7 @@ public struct GitAction: Action {
     private func ensureClean(context: ActionContext) async throws -> Result {
         // `git status --porcelain` exits 0 on both clean and dirty trees;
         // stdout is empty only when the tree is clean.
-        let output = try await GitCLI(context: context.shell).statusPorcelain().run()
+        let output = try await GitCLI(context: context.shell).status(porcelain: true).run()
         let isClean = output.stdout.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
 
         if !isClean {
@@ -146,7 +147,7 @@ public struct GitAction: Action {
 
         // Command.run() throws ShellError.exitFailure on non-zero exit.
         let output = try await GitCLI(context: context.shell)
-            .annotatedTag(name: tagName, message: message)
+            .tag(name: tagName, message: message, annotate: true)
             .run()
         return Result(output: output.stdout)
     }
@@ -160,7 +161,7 @@ public struct GitAction: Action {
         logger.info("Creating git commit: \(message)")
 
         let git = GitCLI(context: context.shell)
-        _ = try await git.addAll().run()
+        _ = try await git.add(all: true).run()
         let commitOutput = try await git.commit(message: message).run()
         return Result(output: commitOutput.stdout)
     }
@@ -173,19 +174,19 @@ public struct GitAction: Action {
         let pushOutput = try await git.push(remote: remote).run()
 
         if options.pushTags == true {
-            _ = try await git.pushTags(remote: remote).run()
+            _ = try await git.push(remote: remote, tags: true).run()
         }
 
         return Result(output: pushOutput.stdout)
     }
 
     private func getLog(context: ActionContext) async throws -> Result {
-        let output = try await GitCLI(context: context.shell).logOneline(limit: 20).run()
+        let output = try await GitCLI(context: context.shell).log(oneline: true, maxCount: 20).run()
         return Result(output: output.stdout)
     }
 
     private func getHash(context: ActionContext) async throws -> Result {
-        let output = try await GitCLI(context: context.shell).currentHEAD().run()
+        let output = try await GitCLI(context: context.shell).revParse("HEAD").run()
         return Result(output: output.stdout.trimmingCharacters(in: .whitespacesAndNewlines))
     }
 }
