@@ -168,6 +168,57 @@ struct TestWorkflowTests {
         #expect(report.persistentFailedTests.count == 1)
     }
 
+    @Test(
+        "A destination xcodebuild stops listing is retried once, but only after tests have run on it",
+        arguments: [true, false])
+    func missingDestination(ranBefore: Bool) async throws {
+        let scratch = try TemporaryDirectory()
+        defer { try? scratch.remove() }
+        let testCount = Mutex(0)
+        let missing = ranBefore ? 2 : 1
+        let executor = MockExecutor { command, _ in
+            let args = command.arguments
+            if args.contains("test-without-building") {
+                let count = testCount.withLock {
+                    $0 += 1
+                    return $0
+                }
+                if count == missing {
+                    return .init(
+                        stdout: "",
+                        stderr: "xcodebuild: error: Unable to find a device matching the provided destination specifier:",
+                        exitCode: 70)
+                }
+                writeResultBundle(for: args)
+                return .init(stdout: "", stderr: "", exitCode: count == 1 ? 65 : 0)
+            }
+            if args.contains("summary") { return .init(stdout: "{}", stderr: "", exitCode: 0) }
+            if args.contains("tests") {
+                let status = testCount.withLock { $0 } == 1 ? "Failed" : "Passed"
+                return .init(
+                    stdout:
+                        "{\"testNodes\":[{\"nodeType\":\"Test Case\",\"nodeIdentifier\":\"AppTests/C/test()\",\"result\":\"\(status)\"}]}",
+                    stderr: "", exitCode: 0)
+            }
+            return .init(stdout: "", stderr: "", exitCode: 0)
+        }
+        let reportPath = scratch.url.appendingPathComponent("report.json")
+        let execution = NativeTestExecution(
+            action: TestAction(), context: .mock(executor: executor), destinationRetryDelay: .zero)
+        let options = TestAction.Options(
+            scheme: "App", destination: "platform=iOS Simulator,id=mock",
+            rerunFailedTests: .init(enabled: true, maxAttempts: 2), reportPath: reportPath.path)
+        if ranBefore {
+            let report = try #require(try await execution.run(options: options).report)
+            #expect(report.attempts.map(\.reason) == ["initial", "failed_tests", "infrastructure"])
+            #expect(report.summary.flaky == 1)
+            #expect(report.summary.errored == 0)
+        } else {
+            await #expect(throws: ShipItError.self) { _ = try await execution.run(options: options) }
+            #expect(testCount.withLock { $0 } == 1)
+        }
+    }
+
     @Test("Two plans share one build and cloning switches remaining execution to serial")
     func nativeCloneFallback() async throws {
         let commands = Mutex([[String]]())
