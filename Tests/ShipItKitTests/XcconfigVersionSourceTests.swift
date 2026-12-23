@@ -181,4 +181,18 @@ struct XcconfigVersionSourceTests {
             return true
         }
     }
+
+    @Test("An unreadable version file is a configuration error naming the source")
+    func unreadableFile() async throws {
+        let scratch = try TemporaryDirectory()
+        defer { try? scratch.remove() }
+        let file = try scratch.write(Data([0xFF, 0xFE, 0xFD]), named: "Version.xcconfig")
+        let config = ResolvedConfig(versioningSource: "xcconfig", versioningSpecPath: file.path)
+        let context = ActionContext.mock(executor: MockExecutor(), config: config)
+
+        let error = try #require(
+            await #expect(throws: ShipItError.self) { _ = try await VersionBumper(context: context).readVersion() })
+        #expect(error.exitCode == 2)
+        #expect(error.localizedDescription.contains("'xcconfig'"))
+    }
 }

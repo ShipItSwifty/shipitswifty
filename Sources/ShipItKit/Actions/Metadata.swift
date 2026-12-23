@@ -42,7 +42,7 @@ public struct MetadataAction: Action {
         /// Local directory containing metadata files.
         public var directory: String?
 
-        /// Submit for App Review after pushing metadata.
+        /// Submit the version the push synced for App Review.
         public var submitForReview: Bool?
 
         /// Whether to use automatic release after approval.
@@ -154,33 +154,31 @@ public struct MetadataAction: Action {
         }
 
         let releaseService = AppStoreReleaseService(client: context.appStoreConnect)
-        let resolveVersion: @Sendable () async throws -> String = {
-            try await VersionBumper(context: context).readVersion()
-        }
         let syncResult = try await mappingASCErrors {
             try await releaseService.pushMetadata(
                 bundleID: bundleID,
                 directory: directory,
-                resolveVersionString: resolveVersion
+                resolveVersionString: { try await VersionBumper(context: context).readVersion() }
             )
         }
 
         var reviewSubmissionID: String?
         if plan.submitForReview {
             do {
+                guard let syncedVersionID = syncResult.appStoreVersionID else {
+                    throw ShipItError.apiError(
+                        statusCode: 0,
+                        body: "Metadata was pushed, but no App Store version id came back, so nothing was submitted for review.")
+                }
                 let submission = try await mappingASCErrors {
                     try await releaseService.submitForReview(
                         bundleID: bundleID,
+                        appStoreVersionID: syncedVersionID,
                         automaticRelease: plan.automaticRelease,
-                        phasedRelease: plan.phasedRelease,
-                        resolveVersionString: resolveVersion
+                        phasedRelease: plan.phasedRelease
                     )
                 }
                 reviewSubmissionID = submission.reviewSubmissionID
-                if let syncedID = syncResult.appStoreVersionID, syncedID != submission.appStoreVersionID {
-                    logger.error(
-                        "Submitted version '\(submission.appStoreVersionID)' differs from synced version '\(syncedID)'")
-                }
             } catch {
                 let versionID = syncResult.appStoreVersionID ?? "unknown"
                 logger.error(

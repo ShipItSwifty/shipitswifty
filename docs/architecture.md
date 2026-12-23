@@ -125,7 +125,7 @@ dependencies: [
     .package(url: "https://github.com/swiftlang/swift-docc-plugin", from: "1.5.0"),
     .package(url: "https://github.com/apple/swift-argument-parser", from: "1.7.1"),
     // App Store Connect + Xcode Cloud client (ES256 JWT lives here)
-    .package(url: "https://github.com/ShipItSwifty/app-store-connect-mcp.git", from: "0.5.1"),
+    .package(url: "https://github.com/ShipItSwifty/app-store-connect-mcp.git", from: "0.6.0"),
     // Google service-account auth + Google Play Developer API
     .package(url: "https://github.com/ShipItSwifty/google-play-store-mcp.git", from: "0.5.1"),
     // YAML config
@@ -375,7 +375,7 @@ GLOBAL OPTIONS:
 | `12` | Archive/export failed |
 | `13` | Lint or formatting check failed (`lint`, `swift-format`, `swiftlint`) |
 | `20` | Code signing error |
-| `30` | Upload / API error |
+| `30` | Upload / API error, including a store connection that failed |
 | `40` | Screenshot capture failed |
 | `50` | Precheck validation failed |
 
@@ -591,7 +591,8 @@ scope-limited OAuth2 access token.
 > also carries the Xcode Cloud read API (`ciProducts` / `ciWorkflows` /
 > `ciBuildRuns` / `ciBuildActions` / `ciIssues` / `ciTestResults` / `ciArtifacts`
 > + `ciFailureReport`) and an MCP server for CI-failure investigation. The package
-> throws `ASCError`; ShipItKit maps it to `ShipItError` via `mappingASCErrors { }`.
+> throws errors conforming to `AppStoreConnectError`; ShipItKit maps them, and any other
+> failure inside the call, to `ShipItError` via `mappingASCErrors { }`.
 > IPA upload lives in the macOS-only `AppStoreConnectUploadKit` product and takes a
 > typed `ASCCredentials` + `ShellContext`.
 
