@@ -97,6 +97,7 @@ let package = Package(
                 .product(name: "XcodeBuildKit", package: "cli-wrappers"),
                 .product(name: "XcrunKit", package: "cli-wrappers"),
                 .product(name: "ArgumentParser", package: "swift-argument-parser"),
+                .product(name: "SwiftyShell", package: "SwiftyShell"),
                 .product(name: "Logging", package: "swift-log"),
                 .product(name: "SwiftyTerminal", package: "SwiftyTerminal"),
             ],

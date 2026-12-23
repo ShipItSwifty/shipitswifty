@@ -31,6 +31,5 @@ Real but small or unproven. Pick one up when the trigger applies.
 | Play releases omitted from a track update | `play-store` stops at a draft, staged or halted release unless told to replace it. What `setTrack` does to the releases it omits is not verified against Google Play | A Play test app to verify against |
 | Reuse `FlutterBuilder` from `mobile-kits` | `Build` and `Archive` call `Flutter` directly and return conventional paths | Output and option parity verified on a real Flutter project |
 | Process inspection in `MobileDevices` | `SimulatorLease` runs `ps` itself | Upstream work on device claims |
-| `keytool` in `shipit generate` | `GenerateCommand` runs `keytool` and `which` with `Foundation.Process` | `cli-wrappers` releases a `keytool` wrapper |
 | `flutter-setup` playbook and quickstart | No playbook or quickstart | Steps verified on a Flutter project |
 | AI platform fallback | `autoDetectAIPlatform` answers iOS when it cannot tell | Aligning `ai`, `generate`, `doctor` and `ShipfileSuggester` detection |
