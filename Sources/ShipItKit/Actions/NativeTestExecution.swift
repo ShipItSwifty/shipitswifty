@@ -299,8 +299,11 @@ struct NativeTestExecution: Sendable {
                         // An overloaded CoreSimulator can leave `xcodebuild` listing no simulators for a while, even though
                         // `simctl` reports this one as booted. Wait and repeat the same attempt once. The recovery call
                         // only restarts a simulator that has stopped responding.
-                        if output.exitCode != 0, destinationRanTests, !retriedMissingDestination,
-                            Self.reportsMissingDestination(log)
+                        // A wrong specifier on a healthy machine still lists other simulators, so a list with none is
+                        // worth one retry even before anything has run.
+                        if output.exitCode != 0, !retriedMissingDestination, Self.reportsMissingDestination(log),
+                            destinationRanTests
+                                || (XcodeDestinationSelection.isSimulatorDestination(destination) && Self.listsNoSimulator(log))
                         {
                             retriedMissingDestination = true
                             number += 1
@@ -416,6 +419,13 @@ struct NativeTestExecution: Sendable {
         let normalized = log.lowercased()
         return normalized.contains("unable to find a device matching the provided destination specifier")
             || normalized.contains("unable to find a destination matching")
+    }
+    /// Whether the destinations `xcodebuild` listed hold only placeholders where simulators belong.
+    private static func listsNoSimulator(_ log: String) -> Bool {
+        // The error echoes the requested specifier first, so only what follows the list's heading counts.
+        guard let heading = log.range(of: "Available destinations") else { return false }
+        let entries = log[heading.upperBound...].split(separator: "\n").filter { $0.contains("platform:") }
+        return !entries.isEmpty && !entries.contains { $0.contains("Simulator,") && !$0.contains("placeholder") }
     }
     private func planSettings(_ plan: String?) throws -> [String: [String: String]] {
         guard let plan else { return [:] }
