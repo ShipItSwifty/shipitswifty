@@ -492,7 +492,8 @@ struct MetadataActionTests {
         let scratch = try TemporaryDirectory()
         defer { try? scratch.remove() }
         try write("Release Name", to: "name.txt", locale: "en-US", in: scratch.url)
-        // No versions yet, so the push asks ShipIt for one; the empty directory has no project.
+        // No versions yet, so the push asks ShipIt for one. An xcconfig source with no path fails on any machine,
+        // unlike the default source, which searches the working directory for an Info.plist.
         let (client, stub) = try makeClient(responses: [
             .json(["data": [["id": "app-1", "attributes": ["bundleId": "com.example.app"]]]]),
             .json(["data": []]),
@@ -501,7 +502,7 @@ struct MetadataActionTests {
         let context = ActionContext(
             shell: ActionContext.mock(executor: MockExecutor { _, _ in ShellOutput(stdout: "", stderr: "", exitCode: 1) }).shell,
             logger: .forType(subsystem: "ShipItSwiftyTests", MetadataAction.self),
-            config: ResolvedConfig(bundleID: "com.example.app"),
+            config: ResolvedConfig(bundleID: "com.example.app", versioningSource: "xcconfig"),
             appStoreConnect: client,
             platform: .ios
         )
