@@ -1,5 +1,5 @@
 {
-  "originHash" : "260b8f6bfdc35b07366f2d89c27831c9764047322afef3ea9a8511a9eadd51e6",
+  "originHash" : "b0a88b65ed1b1201c6bb5b7e5e52c100bb7e41791bd275f3e5ed8f48c71ace07",
   "pins" : [
     {
       "identity" : "app-store-connect-mcp",
@@ -15,8 +15,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/ShipItSwifty/cli-wrappers.git",
       "state" : {
-        "revision" : "499db3a3e483599340e17e6ac3ee057c4170eedb",
-        "version" : "0.3.0"
+        "revision" : "15bc700794b658a2c250f464dd2e5b301d438a8b",
+        "version" : "0.3.2"
       }
     },
     {
