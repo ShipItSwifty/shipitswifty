@@ -2,6 +2,7 @@
 import Crypto
 import CryptoExtras
 import Foundation
+import GitCLIKit
 import Logging
 import SwiftyShell
 
@@ -46,14 +47,14 @@ public struct CertVault: Sendable {
         // catch to implement the "repo doesn't exist yet" fallback.
         do {
             _ = try await GitCLI(context: context.shell)
-                .clone(url: gitUrl, into: tmpDir)
+                .clone(url: gitUrl, path: tmpDir)
                 .run()
         } catch {
             // Repo doesn't exist yet — create a new one
             try FileManager.default.createDirectory(atPath: tmpDir, withIntermediateDirectories: true, attributes: nil)
             do {
                 _ = try await GitCLI(context: context.shell)
-                    .initializeRepository(at: tmpDir)
+                    .initialize(path: tmpDir)
                     .run()
             } catch let initError {
                 throw ShipItError.invalidConfiguration(reason: "git init failed: \(initError.localizedDescription)")
@@ -100,11 +101,11 @@ public struct CertVault: Sendable {
 
         // Stage and commit; push is best-effort — the repo may have no remote yet.
         do {
-            let git = GitCLI(context: context.shell).repository(at: tmpDir)
-            _ = try await git.addAll().run()
+            let git = GitCLI(context: context.shell).repository(tmpDir)
+            _ = try await git.add(all: true).run()
             _ = try await git.commit(message: "chore: initialize ShipItSwifty certificate repository").run()
             do {
-                _ = try await git.pushSetUpstream(remote: "origin", branch: "main").run()
+                _ = try await git.push(remote: "origin", branch: "main", setUpstream: true).run()
             } catch {
                 logger.warning("Failed to push to remote: \(error.localizedDescription)")
             }
@@ -137,7 +138,7 @@ public struct CertVault: Sendable {
         // Command.run() throws ShellError.exitFailure on non-zero exit.
         do {
             _ = try await GitCLI(context: context.shell)
-                .clone(url: url, into: tmpDir, depth: 1)
+                .clone(url: url, path: tmpDir, depth: 1)
                 .run()
         } catch {
             throw ShipItError.signingResourceNotFound(description: "Failed to clone certificate repository: \(error.localizedDescription)")
