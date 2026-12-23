@@ -125,7 +125,7 @@ dependencies: [
     .package(url: "https://github.com/swiftlang/swift-docc-plugin", from: "1.5.0"),
     .package(url: "https://github.com/apple/swift-argument-parser", from: "1.7.1"),
     // App Store Connect + Xcode Cloud client (ES256 JWT lives here)
-    .package(url: "https://github.com/ShipItSwifty/app-store-connect-mcp.git", from: "0.5.0"),
+    .package(url: "https://github.com/ShipItSwifty/app-store-connect-mcp.git", from: "0.5.1"),
     // Google service-account auth + Google Play Developer API
     .package(url: "https://github.com/ShipItSwifty/google-play-store-mcp.git", from: "0.5.0"),
     // YAML config

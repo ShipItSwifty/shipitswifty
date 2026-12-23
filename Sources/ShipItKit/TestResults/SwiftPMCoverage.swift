@@ -1,4 +1,6 @@
 import Foundation
+import LLVMCovKit
+import LLVMProfdataKit
 import Logging
 import SwiftyShell
 import XcrunKit
@@ -36,11 +38,14 @@ func saveSwiftPMCoverage(source: String, target: URL, shell: ShellContext) async
             throw ShipItError.invalidConfiguration(reason: "SwiftPM produced no coverage JSON and no raw profiles in \(directory.path).")
         }
         profile = target.deletingLastPathComponent().appendingPathComponent("initial.profdata")
-        _ = try await llvm("llvm-profdata", ["merge", "-sparse"] + rawProfiles.map(\.path) + ["-o", profile.path], shell: shell)
+        _ = try await LLVMProfdata(context: shell, launcher: llvmLauncher("llvm-profdata"))
+            .merge(rawProfiles.map(\.path), output: profile.path, options: [.sparse])
+            .run()
     }
-    var arguments = ["export", "-instr-profile", profile.path, first.path]
-    for binary in binaries.dropFirst() { arguments += ["-object", binary.path] }
-    let output = try await llvm("llvm-cov", arguments, shell: shell)
+    let output = try await LLVMCov(context: shell, launcher: llvmLauncher("llvm-cov"))
+        .options(binaries.dropFirst().map { .object($0.path) })
+        .export(binary: first.path, profile: .instrProfile(profile.path))
+        .run()
     try output.stdout.write(to: target, atomically: true, encoding: .utf8)
 }
 
@@ -61,10 +66,12 @@ func swiftPMRawProfiles(in directory: URL) -> [URL] {
         .filter { $0.pathExtension == "profraw" }.sorted { $0.path < $1.path }
 }
 
-private func llvm(_ tool: String, _ arguments: [String], shell: ShellContext) async throws -> ShellOutput {
+/// `xcrun` finds the tools of the selected Xcode. Other hosts have no `xcrun`, and their toolchain puts the
+/// tools on `PATH`.
+private func llvmLauncher(_ tool: String) -> XcrunLauncher {
     #if os(macOS)
-    try await Xcrun(context: shell).tool(tool).trailingArguments(arguments).run()
+    .xcrun()
     #else
-    try await Command(tool).args(arguments).run(in: shell)
+    .direct(path: tool)
     #endif
 }

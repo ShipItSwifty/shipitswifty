@@ -24,7 +24,7 @@ let package = Package(
         // App Store Connect API client + Xcode Cloud read API (extracted from this repo).
         // Includes the 0.1.6 write-encoding fix: earlier versions sent snake_case
         // POST/PATCH keys that ASC ignored in AppStoreReleaseService writes.
-        .package(url: "https://github.com/ShipItSwifty/app-store-connect-mcp.git", from: "0.5.0"),
+        .package(url: "https://github.com/ShipItSwifty/app-store-connect-mcp.git", from: "0.5.1"),
         // Google service-account auth + Google Play Developer API client (extracted from this repo).
         // Includes the fixes through 0.1.3 for decoding draft releases in listTracks
         // and the live-verified write encoding.
@@ -56,6 +56,8 @@ let package = Package(
                 .product(name: "FlutterKit", package: "cli-wrappers"),
                 .product(name: "FastlaneKit", package: "cli-wrappers"),
                 .product(name: "GradleKit", package: "cli-wrappers"),
+                .product(name: "LLVMCovKit", package: "cli-wrappers"),
+                .product(name: "LLVMProfdataKit", package: "cli-wrappers"),
                 .product(name: "PlutilKit", package: "cli-wrappers"),
                 .product(name: "ReactNativeKit", package: "cli-wrappers"),
                 .product(name: "SecurityKit", package: "cli-wrappers"),
