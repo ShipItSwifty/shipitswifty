@@ -128,7 +128,13 @@ public struct VersionBumper: Sendable {
 
     /// Read the current marketing version (`CFBundleShortVersionString`).
     public func readVersion() async throws -> String {
-        try await readVersion(source: context.config.versioningSource)
+        let source = context.config.versioningSource
+        do {
+            return try await readVersion(source: source)
+        } catch let error as CocoaError {
+            throw ShipItError.invalidConfiguration(
+                reason: "Could not read the version from source '\(source)': \(error.localizedDescription)")
+        }
     }
 
     /// Read the current marketing version from the specified source.

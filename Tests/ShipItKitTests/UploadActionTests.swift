@@ -111,7 +111,7 @@ struct UploadActionTests {
                     "data": [
                         [
                             "id": "version-1",
-                            "attributes": ["versionString": "1.2.3"],
+                            "attributes": ["versionString": "1.2.3", "appVersionState": "PREPARE_FOR_SUBMISSION"],
                         ]
                     ]
                 ])

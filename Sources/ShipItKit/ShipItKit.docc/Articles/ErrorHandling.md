@@ -16,7 +16,7 @@ ShipItKit uses a single error enum, ``ShipItError``, for every failure surface. 
 | **12** | `archiveFailed` | Archive / export |
 | **13** | `lintFailed` | Lint / formatting |
 | **20** | `signingResourceNotFound`, `keychainError` | Code signing |
-| **30** | `apiError`, `jwtGenerationFailed`, `uploadFailed` | App Store Connect / Google Play |
+| **30** | `apiError`, `apiDecodingFailed`, `jwtGenerationFailed`, `uploadFailed` | App Store Connect / Google Play |
 | **40** | `screenshotCaptureFailed` | Screenshots |
 | **50** | `precheckFailed`, `validateArchiveFailed` | Metadata / archive validation |
 
@@ -85,6 +85,8 @@ In JSON mode the failure envelope looks like:
 | `apiError(401)` | Bad ASC key, expired token, wrong issuer ID | Re-check `ASC_*` env vars; `issuer_id` is **not** in the `.p8` |
 | `apiError(403)` | API key lacks the required scope | Re-create the key with the correct role |
 | `apiError(429)` | Rate-limited by Apple | ShipItKit retries automatically; if persistent, slow your CI |
+| `apiError(0)` | No HTTP answer: the connection failed, or the failure has no status | Check the network, then re-run |
+| `invalidConfiguration: Failed to …` | A metadata push or review submission stopped because of the store's state, such as a version in review | Read which step failed and what was completed, change the state in App Store Connect, re-run |
 | `uploadFailed` | Network blip mid-chunk | Re-run; ``RetryPolicy`` will back off |
 | `precheckFailed` | App Store guideline violation in metadata, or a warning with `--fail-on-warnings` | Read the `violations` and `warnings` lists, fix the strings, re-run `validate metadata` |
 | `validateArchiveFailed` | Archive missing dSYMs / wrong profile | Re-archive after fixing the underlying setting |

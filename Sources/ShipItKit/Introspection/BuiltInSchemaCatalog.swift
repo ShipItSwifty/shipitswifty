@@ -1341,7 +1341,7 @@ public enum BuiltInSchemaCatalog {
             .boolean(
                 "submit_for_review",
                 description:
-                    "Submit for review after pushing metadata. Setting it true on a pull is an error; an inherited config value is ignored on pull.",
+                    "Submit the version the push synced for review. Setting it true on a pull is an error; an inherited config value is ignored on pull.",
                 example: .bool(true)),
             .boolean(
                 "automatic_release", description: "Automatically release after approval.",

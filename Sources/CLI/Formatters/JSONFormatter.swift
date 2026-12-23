@@ -47,7 +47,14 @@ public struct JSONFormatter: Sendable {
     ///   - action: The action name that failed.
     ///   - error: The error that occurred.
     public func printError(action: String, error: ShipItError, suggestions: [String] = []) {
-        let envelope = ActionResultEnvelope(
+        if let json = try? reporter.encode(Self.errorEnvelope(action: action, error: error, suggestions: suggestions)) {
+            print(json)
+        }
+    }
+
+    /// The envelope ``printError(action:error:suggestions:)`` prints.
+    static func errorEnvelope(action: String, error: ShipItError, suggestions: [String]) -> ActionResultEnvelope {
+        ActionResultEnvelope(
             action: action,
             status: "failure",
             payload: .object([
@@ -56,8 +63,5 @@ public struct JSONFormatter: Sendable {
                 "suggestions": .array(suggestions.map { .string($0) }),
             ])
         )
-        if let json = try? reporter.encode(envelope) {
-            print(json)
-        }
     }
 }
