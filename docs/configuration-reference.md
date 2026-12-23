@@ -709,6 +709,9 @@ Platform-specific Android configuration. These values are merged on top of share
 
 ### Which artifact `play-store` and `validate_bundle` use
 
+A `play-store` upload stops when the track has a draft, staged or halted release, because the new release is
+sent in its place. Set `replace_unfinished_release: true` on the step to upload anyway.
+
 `aab_path` and `apk_path` are mutually exclusive on `play-store`; a relative path resolves against the
 working directory. Without either:
 

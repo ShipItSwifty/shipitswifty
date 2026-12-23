@@ -34,6 +34,9 @@ struct PlayStoreCommand: AsyncParsableCommand {
     )
     var notes: [String] = []
 
+    @Flag(name: .long, help: "Upload even when the track has a draft, staged or halted release")
+    var replaceUnfinishedRelease: Bool = false
+
     func run() async throws {
         do {
             let releaseNotes = try Self.parseReleaseNotes(notes)
@@ -53,7 +56,8 @@ struct PlayStoreCommand: AsyncParsableCommand {
                 track: track,
                 releaseNotes: releaseNotes,
                 rolloutFraction: rollout,
-                packageName: packageName
+                packageName: packageName,
+                replaceUnfinishedRelease: replaceUnfinishedRelease ? true : nil
             )
 
             if global.dryRun {

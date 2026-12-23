@@ -237,6 +237,36 @@ struct PlayStoreActionTests {
         #expect(message.contains("commit outcome unknown (edit edit-123)"))
     }
 
+    @Test("A rollout in progress stops the upload unless the step says to replace it", arguments: [false, true])
+    func unfinishedRelease(replace: Bool) async throws {
+        let scratch = try TemporaryDirectory(prefix: "PlayStoreTests")
+        defer { try? scratch.remove() }
+        let aab = scratch.url.appendingPathComponent("app.aab")
+        try Data("fake-aab".utf8).write(to: aab)
+
+        let stub = try StubbedURLSession { request in
+            let path = request.url?.path ?? ""
+            if path.hasSuffix("/edits") || path.hasSuffix(":commit") { return .json(["id": "edit-123"]) }
+            if path.contains("/bundles") { return .json(["versionCode": 99]) }
+            if request.httpMethod == "DELETE" { return .empty() }
+            return .json(["track": "internal", "releases": [["versionCodes": ["98"], "status": "inProgress"]]])
+        }
+        defer { stub.invalidate() }
+        let context = makeAndroidContext(
+            workingDirectory: scratch.url.path, googlePlay: makeGooglePlayClient(session: stub.session))
+        let options = PlayStoreAction.Options(aabPath: aab.path, track: "internal", replaceUnfinishedRelease: replace)
+
+        if replace {
+            #expect(try await PlayStoreAction().run(with: options, context: context).versionCode == 99)
+        } else {
+            let error = await #expect(throws: ShipItError.self) {
+                _ = try await PlayStoreAction().run(with: options, context: context)
+            }
+            #expect(error?.errorDescription?.contains("98") == true)
+            #expect(!stub.requests.contains { $0.url?.path.contains("/bundles") == true })
+        }
+    }
+
     // MARK: - Plan
 
     @Test(

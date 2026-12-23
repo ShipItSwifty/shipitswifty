@@ -35,11 +35,10 @@ cover the new errors in `mappingASCErrors`, and document recovery.
 
 Whether `limit=1` picks the wrong version for an app with several versions is not verified.
 
-### Play track conflicts (`google-play-store-mcp`)
+### Play tracks (`google-play-store-mcp`)
 
-The kit has an off-by-default check for a draft, staged or halted release on the track
-(`rejectUnfinishedReleases`). ShipIt does not expose it yet: it needs a `play-store` option and
-Shipfile key. What `setTrack` does to the releases it omits is still not verified against Google Play.
+`play-store` stops at a draft, staged or halted release unless told to replace it. What `setTrack` does to
+the releases it omits is still not verified against Google Play.
 
 ## Deferred
 

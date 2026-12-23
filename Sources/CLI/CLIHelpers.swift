@@ -483,6 +483,13 @@ private func invalidConfigurationSuggestions(for reason: String) -> [String] {
         ]
     }
 
+    if normalizedReason.contains("has a release that is not completed") {
+        return [
+            "Finish, halt or delete that release in Play Console, then upload again.",
+            "To upload anyway, pass --replace-unfinished-release or set replace_unfinished_release: true on the step.",
+        ]
+    }
+
     if normalizedReason.contains("failed to parse shipfile") {
         return [
             "Check Shipfile.yml for YAML syntax or indentation issues.",

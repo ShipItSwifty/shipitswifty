@@ -1777,6 +1777,11 @@ public enum BuiltInSchemaCatalog {
                 description:
                     "Product flavor for conventional artifact path discovery (native, KMP and Flutter). Overrides android.gradle_properties.flavor.",
                 example: .string("prod")),
+            .boolean(
+                "replace_unfinished_release",
+                description:
+                    "Upload even when the track has a draft, staged or halted release, which the new release is sent in place of. Off by default: such a track stops the upload.",
+                defaultValue: .bool(false)),
         ]
     }
 
