@@ -126,7 +126,20 @@ public struct ConfigResolver: Sendable {
         let resolvedPath = shipfilePath ?? "./Shipfile.yml"
         logger.info("Resolving configuration from: \(resolvedPath)")
 
-        let shipfileLoadResult = try await loadShipfile(from: resolvedPath)
+        return try await resolve(try await loadShipfile(from: resolvedPath), cliOptions: cliOptions)
+    }
+
+    /// Resolves Shipfile text already in memory as though it were the file at `shipfilePath`, so that project
+    /// detection and relative paths use that directory. Nothing is written, and the file need not exist.
+    func resolve(shipfileContents: String, shipfilePath: String) async throws -> ResolvedConfig {
+        let loaded = ShipfileLoadResult(
+            shipfile: try decodeShipfile(shipfileContents, path: shipfilePath),
+            loadedPath: URL(fileURLWithPath: shipfilePath).path
+        )
+        return try await resolve(loaded, cliOptions: CLIOptions())
+    }
+
+    private func resolve(_ shipfileLoadResult: ShipfileLoadResult, cliOptions: CLIOptions) async throws -> ResolvedConfig {
         let shipfile = shipfileLoadResult.shipfile
         let projectRoot: String =
             shipfileLoadResult.loadedPath.map {
@@ -539,19 +552,30 @@ public struct ConfigResolver: Sendable {
             return ShipfileLoadResult(shipfile: nil, loadedPath: nil)
         }
 
+        let contents: String
         do {
-            let contents = try String(contentsOf: fileURL, encoding: .utf8)
-            // Expand environment variables in the form ${VAR_NAME}
-            let expanded = expandEnvVars(in: contents)
-            let decoder = YAMLDecoder()
-            let shipfile = try decoder.decode(Shipfile.self, from: expanded)
-            logger.info("Loaded Shipfile from \(path)")
-            return ShipfileLoadResult(shipfile: shipfile, loadedPath: fileURL.path)
+            contents = try String(contentsOf: fileURL, encoding: .utf8)
         } catch {
-            logger.error("Failed to parse Shipfile at \(path): \(error.localizedDescription)")
-            throw ShipItError.invalidConfiguration(
-                reason: "Failed to parse Shipfile at \(path): \(error.localizedDescription)")
+            throw parseFailure(path: path, error: error)
         }
+        let shipfile = try decodeShipfile(contents, path: path)
+        logger.info("Loaded Shipfile from \(path)")
+        return ShipfileLoadResult(shipfile: shipfile, loadedPath: fileURL.path)
+    }
+
+    private func decodeShipfile(_ contents: String, path: String) throws -> Shipfile {
+        do {
+            // Expand environment variables in the form ${VAR_NAME}
+            return try YAMLDecoder().decode(Shipfile.self, from: expandEnvVars(in: contents))
+        } catch {
+            throw parseFailure(path: path, error: error)
+        }
+    }
+
+    private func parseFailure(path: String, error: Error) -> ShipItError {
+        logger.error("Failed to parse Shipfile at \(path): \(error.localizedDescription)")
+        return ShipItError.invalidConfiguration(
+            reason: "Failed to parse Shipfile at \(path): \(error.localizedDescription)")
     }
 
     /// Expands `${VAR_NAME}` references in the Shipfile against the process environment.

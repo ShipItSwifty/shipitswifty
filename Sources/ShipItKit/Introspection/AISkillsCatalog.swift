@@ -142,7 +142,7 @@ public enum AISkillsCatalog {
             3. Generate one Shipfile per platform: `shipit generate --goal local --platform android
                --non-interactive`, move `Shipfile.yml` to `Shipfile.android.yml`, then repeat with
                `--platform ios` for `Shipfile.ios.yml`. Each run targets one platform.
-            4. Check it: `shipit validate yml --shipfile Shipfile.android.yml` and
+            4. Check it: `shipit validate yml --shipfile Shipfile.android.yml`. On macOS, also run
                `shipit doctor --shipfile Shipfile.android.yml`.
             5. Preview, then run: `shipit run local --shipfile Shipfile.android.yml --dry-run`, then the
                same without `--dry-run`. It runs `flutter analyze`, `flutter test` and a release build.

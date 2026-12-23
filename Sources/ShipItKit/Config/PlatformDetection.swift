@@ -31,7 +31,8 @@ public struct PlatformDetection: Sendable, Equatable {
     ///
     /// Gradle files and Xcode containers at the root count first. Flutter and React Native projects are read from
     /// their `ios/` and `android/` directories, and can target both when neither has been generated yet. Other
-    /// projects with no root marker are searched a few directories deep.
+    /// projects with no root marker are searched a few directories deep. When that search finds only Gradle files, an
+    /// Xcode project is looked for at any depth before the project is called Android.
     public static func detect(in rootPath: String, fileManager: FileManager = .default) -> PlatformDetection {
         let root = URL(fileURLWithPath: rootPath)
         let rootItems = (try? fileManager.contentsOfDirectory(atPath: root.path)) ?? []
@@ -53,6 +54,10 @@ public struct PlatformDetection: Sendable, Equatable {
             if !rootGradle && !rootXcode && !isSwiftPackage {
                 hasIOS = containsNested(isXcodeContainer, under: root, fileManager: fileManager)
                 hasAndroid = containsNested(isGradleFile, under: root, fileManager: fileManager)
+                // An Android-only answer moves the project off the iOS default, so a deeper Xcode project must not be missed.
+                if hasAndroid && !hasIOS {
+                    hasIOS = containsNested(isXcodeContainer, under: root, maxDepth: .max, fileManager: fileManager)
+                }
             }
         }
 
@@ -93,14 +98,14 @@ public struct PlatformDetection: Sendable, Equatable {
     }
 
     private static func containsNested(
-        _ matches: (String) -> Bool, under root: URL, fileManager: FileManager
+        _ matches: (String) -> Bool, under root: URL, maxDepth: Int = 3, fileManager: FileManager
     ) -> Bool {
         let skipped: Set<String> = ["node_modules", "Pods", "DerivedData", "build"]
         let enumerator = fileManager.enumerator(
             at: root, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])
         while let url = enumerator?.nextObject() as? URL {
             if matches(url.lastPathComponent) { return true }
-            if skipped.contains(url.lastPathComponent) || (enumerator?.level ?? 0) >= 3 {
+            if skipped.contains(url.lastPathComponent) || (enumerator?.level ?? 0) >= maxDepth {
                 enumerator?.skipDescendants()
             }
         }

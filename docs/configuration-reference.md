@@ -801,7 +801,7 @@ Used when neither `--platform`, `platform:` nor `SHIPIT_PLATFORM` names one. `ai
 | Flutter or React Native with `ios/` and `android/`, or neither yet | both | iOS |
 | Flutter or React Native with only one of the two directories | that platform | that platform |
 | Kotlin Multiplatform with an Xcode project in a subdirectory | both | Android |
-| No root marker and no `Package.swift`: Xcode or Gradle files a few directories down | iOS, Android or both | Android if only Gradle, else iOS |
+| No root marker and no `Package.swift`: Xcode or Gradle files a few directories down (an Xcode project at any depth when Gradle files are found) | iOS, Android or both | Android if only Gradle, else iOS |
 | Nothing, including a Swift package with no root marker | unknown | iOS |
 
 "both" and "unknown" are reported as guesses. `doctor` stays quiet for a plain Swift package.

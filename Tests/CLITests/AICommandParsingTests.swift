@@ -200,7 +200,13 @@ struct AICommandParsingTests {
             .filter { $0.first == "shipit" && $0.count > 1 }
 
         #expect(commands.count == 4)
-        for command in commands {
+        #if os(macOS)
+        let parseable = commands
+        #else
+        // `doctor` is macOS-only, so only the cross-platform commands parse on Linux.
+        let parseable = commands.filter { $0[1] != "doctor" }
+        #endif
+        for command in parseable {
             _ = try ShipItCLI.parseAsRoot(Array(command.dropFirst()))
         }
     }

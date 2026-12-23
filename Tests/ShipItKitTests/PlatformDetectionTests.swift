@@ -70,6 +70,10 @@ struct PlatformDetectionTests {
                 files: ["android/build.gradle": "", "ios/App.xcodeproj/project.pbxproj": ""], finding: .both, assumed: .ios),
             Layout(testDescription: "nested Gradle only", files: ["android/build.gradle": ""], finding: .android, assumed: .android),
             Layout(
+                testDescription: "nested Gradle and a deeper Xcode project",
+                files: ["android/build.gradle": "", "apps/ios/App/App.xcodeproj/project.pbxproj": ""], finding: .both,
+                assumed: .ios),
+            Layout(
                 testDescription: "package with a nested example",
                 files: ["Package.swift": "", "Examples/android/build.gradle": ""], finding: .unknown, assumed: .ios),
         ])
