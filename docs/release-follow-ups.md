@@ -35,15 +35,11 @@ cover the new errors in `mappingASCErrors`, and document recovery.
 
 Whether `limit=1` picks the wrong version for an app with several versions is not verified.
 
-### Play track conflicts and uncertain commits (`google-play-store-mcp`)
+### Play track conflicts (`google-play-store-mcp`)
 
-`assignToTrack` sends a single release to `setTrack`. What that does to other draft, staged or
-completed releases on the track is not verified, so start with stubbed fixtures for those states.
-
-Wanted: an opt-in conflict check inside the same edit, and distinct errors for upload, track
-assignment, commit and a lost commit response, with no automatic retry after an uncertain commit.
-Then map them in `GooglePlayErrorBridge.swift`, report package, track and version code for
-reconciliation, and extend the website's release troubleshooting guide.
+The kit has an off-by-default check for a draft, staged or halted release on the track
+(`rejectUnfinishedReleases`). ShipIt does not expose it yet: it needs a `play-store` option and
+Shipfile key. What `setTrack` does to the releases it omits is still not verified against Google Play.
 
 ## Deferred
 

@@ -127,7 +127,7 @@ dependencies: [
     // App Store Connect + Xcode Cloud client (ES256 JWT lives here)
     .package(url: "https://github.com/ShipItSwifty/app-store-connect-mcp.git", from: "0.5.0"),
     // Google service-account auth + Google Play Developer API
-    .package(url: "https://github.com/ShipItSwifty/google-play-store-mcp.git", from: "0.4.0"),
+    .package(url: "https://github.com/ShipItSwifty/google-play-store-mcp.git", from: "0.5.0"),
     // YAML config
     .package(url: "https://github.com/jpsim/Yams", from: "6.2.1"),
     // Code signing

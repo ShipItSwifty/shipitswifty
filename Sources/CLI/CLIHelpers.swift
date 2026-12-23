@@ -709,6 +709,13 @@ private func invalidConfigurationSuggestions(for reason: String) -> [String] {
 private func uploadFailureSuggestions(for reason: String) -> [String] {
     let normalizedReason = reason.lowercased()
 
+    if normalizedReason.contains("commit outcome unknown") {
+        return [
+            "Do not upload again yet: the release may already be on the track.",
+            "Check the track in Play Console. Upload again only if this version code is not there.",
+        ]
+    }
+
     if normalizedReason.contains("not found") {
         return [
             "Check that the filepath exists and is correct.",

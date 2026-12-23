@@ -1,5 +1,5 @@
 {
-  "originHash" : "1e47034f50c5f44ee80130c285956a693e08d45e709d68987b541505f791b7b1",
+  "originHash" : "cfecee58b55e036a384c1cb45104dc5ec2bd5be969cfe5bf0d2a64729740a66c",
   "pins" : [
     {
       "identity" : "app-store-connect-mcp",
@@ -24,8 +24,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/ShipItSwifty/google-play-store-mcp.git",
       "state" : {
-        "revision" : "d542bbcdee54ea4ed32ba0e71c2a00626204940e",
-        "version" : "0.4.0"
+        "revision" : "954294335056a91750630667f02e31e0a8a0ec8b",
+        "version" : "0.5.0"
       }
     },
     {

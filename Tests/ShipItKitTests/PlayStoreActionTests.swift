@@ -210,6 +210,33 @@ struct PlayStoreActionTests {
         #expect(result.track == "beta")
     }
 
+    @Test("A commit with no clear answer reports the version code and track, not a plain failure")
+    func unconfirmedCommit() async throws {
+        let scratch = try TemporaryDirectory(prefix: "PlayStoreTests")
+        defer { try? scratch.remove() }
+        let aab = scratch.url.appendingPathComponent("app.aab")
+        try Data("fake-aab".utf8).write(to: aab)
+
+        let stub = try StubbedURLSession { request in
+            let path = request.url?.path ?? ""
+            if path.hasSuffix(":commit") { return .error(statusCode: 503, body: "unavailable") }
+            if path.hasSuffix("/edits") { return .json(["id": "edit-123"]) }
+            if path.contains("/bundles") { return .json(["versionCode": 99]) }
+            return .json(["track": "internal"])
+        }
+        defer { stub.invalidate() }
+        let context = makeAndroidContext(
+            workingDirectory: scratch.url.path, googlePlay: makeGooglePlayClient(session: stub.session))
+
+        let error = await #expect(throws: ShipItError.self) {
+            _ = try await PlayStoreAction().run(with: .init(aabPath: aab.path, track: "internal"), context: context)
+        }
+
+        let message = error?.errorDescription ?? ""
+        #expect(message.contains("version code 99") && message.contains("'internal'"))
+        #expect(message.contains("commit outcome unknown (edit edit-123)"))
+    }
+
     // MARK: - Plan
 
     @Test(
