@@ -2,6 +2,7 @@
 import AppStoreConnectKit
 import Foundation
 import Testing
+import SwiftyShell
 import TestCommons
 
 @testable import ShipItKit
@@ -28,14 +29,15 @@ struct MetadataActionTests {
                 "data": [
                     [
                         "id": "version-1",
-                        "attributes": ["versionString": "1.2.3"],
+                        "attributes": ["versionString": "1.2.3", "appVersionState": "PREPARE_FOR_SUBMISSION"],
                     ]
                 ]
             ]),
             .json([
                 "data": [
                     [
-                        "id": "app-info-1"
+                        "id": "app-info-1",
+                        "attributes": ["state": "PREPARE_FOR_SUBMISSION"],
                     ]
                 ]
             ]),
@@ -116,14 +118,15 @@ struct MetadataActionTests {
                 "data": [
                     [
                         "id": "version-1",
-                        "attributes": ["versionString": "1.2.3"],
+                        "attributes": ["versionString": "1.2.3", "appVersionState": "PREPARE_FOR_SUBMISSION"],
                     ]
                 ]
             ]),
             .json([
                 "data": [
                     [
-                        "id": "app-info-1"
+                        "id": "app-info-1",
+                        "attributes": ["state": "PREPARE_FOR_SUBMISSION"],
                     ]
                 ]
             ]),
@@ -194,14 +197,15 @@ struct MetadataActionTests {
                 "data": [
                     [
                         "id": "version-1",
-                        "attributes": ["versionString": "1.2.3"],
+                        "attributes": ["versionString": "1.2.3", "appVersionState": "PREPARE_FOR_SUBMISSION"],
                     ]
                 ]
             ]),
             .json([
                 "data": [
                     [
-                        "id": "app-info-1"
+                        "id": "app-info-1",
+                        "attributes": ["state": "PREPARE_FOR_SUBMISSION"],
                     ]
                 ]
             ]),
@@ -253,14 +257,15 @@ struct MetadataActionTests {
                 "data": [
                     [
                         "id": "version-1",
-                        "attributes": ["versionString": "1.2.3"],
+                        "attributes": ["versionString": "1.2.3", "appVersionState": "PREPARE_FOR_SUBMISSION"],
                     ]
                 ]
             ]),
             .json([
                 "data": [
                     [
-                        "id": "app-info-1"
+                        "id": "app-info-1",
+                        "attributes": ["state": "PREPARE_FOR_SUBMISSION"],
                     ]
                 ]
             ]),
@@ -285,20 +290,14 @@ struct MetadataActionTests {
                     "attributes": ["locale": "en-US", "description": "Ready to ship"],
                 ]
             ]),
-            .json([
-                "data": [
-                    [
-                        "id": "version-1",
-                        "attributes": ["versionString": "1.2.3"],
-                    ]
-                ]
-            ]),
+            // The synced version, read by id before it is submitted.
+            .json(["data": ["id": "version-1", "attributes": ["appVersionState": "PREPARE_FOR_SUBMISSION"]]]),
             // Draft submissions, none.
             .json(["data": []]),
             .json([
                 "data": [
                     "id": "version-1",
-                    "attributes": ["versionString": "1.2.3"],
+                    "attributes": ["versionString": "1.2.3", "appVersionState": "PREPARE_FOR_SUBMISSION"],
                 ]
             ]),
             // New submission, its version item, then the submit.
@@ -427,8 +426,8 @@ struct MetadataActionTests {
 
         let (client, stub) = try makeClient(responses: [
             .json(["data": [["id": "app-1", "attributes": ["bundleId": "com.example.app", "name": "Example"]]]]),
-            .json(["data": [["id": "version-1", "attributes": ["versionString": "1.2.3"]]]]),
-            .json(["data": [["id": "app-info-1"]]]),
+            .json(["data": [["id": "version-1", "attributes": ["versionString": "1.2.3", "appVersionState": "PREPARE_FOR_SUBMISSION"]]]]),
+            .json(["data": [["id": "app-info-1", "attributes": ["state": "PREPARE_FOR_SUBMISSION"]]]]),
             .json(["data": []]),
             .json(["data": ["id": "loc-new", "attributes": ["locale": "fr-FR", "name": "Nom"]]]),
         ])
@@ -459,6 +458,64 @@ struct MetadataActionTests {
         #expect(result.appStoreVersionID == "version-1")
         #expect(result.submittedForReview)
         #expect(result.reviewSubmissionID == "review-1")
+        // The synced version is submitted by id; versions are listed once, for the push.
+        #expect(stub.requests.filter { $0.url?.path == "/v1/apps/app-1/appStoreVersions" }.count == 1)
+        #expect(stub.requests.contains { $0.httpMethod == "GET" && $0.url?.path == "/v1/appStoreVersions/version-1" })
+    }
+
+    @Test("MetadataAction names the synced version's state when it cannot be submitted")
+    func pushedVersionNotSubmittable() async throws {
+        let scratch = try TemporaryDirectory()
+        defer { try? scratch.remove() }
+        try write("Release Name", to: "name.txt", locale: "en-US", in: scratch.url)
+
+        let waiting = StubResponse.json([
+            "data": ["id": "version-1", "attributes": ["appVersionState": "WAITING_FOR_REVIEW"]]
+        ])
+        let (client, stub) = try makeClient(
+            responses: submissionResponses(syncedVersion: waiting, finalResponse: .json(["data": ["id": "review-1"]])))
+        defer { stub.invalidate() }
+
+        let error = try #require(
+            await #expect(throws: ShipItError.self) {
+                _ = try await MetadataAction().run(
+                    with: .init(push: true, directory: scratch.url.path, submitForReview: true),
+                    context: pushContext(client: client, directory: scratch.url, submit: true))
+            })
+        #expect(error.exitCode == 2)
+        #expect(error.localizedDescription.contains("WAITING_FOR_REVIEW"))
+        #expect(stub.requests.last?.httpMethod == "GET")
+    }
+
+    @Test("MetadataAction keeps the version reader's own error")
+    func versionReaderError() async throws {
+        let scratch = try TemporaryDirectory()
+        defer { try? scratch.remove() }
+        try write("Release Name", to: "name.txt", locale: "en-US", in: scratch.url)
+        // No versions yet, so the push asks ShipIt for one. An xcconfig source with no path fails on any machine,
+        // unlike the default source, which searches the working directory for an Info.plist.
+        let (client, stub) = try makeClient(responses: [
+            .json(["data": [["id": "app-1", "attributes": ["bundleId": "com.example.app"]]]]),
+            .json(["data": []]),
+        ])
+        defer { stub.invalidate() }
+        let context = ActionContext(
+            shell: ActionContext.mock(executor: MockExecutor { _, _ in ShellOutput(stdout: "", stderr: "", exitCode: 1) }).shell,
+            logger: .forType(subsystem: "ShipItSwiftyTests", MetadataAction.self),
+            config: ResolvedConfig(bundleID: "com.example.app", versioningSource: "xcconfig"),
+            appStoreConnect: client,
+            platform: .ios
+        )
+
+        let direct = try #require(
+            await #expect(throws: (any Error).self) { _ = try await VersionBumper(context: context).readVersion() })
+        let error = try #require(
+            await #expect(throws: ShipItError.self) {
+                _ = try await MetadataAction().run(
+                    with: .init(push: true, directory: scratch.url.path), context: context)
+            })
+        #expect(direct is ShipItError)
+        #expect(error.localizedDescription == direct.localizedDescription)
     }
 
     @Test("MetadataAction push surfaces a submission API error after a successful sync")
@@ -471,25 +528,39 @@ struct MetadataActionTests {
             responses: submissionResponses(finalResponse: .error(statusCode: 409, body: "{\"errors\":[]}")))
         defer { stub.invalidate() }
 
-        await #expect(throws: ShipItError.self) {
-            _ = try await MetadataAction().run(
-                with: .init(push: true, directory: scratch.url.path, submitForReview: true),
-                context: pushContext(client: client, directory: scratch.url, submit: true))
+        let error = try #require(
+            await #expect(throws: ShipItError.self) {
+                _ = try await MetadataAction().run(
+                    with: .init(push: true, directory: scratch.url.path, submitForReview: true),
+                    context: pushContext(client: client, directory: scratch.url, submit: true))
+            })
+        guard case .apiError(409, let message) = error else {
+            Issue.record("unexpected \(error)")
+            return
         }
+        #expect(error.exitCode == 30)
+        #expect(message.contains("Failed to submit the review submission."))
+        #expect(message.contains("created review submission review-1"))
         #expect(stub.requests.last?.url?.path == "/v1/reviewSubmissions/review-1")
     }
 
-    private func submissionResponses(finalResponse: StubResponse) -> [StubResponse] {
+    private static let submittableVersion = StubResponse.json([
+        "data": ["id": "version-1", "attributes": ["appVersionState": "PREPARE_FOR_SUBMISSION"]]
+    ])
+
+    private func submissionResponses(
+        syncedVersion: StubResponse = submittableVersion, finalResponse: StubResponse
+    ) -> [StubResponse] {
         [
             .json(["data": [["id": "app-1", "attributes": ["bundleId": "com.example.app", "name": "Example"]]]]),
-            .json(["data": [["id": "version-1", "attributes": ["versionString": "1.2.3"]]]]),
-            .json(["data": [["id": "app-info-1"]]]),
+            .json(["data": [["id": "version-1", "attributes": ["versionString": "1.2.3", "appVersionState": "PREPARE_FOR_SUBMISSION"]]]]),
+            .json(["data": [["id": "app-info-1", "attributes": ["state": "PREPARE_FOR_SUBMISSION"]]]]),
             .json(["data": [["id": "info-loc-1", "attributes": ["locale": "en-US", "name": "Old"]]]]),
             .json(["data": ["id": "info-loc-1", "attributes": ["locale": "en-US", "name": "Release Name"]]]),
-            .json(["data": [["id": "version-1", "attributes": ["versionString": "1.2.3"]]]]),
+            syncedVersion,
             // Draft submissions, none.
             .json(["data": []]),
-            .json(["data": ["id": "version-1", "attributes": ["versionString": "1.2.3"]]]),
+            .json(["data": ["id": "version-1", "attributes": ["versionString": "1.2.3", "appVersionState": "PREPARE_FOR_SUBMISSION"]]]),
             .json(["data": ["id": "review-1"]]),
             .json(["data": ["id": "item-1"]]),
             finalResponse,

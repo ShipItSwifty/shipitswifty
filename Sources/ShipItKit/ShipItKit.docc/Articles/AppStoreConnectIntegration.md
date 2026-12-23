@@ -76,7 +76,7 @@ print("Build ID: \(result.buildID)")
 - Create or update an `AppStoreVersion`.
 - Set release notes per locale.
 - Toggle phased release / automatic release.
-- Submit for App Review.
+- Submit for App Review, either the editable version or, after a metadata push, exactly the version that was synced.
 
 ```bash
 shipit upload --submit-for-review --phased-release
@@ -84,7 +84,9 @@ shipit upload --submit-for-review --phased-release
 
 ## Error mapping
 
-ASC failures throw ``ShipItError/apiError(statusCode:body:)`` (HTTP 4xx/5xx) or ``ShipItError/uploadFailed(asset:reason:)`` (asset chunk failures). Both map to CLI exit code **30**. See <doc:ErrorHandling>.
+ASC failures throw ``ShipItError/apiError(statusCode:body:)`` (HTTP 4xx/5xx) or ``ShipItError/uploadFailed(asset:reason:)`` (asset chunk failures). Both map to CLI exit code **30**. A connection that fails is an `apiError` with status `0`. An unknown bundle ID, or a store state that blocks the operation (no editable version, a version in review), is ``ShipItError/invalidConfiguration(reason:)``, exit code **2**.
+
+A metadata push or review submission is several requests and is not rolled back. Its error names the step that failed and what was already changed, so you can tell what to check before running it again. See <doc:ErrorHandling>.
 
 ## Testing
 
