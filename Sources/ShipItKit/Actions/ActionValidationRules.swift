@@ -516,10 +516,11 @@ public enum BuiltInValidationRules {
 
 extension ActionValidationRule {
     /// Returns a rule that requires `app.scheme` or a step-level `scheme` option,
-    /// scoped to the given platforms.
+    /// scoped to the given platforms. A Flutter iOS project needs none: the Flutter tool picks it.
     static func requiresScheme(for platforms: Set<Platform>) -> ActionValidationRule {
         ActionValidationRule(platforms: platforms) { ctx in
             guard
+                ctx.config.iosBuildSystem != .flutter,
                 ctx.options["scheme"]?.stringValue == nil,
                 ctx.config.appScheme == nil
             else { return nil }

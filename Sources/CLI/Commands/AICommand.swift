@@ -170,13 +170,14 @@ func buildAISessionPayload(
         .appendingPathComponent(options.shipfile).path
     let hasExistingShipfile = FileManager.default.fileExists(atPath: resolvedShipfilePath)
 
-    let platform = options.platform ?? autoDetectAIPlatform(at: path)
+    let selection = await selectPlatform(
+        explicit: options.platform, shipfilePath: resolvedShipfilePath, projectRoot: path)
 
     let customActions: [String: CustomActionConfig]
     if hasExistingShipfile {
         let resolver = ConfigResolver()
         let resolved = try? await resolver.resolve(
-            cliOptions: CLIOptions(ci: false, platform: platform),
+            cliOptions: CLIOptions(ci: false, platform: selection.platform),
             shipfilePath: resolvedShipfilePath
         )
         customActions = resolved?.customActions ?? [:]
@@ -188,27 +189,10 @@ func buildAISessionPayload(
         goal: goal,
         inspection: inspection,
         hasExistingShipfile: hasExistingShipfile,
-        platform: platform,
-        customActions: customActions
+        platform: selection.platform,
+        customActions: customActions,
+        undecidedPlatform: selection.undecidedFinding
     )
-}
-
-/// Auto-detect platform from project files at `rootPath`.
-///
-/// Rules (first match wins):
-/// - `gradlew` or `build.gradle.kts` present → `.android`
-/// - `*.xcworkspace` or `*.xcodeproj` present → `.ios`
-/// - Default → `.ios`
-func autoDetectAIPlatform(at rootPath: String) -> Platform {
-    let fm = FileManager.default
-    guard let contents = try? fm.contentsOfDirectory(atPath: rootPath) else { return .ios }
-    if contents.contains("gradlew") || contents.contains("build.gradle.kts") {
-        return .android
-    }
-    if contents.contains(where: { $0.hasSuffix(".xcworkspace") || $0.hasSuffix(".xcodeproj") }) {
-        return .ios
-    }
-    return .ios
 }
 
 /// Parent command for curated, built-in agent playbooks.

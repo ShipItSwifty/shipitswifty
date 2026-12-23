@@ -310,7 +310,7 @@ COMMANDS:
   inspect       Inspect project facts for AI-assisted config generation
   suggest-config Generate a suggested Shipfile for local, beta, or release goals
   ai            AI-agent oriented command group
-    session       Stable, versioned JSON contract for AI agents (v1)
+    session       Stable, versioned JSON contract for AI agents (v2)
                     Returns: inferred config with confidence + provenance, secret descriptors,
                     ambiguity flags, readiness diagnosis, next action, agent prompt, next question
                     (the default subcommand: `shipit ai` == `shipit ai session`)
@@ -432,14 +432,19 @@ swift run shipit generate --goal beta --non-interactive
 swift run shipit run beta --dry-run --output json
 ```
 
-#### `ai session` JSON contract (v1)
+#### `ai session` JSON contract (v2)
+
+Version 2 can report `platform` in `ambiguities` (`options: ["ios", "android"]`) when the project targets both
+platforms or cannot be identified. The rest of that payload assumes `appConfig` and the Shipfile for one of them, so
+rerun with `--platform`. The platform is taken from `--platform`, the Shipfile, `SHIPIT_PLATFORM`, then
+[detection](configuration-reference.md#platform-detection).
 
 ```json
 {
   "action": "ai session",
   "status": "success | failure",
   "payload": {
-    "version": "1",
+    "version": "2",
     "goal": "local",
     "appConfig": [
       {
@@ -691,7 +696,7 @@ These types live in `Sources/ShipItKit/Introspection/` and power `ai session`, `
 
 | Type | Role |
 |---|---|
-| `ProjectInspector` | Discovers `.xcworkspace`/`.xcodeproj` (iOS) and Gradle files (`gradlew`, `build.gradle.kts`) (Android). Auto-detects platform. Runs `xcodebuild -list` + `-showBuildSettings` to extract schemes, bundle IDs, team IDs on iOS. |
+| `ProjectInspector` | Discovers `.xcworkspace`/`.xcodeproj` (iOS) and Gradle files (`gradlew`, `build.gradle.kts`) (Android). Reports what `PlatformDetection` finds. Runs `xcodebuild -list` + `-showBuildSettings` to extract schemes, bundle IDs, team IDs on iOS. |
 | `ShipfileSuggester` | Generates goal-appropriate `Shipfile.yml` YAML from a `ProjectInspection` |
 | `BuiltInSchemaCatalog` | Static catalog of `SchemaField`/`SchemaSection`/`ActionSchema` descriptors for every Shipfile key and action option — both iOS and Android |
 | `SchemaValidator` | Validates a `JSONValue` tree against `SchemaField` rules |

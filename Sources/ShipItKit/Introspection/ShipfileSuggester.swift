@@ -4,7 +4,9 @@ public struct ShipfileSuggester: Sendable {
     public init() {}
 
     public func suggest(goal: SuggestionGoal, from inspection: ProjectInspection) -> SuggestedShipfile {
-        suggest(goal: goal, platform: inspection.detectedPlatform, from: inspection)
+        let suggestion = suggest(goal: goal, platform: inspection.detectedPlatform, from: inspection)
+        return suggestion.addingPlatformWarning(
+            PlatformDetection.warning(for: inspection.platformFinding, assuming: inspection.detectedPlatform))
     }
 
     public func suggest(
@@ -776,5 +778,15 @@ public struct ShipfileSuggester: Sendable {
         }
 
         return lines.joined(separator: "\n") + "\n"
+    }
+}
+
+extension SuggestedShipfile {
+    /// Appends the warning that the platform was guessed. A package test workflow has no platform to guess.
+    public func addingPlatformWarning(_ warning: String?) -> SuggestedShipfile {
+        guard kind != .swiftPackage, let warning else { return self }
+        return SuggestedShipfile(
+            goal: goal, kind: kind, inspection: inspection, missingValues: missingValues,
+            warnings: warnings + [warning], yaml: yaml)
     }
 }

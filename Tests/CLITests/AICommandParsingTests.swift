@@ -1,3 +1,5 @@
+import Foundation
+import TestCommons
 import Testing
 
 @testable import ShipItCLI
@@ -172,7 +174,7 @@ struct AICommandParsingTests {
 
     @Test("The store release playbook is listed and every command in it parses")
     func storeReleasePreflightCommandsParse() throws {
-        #expect(AISkillsCatalog.all.count == 8)
+        #expect(AISkillsCatalog.all.count == 9)
         let skill = try #require(AISkillsCatalog.skill(id: "store-release-preflight"))
         let show = try #require(try ShipItCLI.parseAsRoot(["ai", "skills", "show", skill.id]) as? AISkillsShowCommand)
         #expect(show.id == skill.id)
@@ -189,5 +191,50 @@ struct AICommandParsingTests {
             let arguments = command.split(separator: " ").dropFirst().map(String.init)
             _ = try ShipItCLI.parseAsRoot(arguments)
         }
+    }
+
+    @Test("Every command in the Flutter playbook parses")
+    func flutterSetupCommandsParse() throws {
+        let skill = try #require(AISkillsCatalog.skill(id: "flutter-setup"))
+        let commands = skill.content.split(separator: "`").map { $0.split(whereSeparator: \.isWhitespace).map(String.init) }
+            .filter { $0.first == "shipit" && $0.count > 1 }
+
+        #expect(commands.count == 4)
+        for command in commands {
+            _ = try ShipItCLI.parseAsRoot(Array(command.dropFirst()))
+        }
+    }
+
+    @Test("An AI session takes the platform from the Shipfile")
+    func aiSessionReadsShipfilePlatform() async throws {
+        let scratch = try TemporaryDirectory()
+        defer { try? scratch.remove() }
+        try "platform: android\n".write(
+            to: scratch.url.appendingPathComponent("Shipfile.yml"), atomically: true, encoding: .utf8)
+
+        let payload = try await buildAISessionPayload(
+            goal: .beta, path: scratch.url.path, options: try AISessionOptions.parse([]))
+
+        #expect(!payload.ambiguities.contains { $0.field == "platform" })
+        #expect(payload.agentPrompt.contains("Android app release pipeline"))
+    }
+
+    @Test("A Flutter iOS Shipfile needs no Xcode scheme")
+    func flutterIOSShipfileNeedsNoScheme() async {
+        let yaml = """
+            platform: ios
+            ios:
+              build_system: flutter
+            workflows:
+              beta:
+                - action: test
+                - action: build
+                - action: archive
+            """
+
+        let report = await ShipfileValidator().validate(
+            shipfileContents: yaml, actionDescriptors: builtInActionDescriptors())
+
+        #expect(!report.issues.contains { $0.path.hasSuffix(".options.scheme") })
     }
 }

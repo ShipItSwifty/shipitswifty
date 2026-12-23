@@ -37,6 +37,13 @@ func resolveRequiredConfig(
     return try await ConfigResolver().resolve(cliOptions: cliOptions, shipfilePath: shipfilePath)
 }
 
+/// The platform for commands that inspect a project, chosen the way config resolution chooses it.
+func selectPlatform(explicit: Platform?, shipfilePath: String, projectRoot: String) async -> PlatformSelection {
+    loadDotEnvIfPresent(directory: projectRoot)
+    return await ConfigResolver().platformSelection(
+        cliPlatform: explicit, shipfilePath: shipfilePath, projectRoot: projectRoot)
+}
+
 /// Loads KEY=VALUE pairs from a `.env` file in the given directory into the process environment.
 ///
 /// - Only sets variables that are not already set (env vars take precedence).
@@ -327,6 +334,7 @@ func projectInspectionJSON(_ inspection: ProjectInspection) -> JSONValue {
         "ciFiles": .array(inspection.ciFiles.map(JSONValue.string)),
         "warnings": .array(inspection.warnings.map(JSONValue.string)),
         "detectedPlatform": .string(inspection.detectedPlatform.rawValue),
+        "platformFinding": .string(inspection.platformFinding.rawValue),
         "gradleFiles": .array(inspection.gradleFiles.map(JSONValue.string)),
         "detectedBuildSystem": inspection.detectedBuildSystem.map { .string($0.rawValue) } ?? .null,
         "buildSystemFiles": .array(inspection.buildSystemFiles.map(JSONValue.string)),

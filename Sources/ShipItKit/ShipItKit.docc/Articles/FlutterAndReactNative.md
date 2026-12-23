@@ -94,6 +94,15 @@ android:
   build_system: react_native
 ```
 
+## Platform
+
+A Flutter or React Native project with both `ios/` and `android/` (or neither yet) targets both platforms, so say
+which one you mean with `--platform` or `platform:`. Without either, iOS is assumed and reported as a guess. A
+Flutter iOS workflow needs no `app.scheme`: the Flutter tool picks it.
+
+The repository's `docs/flutter-quickstart.md` walks through a Flutter setup step by step, and
+`shipit ai skills show flutter-setup` prints the short version.
+
 ## Minimal Shipfile — Flutter
 
 A Shipfile targets one platform. Use the top-level `platform:` key (or `--platform`) to select it; archive and build steps take no `platform` option. To cover both platforms from one directory, keep a second Shipfile (for example `Shipfile.android.yml`) and pass `--shipfile`.
@@ -180,8 +189,8 @@ workflows:
 
 ```sh
 # Detect build system and generate a Shipfile
-shipit inspect --output json
-shipit generate --goal beta
+shipit inspect project --output json
+shipit generate --goal beta --platform android
 
 # Check toolchain
 shipit doctor

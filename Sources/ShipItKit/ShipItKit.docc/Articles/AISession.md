@@ -36,51 +36,39 @@ Output is always JSON when invoked this way.
 
 ```jsonc
 {
-  "contractVersion": "1",
-  "goal": "beta",
-  "platform": "ios",
-  "appConfig": [
-    {
-      "keyPath": "app.scheme",
-      "value": "MyApp",
-      "source": "detected",       // detected | inferred | assumed | unresolved
-      "confidence": "high",       // high | medium | low
-      "why": "Found single shared scheme in MyApp.xcworkspace."
-    }
-  ],
-  "missing": [
-    {
-      "keyPath": "app_store_connect.key_id",
-      "envVar": "ASC_KEY_ID",
-      "acceptedFormats": ["10-character key id"],
-      "exampleSource": "App Store Connect → Users and Access → Integrations",
-      "preferFile": false,
-      "description": "API key identifier from App Store Connect."
-    }
-  ],
-  "ambiguities": [
-    {
-      "keyPath": "app.scheme",
-      "candidates": ["MyApp", "MyAppDev", "MyAppQA"],
-      "why": "Multiple runnable schemes found; user must pick one."
-    }
-  ],
-  "readiness": {
-    "blockers": ["Missing ASC_PRIVATE_KEY"],
-    "missingSecrets": ["ASC_PRIVATE_KEY"],
-    "signingRisk": "medium"
-  },
-  "shipfileSuggestion": "...generated YAML body...",
-  "nextAction": {
-    "command": "shipit generate --goal beta",
-    "rationale": "All inputs ready; create the Shipfile."
-  },
-  "nextQuestion": {
-    "id": "asc.private_key.location",
-    "prompt": "Where is your ASC .p8 file?",
-    "answerType": "string"
-  },
-  "agentPrompt": "...full system prompt for the AI..."
+  "action": "ai session",
+  "status": "success",
+  "payload": {
+    "version": "2",
+    "goal": "beta",
+    "appConfig": [
+      {
+        "keyPath": "app.scheme",
+        "value": "MyApp",
+        "source": "detected",       // detected | inferred | assumed | unresolved
+        "confidence": "high",       // high | medium | low
+        "why": "Scheme 'MyApp' matches the container name and is runnable"
+      }
+    ],
+    "missing": [
+      { "keyPath": "app.team_id", "reason": "Development team could not be inferred.", "envVar": "SHIPIT_APP__TEAM_ID" }
+    ],
+    "ambiguities": [
+      { "field": "platform", "options": ["ios", "android"], "message": "This project targets both iOS and Android. ..." }
+    ],
+    "suggestedShipfile": "...generated YAML body...",
+    "readiness": {
+      "goal": "beta",
+      "isReady": true,
+      "blockers": [],
+      "missingSecrets": [],
+      "signingRisk": "low",
+      "unblockSteps": []
+    },
+    "nextAction": { "action": "resolve_ambiguity", "reason": "Multiple options found for platform. ..." },
+    "agentPrompt": "...full system prompt for the AI...",
+    "nextQuestion": "This project targets both iOS and Android. ... Options: ios, android"
+  }
 }
 ```
 
@@ -101,6 +89,10 @@ If your project has multiple runnable schemes, multiple bundle IDs across config
 1. Ask the user a single targeted question (use the `nextQuestion` value).
 2. Re-run `ai session --goal <goal>` after the user supplies the choice (typically by editing `Shipfile.yml` or exporting an env var).
 3. Continue when `ambiguities` is empty.
+
+A `platform` entry comes first when the project targets both platforms or cannot be identified, and nothing declares
+one. Resolve it by rerunning with `--platform ios` or `--platform android`, or by setting `platform:` in
+`Shipfile.yml`.
 
 ## Non-interactive generation
 
@@ -161,6 +153,10 @@ The contract version is at ``AISessionBuilder/contractVersion``. A bump means an
 - A new required field is added that older agents must understand to behave correctly.
 
 Strictly additive changes (e.g. a new optional field) do not bump the contract version.
+
+- `"1"`: initial release.
+- `"2"`: `ambiguities` can hold a `platform` entry that is resolved with `--platform`, and the session takes the
+  platform from the Shipfile and `SHIPIT_PLATFORM` before detecting it.
 
 ## See also
 

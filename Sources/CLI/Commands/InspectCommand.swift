@@ -35,7 +35,13 @@ extension InspectCommand {
                 let formatter = makeHumanFormatter(global: global)
                 formatter.printHeader("Project Inspection")
                 formatter.printKV("Root", inspection.rootPath)
-                formatter.printKV("Detected Platform", inspection.detectedPlatform.rawValue)
+                let platformSummary =
+                    switch inspection.platformFinding {
+                    case .ios, .android: inspection.detectedPlatform.rawValue
+                    case .both: "ios and android"
+                    case .unknown: "unknown"
+                    }
+                formatter.printKV("Detected Platform", platformSummary)
                 formatter.printKV("Detected Build System", inspection.detectedBuildSystem?.rawValue ?? "native")
                 if !inspection.buildSystemFiles.isEmpty {
                     formatter.printKV("Build System Files", inspection.buildSystemFiles.joined(separator: ", "))

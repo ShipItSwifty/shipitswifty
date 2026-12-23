@@ -15,7 +15,7 @@ import MobileCore
 public struct AISessionBuilder: Sendable {
 
     /// The current contract version. Increment on breaking `AISessionPayload` changes.
-    public static let contractVersion = "1"
+    public static let contractVersion = "2"
 
     public init() {}
 
@@ -28,12 +28,15 @@ public struct AISessionBuilder: Sendable {
     ///   - platform: Target platform. Defaults to `.ios`. When `.android`, the agent prompt and
     ///     secret descriptors are adapted for the Android/Google Play workflow.
     ///   - customActions: User-defined composite actions declared in `Shipfile.custom_actions`.
+    ///   - undecidedPlatform: Set when `platform` is only a guess (`.both` or `.unknown`). The payload then asks
+    ///     for the platform in `ambiguities` before anything else.
     public func build(
         goal: SuggestionGoal,
         inspection: ProjectInspection,
         hasExistingShipfile: Bool,
         platform: Platform = .ios,
-        customActions: [String: CustomActionConfig] = [:]
+        customActions: [String: CustomActionConfig] = [:],
+        undecidedPlatform: PlatformDetection.Finding? = nil
     ) -> AISessionPayload {
         let suggestion = ShipfileSuggester().suggest(goal: goal, platform: platform, from: inspection)
         let app = inspection.suggestedAppConfig
@@ -58,7 +61,9 @@ public struct AISessionBuilder: Sendable {
         } else {
             appConfig = buildInferredConfig(app: app, inspection: inspection, goal: goal, platform: platform)
         }
-        let ambiguities = buildAmbiguities(inspection: inspection, platform: platform)
+        // A package test workflow runs on the host, so there is no platform to choose.
+        let platformQuestion = package == nil ? buildPlatformAmbiguity(undecidedPlatform, goal: goal, assumed: platform) : nil
+        let ambiguities = [platformQuestion].compactMap { $0 } + buildAmbiguities(inspection: inspection, platform: platform)
         let requiredSecrets = buildSecretDescriptors(for: goal, platform: platform)
         let readiness =
             package != nil
@@ -84,7 +89,7 @@ public struct AISessionBuilder: Sendable {
                 ambiguities: ambiguities,
                 platform: platform
             )
-        let agentPrompt =
+        let goalPrompt =
             if let package {
                 buildSwiftPackagePrompt(
                     package: package, readiness: readiness,
@@ -100,6 +105,7 @@ public struct AISessionBuilder: Sendable {
                     customActions: customActions
                 )
             }
+        let agentPrompt = [platformQuestion.map { "\($0.message)\n\n" }, goalPrompt].compactMap { $0 }.joined()
         let nextQuestion =
             package != nil && suggestion.missingValues.isEmpty && ambiguities.isEmpty
             ? nil
@@ -376,6 +382,23 @@ public struct AISessionBuilder: Sendable {
     }
 
     // MARK: - Ambiguities
+
+    private func buildPlatformAmbiguity(
+        _ finding: PlatformDetection.Finding?, goal: SuggestionGoal, assumed: Platform
+    ) -> AmbiguityFlag? {
+        let reason: String
+        switch finding {
+        case .both: reason = "This project targets both iOS and Android."
+        case .unknown: reason = "No project files identify the target platform."
+        case .ios, .android, nil: return nil
+        }
+        return AmbiguityFlag(
+            field: "platform",
+            options: [.string(Platform.ios.rawValue), .string(Platform.android.rawValue)],
+            message:
+                "\(reason) Everything here assumes \(assumed.rawValue) until the user chooses; then rerun "
+                + "`shipit ai session --goal \(goal.rawValue) --platform <ios|android>`.")
+    }
 
     private func buildAmbiguities(inspection: ProjectInspection, platform: Platform) -> [AmbiguityFlag] {
         switch platform {

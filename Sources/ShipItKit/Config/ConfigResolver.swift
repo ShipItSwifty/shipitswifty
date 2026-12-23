@@ -99,6 +99,19 @@ public struct ConfigResolver: Sendable {
         self.shell = shell
     }
 
+    /// The platform `resolve` would pick, with its source, for commands that run before or without a config.
+    ///
+    /// - Parameters:
+    ///   - cliPlatform: The `--platform` value, if given.
+    ///   - shipfilePath: The Shipfile to read `platform:` from. A missing or unreadable file is ignored.
+    ///   - projectRoot: The directory to detect from when nothing declares a platform.
+    public func platformSelection(
+        cliPlatform: Platform?, shipfilePath: String, projectRoot: String
+    ) async -> PlatformSelection {
+        let shipfile = try? await loadShipfile(from: shipfilePath).shipfile
+        return resolvePlatform(cliPlatform: cliPlatform, shipfile: shipfile, detectionRoot: projectRoot)
+    }
+
     /// Resolve and merge all configuration sources into a `ResolvedConfig`.
     ///
     /// - Parameters:
@@ -121,10 +134,11 @@ public struct ConfigResolver: Sendable {
             } ?? "."
 
         // Resolve platform: CLI flag > Shipfile > SHIPIT_PLATFORM env var > auto-detect from project files
-        let (platform, platformSource) = resolvePlatform(cliOptions: cliOptions, shipfile: shipfile, detectionRoot: projectRoot)
+        let selection = resolvePlatform(cliPlatform: cliOptions.platform, shipfile: shipfile, detectionRoot: projectRoot)
+        let platform = selection.platform
         // Say where it came from: a package-only Shipfile has no platform and gets the iOS default, which only
         // matters to app actions.
-        logger.info("Resolved platform: \(platform.rawValue) (\(platformSource))")
+        logger.info("Resolved platform: \(platform.rawValue) (\(selection.sourceDescription))")
 
         // Resolve build system per platform: env var > Shipfile ios.build_system / android.build_system >
         // auto-detect from project files > .native.
@@ -384,42 +398,17 @@ public struct ConfigResolver: Sendable {
     ///
     /// Priority: CLI flag > Shipfile > `SHIPIT_PLATFORM` env var > auto-detect from project files.
     private func resolvePlatform(
-        cliOptions: CLIOptions, shipfile: Shipfile?, detectionRoot: String
-    ) -> (platform: Platform, source: String) {
-        // 1. CLI flag (highest priority)
-        if let platform = cliOptions.platform { return (platform, "--platform") }
-
-        // 2. Shipfile value
-        if let platform = shipfile?.platform { return (platform, "Shipfile") }
-
-        // 3. Environment variable
+        cliPlatform: Platform?, shipfile: Shipfile?, detectionRoot: String
+    ) -> PlatformSelection {
+        if let cliPlatform { return PlatformSelection(platform: cliPlatform, source: .flag) }
+        if let platform = shipfile?.platform { return PlatformSelection(platform: platform, source: .shipfile) }
         if let rawValue = environment.platform,
             let platform = Platform(rawValue: rawValue.lowercased())
         {
-            return (platform, "SHIPIT_PLATFORM")
+            return PlatformSelection(platform: platform, source: .environment)
         }
-
-        // 4. Auto-detect from file system
-        let fm = FileManager.default
-        let root = URL(fileURLWithPath: detectionRoot)
-        if fm.fileExists(atPath: root.appendingPathComponent("gradlew").path)
-            || fm.fileExists(atPath: root.appendingPathComponent("build.gradle.kts").path)
-            || fm.fileExists(atPath: root.appendingPathComponent("build.gradle").path)
-        {
-            return (.android, "detected Gradle project")
-        }
-
-        // Look for .xcworkspace or .xcodeproj in the resolved project root
-        if let items = try? fm.contentsOfDirectory(atPath: root.path) {
-            for item in items {
-                if item.hasSuffix(".xcworkspace") || item.hasSuffix(".xcodeproj") {
-                    return (.ios, "detected Xcode project")
-                }
-            }
-        }
-
-        // 5. Default to iOS (existing behaviour)
-        return (.ios, "default")
+        let detection = PlatformDetection.detect(in: detectionRoot)
+        return PlatformSelection(platform: detection.assumedPlatform, source: .detection(detection))
     }
 
     /// Resolves the build system for a given target platform.

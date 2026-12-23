@@ -26,7 +26,8 @@ public struct ProjectInspector: Sendable {
         let suggestedAppConfig = suggestedAppConfig(from: preferredContainer, schemes: schemes)
         let gradleFiles = discoverGradleFiles(fileManager: fileManager)
         let suggestedAndroidPackageName = suggestedAndroidPackageName(fileManager: fileManager)
-        let detectedPlatform: Platform = !gradleFiles.isEmpty ? .android : (containers.isEmpty ? .ios : .ios)
+        let platformDetection = PlatformDetection.detect(in: rootPath, fileManager: fileManager)
+        let detectedPlatform = platformDetection.assumedPlatform
         let detectedBuildSystem = FrameworkDetector.detect(in: rootPath, fileManager: fileManager)
         let buildSystemFiles = discoverBuildSystemFiles(
             for: detectedBuildSystem, fileManager: fileManager)
@@ -73,6 +74,7 @@ public struct ProjectInspector: Sendable {
             warnings: warnings,
             suggestedAndroidPackageName: suggestedAndroidPackageName,
             detectedPlatform: detectedPlatform,
+            platformFinding: platformDetection.finding,
             gradleFiles: gradleFiles,
             detectedBuildSystem: detectedBuildSystem,
             buildSystemFiles: buildSystemFiles,

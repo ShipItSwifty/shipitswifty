@@ -377,9 +377,11 @@ public struct ProjectInspection: Codable, Sendable, Hashable {
     public let warnings: [String]
     /// Best-effort inferred Android package name from Gradle or AndroidManifest.xml.
     public let suggestedAndroidPackageName: String?
-    /// Auto-detected platform based on project file presence. `.android` when `gradlew` or
-    /// `build.gradle.kts` is found; `.ios` when `.xcworkspace`/`.xcodeproj` is found; defaults to `.ios`.
+    /// The platform to proceed with according to ``PlatformDetection``. Check ``platformFinding`` before
+    /// presenting it as detected.
     public let detectedPlatform: Platform
+    /// Whether the files identify one platform, both, or none.
+    public let platformFinding: PlatformDetection.Finding
     /// Gradle-related files found under the root path (e.g. `gradlew`, `build.gradle.kts`).
     public let gradleFiles: [String]
     /// Auto-detected cross-platform build system driving the project, or `nil` for native projects.
@@ -404,6 +406,7 @@ public struct ProjectInspection: Codable, Sendable, Hashable {
         warnings: [String],
         suggestedAndroidPackageName: String? = nil,
         detectedPlatform: Platform = .ios,
+        platformFinding: PlatformDetection.Finding? = nil,
         gradleFiles: [String] = [],
         detectedBuildSystem: AppFramework? = nil,
         buildSystemFiles: [String] = [],
@@ -421,6 +424,7 @@ public struct ProjectInspection: Codable, Sendable, Hashable {
         self.warnings = warnings
         self.suggestedAndroidPackageName = suggestedAndroidPackageName
         self.detectedPlatform = detectedPlatform
+        self.platformFinding = platformFinding ?? (detectedPlatform == .android ? .android : .ios)
         self.gradleFiles = gradleFiles
         self.detectedBuildSystem = detectedBuildSystem
         self.buildSystemFiles = buildSystemFiles

@@ -18,8 +18,13 @@ struct SuggestConfigCommand: AsyncParsableCommand {
 
     func run() async throws {
         let inspection = try await ProjectInspector(rootPath: path).inspect()
-        let platform = global.platform ?? inspection.detectedPlatform
+        let selection = await selectPlatform(
+            explicit: global.platform,
+            shipfilePath: URL(fileURLWithPath: path).appendingPathComponent(global.shipfile).path,
+            projectRoot: path)
+        let platform = selection.platform
         let suggestion = ShipfileSuggester().suggest(goal: goal, platform: platform, from: inspection)
+            .addingPlatformWarning(selection.warning)
 
         switch global.output {
         case .json:
