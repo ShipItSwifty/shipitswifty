@@ -144,7 +144,7 @@ Run static validation against an AAB before uploading:
 shipit validate bundle --aab ./app/build/outputs/bundle/release/app-release.aab
 ```
 
-This checks `packageName`, `versionCode` monotonicity, signing block, and manifest sanity. See <doc:Validation>.
+This checks the file format and size, and runs `bundletool validate` on an AAB. It does not check `versionCode` or signing. See <doc:Validation>.
 
 ## Coverage
 

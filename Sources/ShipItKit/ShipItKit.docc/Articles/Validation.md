@@ -68,10 +68,11 @@ shipit validate archive --ipa ./build/export/MyApp.ipa
 
 Static validation of an Android `.aab` or APK:
 
-- Manifest packageName matches the configured `package_name`.
-- versionCode is monotonically increasing.
-- Required permissions and `applicationId` look correct.
-- Signing block present (when expected).
+- The file is a readable ZIP archive with an `.aab` or `.apk` extension.
+- The size is plausible: not under 1 KB, and within the 200 MB Google Play limit.
+- For an AAB, `bundletool validate` passes. Without `bundletool` installed, that step is skipped with an issue saying so.
+
+It does not check the package name, `versionCode` or signing.
 
 ```bash
 shipit validate bundle --aab ./build/app-release.aab
