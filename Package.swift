@@ -28,7 +28,7 @@ let package = Package(
         // Google service-account auth + Google Play Developer API client (extracted from this repo).
         // Includes the fixes through 0.1.3 for decoding draft releases in listTracks
         // and the live-verified write encoding.
-        .package(url: "https://github.com/ShipItSwifty/google-play-store-mcp.git", from: "0.5.0"),
+        .package(url: "https://github.com/ShipItSwifty/google-play-store-mcp.git", from: "0.5.1"),
         // YAML config parsing
         .package(url: "https://github.com/jpsim/Yams", from: "6.2.1"),
         // Crypto for code signing operations

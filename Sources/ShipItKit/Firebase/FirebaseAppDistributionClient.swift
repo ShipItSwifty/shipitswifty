@@ -264,10 +264,12 @@ public struct FirebaseAppDistributionClient: Sendable {
     // MARK: - HTTP Primitives
 
     private func resolveToken() async throws -> String {
-        if let provider = tokenProvider {
-            return try await provider()
+        try await mappingGoogleErrors {
+            if let provider = tokenProvider {
+                return try await provider()
+            }
+            return try await jwtGenerator.cachedOrNewToken()
         }
-        return try await jwtGenerator.cachedOrNewToken()
     }
 
     private func get<T: Decodable>(_ path: String) async throws -> T {

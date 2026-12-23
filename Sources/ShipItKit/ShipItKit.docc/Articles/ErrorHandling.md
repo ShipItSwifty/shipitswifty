@@ -10,13 +10,13 @@ ShipItKit uses a single error enum, ``ShipItError``, for every failure surface. 
 
 | Exit | Cases | Domain |
 |---|---|---|
-| **2** | `invalidConfiguration`, `duplicateAction`, `missingTool` | Configuration / general |
+| **2** | `invalidConfiguration`, `unfinishedPlayRelease`, `duplicateAction`, `missingTool` | Configuration / general |
 | **10** | `buildFailed` | Build |
 | **11** | `testFailed` | Test |
 | **12** | `archiveFailed` | Archive / export |
 | **13** | `lintFailed` | Lint / formatting |
 | **20** | `signingResourceNotFound`, `keychainError` | Code signing |
-| **30** | `apiError`, `jwtGenerationFailed`, `uploadFailed` | App Store Connect / Google Play |
+| **30** | `apiError`, `apiDecodingFailed`, `jwtGenerationFailed`, `uploadFailed` | App Store Connect / Google Play |
 | **40** | `screenshotCaptureFailed` | Screenshots |
 | **50** | `precheckFailed`, `validateArchiveFailed` | Metadata / archive validation |
 

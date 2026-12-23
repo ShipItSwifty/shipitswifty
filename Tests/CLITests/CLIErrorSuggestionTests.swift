@@ -60,6 +60,14 @@ struct CLIErrorSuggestionTests {
         #expect(suggestions.contains { $0.contains("absolute path") })
     }
 
+    @Test("An unfinished Play release suggests finishing it or replacing it")
+    func unfinishedPlayReleaseSuggestions() {
+        let suggestions = errorSuggestions(for: .unfinishedPlayRelease(track: "internal", reason: "halted release"))
+
+        #expect(suggestions.contains { $0.contains("Play Console") })
+        #expect(suggestions.contains { $0.contains("--replace-unfinished-release") })
+    }
+
     @Test("JWT generation failure suggests ASC credential checks")
     func jwtGenerationSuggestions() {
         let suggestions = errorSuggestions(
