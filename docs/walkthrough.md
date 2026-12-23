@@ -485,7 +485,7 @@ swift run shipit validate metadata
 swift run shipit validate archive --archive-path ./build/MyApp.xcarchive
 
 # Validate an Android AAB/APK bundle
-swift run shipit validate bundle --bundle ./build/app-release.aab
+swift run shipit validate bundle --aab ./build/app-release.aab
 
 # Run all validation stages
 swift run shipit validate all

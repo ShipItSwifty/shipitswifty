@@ -1,2 +1,2 @@
 shipit validate bundle \
-  --bundle ./app/build/outputs/bundle/release/app-release.aab
+  --aab ./app/build/outputs/bundle/release/app-release.aab

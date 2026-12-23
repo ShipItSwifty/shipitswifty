@@ -22,17 +22,13 @@ cover the new errors in `mappingASCErrors`, and document recovery.
 
 Whether `limit=1` picks the wrong version for an app with several versions is not verified.
 
-### Play tracks (`google-play-store-mcp`)
-
-`play-store` stops at a draft, staged or halted release unless told to replace it. What `setTrack` does to
-the releases it omits is still not verified against Google Play.
-
 ## Deferred
 
 Real but small or unproven. Pick one up when the trigger applies.
 
 | Item | Current state | Trigger |
 | --- | --- | --- |
+| Play releases omitted from a track update | `play-store` stops at a draft, staged or halted release unless told to replace it. What `setTrack` does to the releases it omits is not verified against Google Play | A Play test app to verify against |
 | Reuse `FlutterBuilder` from `mobile-kits` | `Build` and `Archive` call `Flutter` directly and return conventional paths | Output and option parity verified on a real Flutter project |
 | Process inspection in `MobileDevices` | `SimulatorLease` runs `ps` itself | Upstream work on device claims |
 | Git and version-probe wrappers | `GitCLI` and `DoctorCommand` build commands by hand | A wrapper product exists for them |

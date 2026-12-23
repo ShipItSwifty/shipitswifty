@@ -170,8 +170,12 @@ struct TestWorkflowTests {
 
     @Test(
         "A destination xcodebuild stops listing is retried once, but only after tests have run on it",
-        arguments: [true, false])
-    func missingDestination(ranBefore: Bool) async throws {
+        arguments: [true, false],
+        [
+            "Unable to find a device matching the provided destination specifier:",
+            "Unable to find a destination matching the provided destination specifier:",
+        ])
+    func missingDestination(ranBefore: Bool, message: String) async throws {
         let scratch = try TemporaryDirectory()
         defer { try? scratch.remove() }
         let testCount = Mutex(0)
@@ -186,7 +190,7 @@ struct TestWorkflowTests {
                 if count == missing {
                     return .init(
                         stdout: "",
-                        stderr: "xcodebuild: error: Unable to find a device matching the provided destination specifier:",
+                        stderr: "xcodebuild: error: \(message)",
                         exitCode: 70)
                 }
                 writeResultBundle(for: args)

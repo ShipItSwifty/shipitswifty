@@ -138,6 +138,9 @@ shipit play-store --platform android --track internal
 shipit play-store --platform android --track production --rollout 0.1
 ```
 
+A staged release stays unfinished until you complete it in Play Console, so the next `play-store` upload to
+that track stops unless you pass `--replace-unfinished-release` (`replace_unfinished_release: true` on the step).
+
 ## Platform auto-detection
 
 When `--platform` is omitted, ShipItSwifty checks the current directory:

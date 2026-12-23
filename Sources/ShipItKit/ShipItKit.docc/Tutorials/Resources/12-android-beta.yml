@@ -16,6 +16,5 @@ workflows:
     - action: play-store
       options:
         track: internal
-        rollout_fraction: 1.0
         release_notes:
           en-US: "Bug fixes and stability improvements."

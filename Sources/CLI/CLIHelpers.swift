@@ -485,7 +485,7 @@ private func invalidConfigurationSuggestions(for reason: String) -> [String] {
 
     if normalizedReason.contains("has a release that is not completed") {
         return [
-            "Finish, halt or delete that release in Play Console, then upload again.",
+            "Finish or delete that release in Play Console, then upload again. Halting it is not enough.",
             "To upload anyway, pass --replace-unfinished-release or set replace_unfinished_release: true on the step.",
         ]
     }

@@ -389,6 +389,9 @@ The `test` action is configured inline in a workflow step. It does **not** have 
 
 `retry_on_failure`, `rerun_failed_tests`, and `infrastructure_retry` solve different problems. Use `retry_on_failure` for xcodebuild's built-in one-pass iOS retry behavior. Use `rerun_failed_tests` when you want ShipIt to collect the initial failures, rerun those specific tests (up to `max_attempts` total attempts, stopping early on recovery), and emit flaky/persistent failure information in `TestRunReport`. Use `infrastructure_retry` for whole-run failures such as simulator launch crashes, Android emulator disconnects, Flutter tool crashes, or JS worker failures.
 
+Native iOS also has one retry that needs no setting: when `xcodebuild` can no longer find a destination that
+already ran tests in this run, the same attempt is repeated once after 30 seconds.
+
 Every test run writes a `TestRunReport` (schema version 2) that separates three things: the `runner` (the tool that ran the tests), the `buildSystem` (how the project is built) and `destinations` (where the tests ran: `platform`, `kind`, `name`, `scope`). Each test points at one destination by `destinationID` and carries `attempts`; a test that failed and then passed has `attempts > 1` and is counted as flaky. Each attempt keeps its logs and native artifacts under `build/test-runs/`, with a `command.json` recording the exact command and its duration; the report's `buildSeconds` and per-attempt `durationSeconds` / `overhead_seconds` show where the time went. See the Test Workflows and Test Results articles in the DocC documentation.
 
 `shipit generate` enables this retry policy on generated test steps by default; interactive generation lets users opt out. `shipit ai session` preserves that default in its prompt rather than asking agents to recreate it.
@@ -701,16 +704,18 @@ Platform-specific Android configuration. These values are merged on top of share
 | `keystore_password` | string | — | `ANDROID_KEYSTORE_PASSWORD` | Keystore password |
 | `keystore_alias` | string | — | `ANDROID_KEY_ALIAS` | Key alias in the keystore |
 | `key_password` | string | — | `ANDROID_KEY_PASSWORD` | Key password |
-| `rollout_fraction` | float | — | — | Staged rollout fraction, greater than 0 and less than 1 (Play rejects 0 and 1; omit for a full rollout). A `play-store` step's own `rollout_fraction` option overrides it, and the `play-store` CLI inherits it when `--rollout` is omitted. `shipit validate yml` and `--dry-run` both reject an out-of-range value |
+| `rollout_fraction` | float | — | — | Staged rollout fraction, greater than 0 and less than 1 (Play rejects 0 and 1; omit for a full rollout). A `play-store` step's own `rollout_fraction` option overrides it, and the `play-store` CLI inherits it when `--rollout` is omitted. `shipit validate yml` and `--dry-run` both reject an out-of-range value. A staged release stays unfinished until it is completed in Play Console, so the next upload to that track [stops](#unfinished-releases-on-the-track) |
 | `gradle_properties` | map | `{}` | — | Extra `-P key=value` properties passed to Gradle |
 | `gradlew_path` | string | — | `SHIPIT_ANDROID__GRADLEW_PATH` | Explicit path to the `gradlew` script (auto-detected when omitted) |
 | `gradle_project_dir` | string | Shipfile directory | `SHIPIT_ANDROID__GRADLE_PROJECT_DIR` | Directory containing the Gradle root project |
 | `gradle_flags` | array | `[]` | — | Extra Gradle flags such as `--configuration-cache` or `--stacktrace` |
 
-### Which artifact `play-store` and `validate_bundle` use
+### Unfinished releases on the track
 
 A `play-store` upload stops when the track has a draft, staged or halted release, because the new release is
 sent in its place. Set `replace_unfinished_release: true` on the step to upload anyway.
+
+### Which artifact `play-store` and `validate_bundle` use
 
 `aab_path` and `apk_path` are mutually exclusive on `play-store`; a relative path resolves against the
 working directory. Without either:

@@ -59,7 +59,9 @@ public enum AISkillsCatalog {
                `shipit play-store --aab app-release.aab --track internal --dry-run --output json`.
             5. Read back what the previews report: the artifact source, the track, and the rollout
                fraction. Confirm the artifact is the one you intend to ship. A rollout fraction is
-               greater than 0 and less than 1; leave it out for a full rollout.
+               greater than 0 and less than 1; leave it out for a full rollout. The Play preview does not
+               read the track: a real upload stops (exit 2) at a draft, staged or halted release. If it
+               exits 30 with an unknown commit outcome, check Play Console before uploading again.
             6. Stop here and report what you found. Run the real push, upload or submission only when
                the user asked you to publish.
 

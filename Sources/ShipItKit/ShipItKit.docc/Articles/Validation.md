@@ -74,7 +74,7 @@ Static validation of an Android `.aab` or APK:
 - Signing block present (when expected).
 
 ```bash
-shipit validate bundle --bundle ./build/app-release.aab
+shipit validate bundle --aab ./build/app-release.aab
 shipit validate bundle --apk ./build/app-release.apk
 ```
 
@@ -99,7 +99,7 @@ For Android pipelines:
 
 ```bash
 shipit validate yml
-shipit validate bundle --bundle ./app/build/outputs/bundle/release/app-release.aab
+shipit validate bundle --aab ./app/build/outputs/bundle/release/app-release.aab
 ```
 
 ## See also

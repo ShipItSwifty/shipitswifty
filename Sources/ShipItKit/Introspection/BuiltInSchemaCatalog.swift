@@ -1764,6 +1764,10 @@ public enum BuiltInSchemaCatalog {
                     "Staged rollout fraction, greater than 0 and less than 1 (for example 0.1). Omit for a full rollout.",
                 example: .double(0.1)),
             .string(
+                "release_name",
+                description: "Release name shown in the Play Console. Google Play shows the version code when omitted.",
+                example: .string("2.4.0")),
+            .string(
                 "package_name",
                 description: "Android package name. Overrides android.package_name in Shipfile.",
                 example: .string("com.example.myapp")),
