@@ -37,6 +37,7 @@ public enum AISkillsCatalog {
         testWorkflows,
         investigateTestFailures,
         storeReleasePreflight,
+        flutterSetup,
     ]
 
     public static func skill(id: String) -> AISkill? {
@@ -130,6 +131,32 @@ public enum AISkillsCatalog {
             """
     )
 
+    private static let flutterSetup = AISkill(
+        id: "flutter-setup",
+        title: "Set up a Flutter project",
+        summary: "Generate one Shipfile per platform, then check, test and build without credentials.",
+        content: """
+            # Set up a Flutter project
+
+            1. Run every `shipit` command from the directory holding `pubspec.yaml`, not from `android/`
+               or `ios/`. A Flutter project targets both platforms, so always say which one you mean.
+            2. Check the toolchain: `flutter doctor`, then `flutter pub get`.
+            3. Generate one Shipfile per platform: `shipit generate --goal local --platform android
+               --non-interactive`, move `Shipfile.yml` to `Shipfile.android.yml`, then repeat with
+               `--platform ios` for `Shipfile.ios.yml`. Each run targets one platform.
+            4. Check it: `shipit validate yml --shipfile Shipfile.android.yml`. On macOS, also run
+               `shipit doctor --shipfile Shipfile.android.yml`.
+            5. Preview, then run: `shipit run local --shipfile Shipfile.android.yml --dry-run`, then the
+               same without `--dry-run`. It runs `flutter analyze`, `flutter test` and a release build.
+            6. The version comes from `version: X.Y.Z+B` in `pubspec.yaml`
+               (`versioning.source: pubspec`). Do not version the native projects directly.
+            7. Release signing and uploads need the user's credentials. Stop and report before any
+               `testflight` or `play-store` step unless the user asked you to publish.
+
+            Full detail: docs/flutter-quickstart.md
+            """
+    )
+
     private static let reactNativeSetup = AISkill(
         id: "react-native-setup",
         title: "Set up a React Native or Expo project",
@@ -142,8 +169,7 @@ public enum AISkillsCatalog {
                `package.json`, which only exists there.
             2. Generate one Shipfile per platform: `shipit generate --goal beta --platform
                android --non-interactive`, then again with `--platform ios` into a
-               differently-named file (e.g. `Shipfile.ios.yml`). A single Shipfile resolves
-               only one platform.
+               differently-named file (e.g. `Shipfile.ios.yml`). Each run targets one platform.
             3. Do not set `android.gradle_project_dir` — its RN-aware default already resolves
                to `./android` relative to the Shipfile. Setting it does not relocate where
                Gradle looks for `settings.gradle`; it only selects which `gradlew` script runs.

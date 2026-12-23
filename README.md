@@ -86,6 +86,7 @@ AndroidCLI support is opt-in for workflows and complements the existing Gradle/A
 | [GitHub Action](actions/test/README.md) | Build once, test on many simulators, retries, summary, annotations, issues |
 | [Android quickstart](docs/android-quickstart.md) | Android-specific setup |
 | [React Native quickstart](docs/react-native-quickstart.md) | React Native / Expo setup |
+| [Flutter quickstart](docs/flutter-quickstart.md) | Flutter setup, checks and builds |
 | [KMP quickstart](docs/kmp-quickstart.md) | Kotlin Multiplatform setup |
 | [Plugin development](docs/plugin-development.md) | Writing custom actions |
 | [Security](docs/security.md) | Secrets management, threat mitigations |

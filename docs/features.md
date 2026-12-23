@@ -26,8 +26,8 @@ This document covers the planned feature surface, current v1 scope, the long-ter
 | **Project inspection** | `shipit inspect project --output json` discovers workspaces, projects, schemes, `.xctestplan` files, bundle IDs, team IDs, and related release files |
 | **Guided Shipfile generation** | `shipit generate --goal <local\|beta\|release>` inspects iOS/Android project files, confirms inferred values, writes `Shipfile.yml`, and offers to run `doctor`. Generated test steps enable `infrastructure_retry: { max_attempts: 3, initial_delay_seconds: 2, max_delay_seconds: 30 }` by default; interactive generation lets the user opt out. A single detected iOS `.xctestplan` is selected automatically; multiple plans are surfaced for confirmation. For `--goal release`, the generated workflow includes a commit/tag/push tail (`v{{version}}`, gated by `when: "{{version_changed}}"`); generate offers to drive the bump from CI via `${RELEASE_BUMP}` and prints the CI prerequisites (full-history checkout, write permission, git identity). For Android signing, guides keystore discovery (detects existing env vars or `.env` values), prompts for missing credentials, and offers three persistence options: `.env` file (recommended for local dev), shell profile (~/.zshrc), or manual export. When writing `.env`, uses `${VAR_NAME}` references for values already set in the environment — only inlines literals for user-provided values. |
 | **Config suggestion** | `shipit suggest-config --goal <local\|beta\|release>` produces a YAML draft plus missing-value hints without writing it |
-| **AI session** | `shipit ai session --goal <local\|beta\|release>` returns a **versioned, stable JSON contract** (v1) containing inferred config with confidence + provenance, secret descriptors, ambiguity flags, readiness diagnosis, next deterministic action, agent system prompt, and the single best follow-up question to ask the user. The prompt preserves the generated infrastructure-retry default and tells agents how to use a detected iOS test plan or ask about multiple plans. Also available under `shipit ai`: `shipit ai prompt` (just the `agentPrompt` field) and `shipit ai instructions` (ShipItSwifty's own operating guidance for agents, no project inspection required). |
-| **AI skills (playbooks)** | `shipit ai skills list` / `shipit ai skills show <id>` print a small, built-in catalog of task-oriented agent playbooks (`react-native-setup`, `firebase-distribution`, `migrate-from-fastlane`, `kmp-dual-platform`, `custom-actions`, `test-workflows`, `investigate-test-failures`, `store-release-preflight`) — short, curated "how to do X" guides distinct from the full reference docs, defined in `AISkillsCatalog.swift`. Fixed and in-binary; not an installable package registry. |
+| **AI session** | `shipit ai session --goal <local\|beta\|release>` returns a **versioned, stable JSON contract** (v2) containing inferred config with confidence + provenance, secret descriptors, ambiguity flags, readiness diagnosis, next deterministic action, agent system prompt, and the single best follow-up question to ask the user. The prompt preserves the generated infrastructure-retry default and tells agents how to use a detected iOS test plan or ask about multiple plans. Also available under `shipit ai`: `shipit ai prompt` (just the `agentPrompt` field) and `shipit ai instructions` (ShipItSwifty's own operating guidance for agents, no project inspection required). |
+| **AI skills (playbooks)** | `shipit ai skills list` / `shipit ai skills show <id>` print a small, built-in catalog of task-oriented agent playbooks (`react-native-setup`, `firebase-distribution`, `migrate-from-fastlane`, `kmp-dual-platform`, `custom-actions`, `test-workflows`, `investigate-test-failures`, `store-release-preflight`, `flutter-setup`) — short, curated "how to do X" guides distinct from the full reference docs, defined in `AISkillsCatalog.swift`. Fixed and in-binary; not an installable package registry. |
 | **Validation** | `shipit validate` (default: yml) checks YAML parsing, top-level schema, workflow action options, and common semantic mistakes. `shipit validate metadata` runs precheck rules over every store text field (`--fail-on-warnings` fails on warnings too; its JSON output lists violations then warnings). `shipit validate archive` validates xcarchive / ipa bundle readiness for upload. `shipit validate bundle` validates Android AAB/APK bundles via `bundletool validate`; when no explicit `aab_path` / `apk_path` is provided it validates the artifact an earlier `archive` or `build` step of the same workflow run reported, else the conventional native Gradle, Flutter, or React Native output. `shipit validate all` runs all stages. |
 
 ### Environment and credential management
@@ -219,7 +219,7 @@ For iOS projects that use spec-driven project tools (XcodeGen, Tuist, etc.), Shi
 
 ## Android support (v1)
 
-Android support ships in v1 alongside iOS. Platform is auto-detected from project files (`gradlew` → Android, `*.xcworkspace`/`*.xcodeproj` → iOS) or set explicitly with `--platform android`.
+Android support ships in v1 alongside iOS. Platform is [auto-detected from project files](#platform-aware-commands) or set explicitly with `--platform android`.
 
 ### Android actions
 
@@ -262,10 +262,11 @@ workflows:
 
 ### Platform-aware commands
 
-All commands accept `--platform ios|android`. When omitted, the platform is auto-detected:
-- `gradlew` or `build.gradle.kts` in the root → `.android`
-- `*.xcworkspace` or `*.xcodeproj` in the root → `.ios`
-- Default → `.ios`
+All commands accept `--platform ios|android`. When omitted, the platform comes from the Shipfile's `platform:`,
+then `SHIPIT_PLATFORM`, then [platform detection](configuration-reference.md#platform-detection). When the files
+point at both platforms or neither, the platform is a guess and is reported as one: `generate` asks (or warns when it
+cannot), `suggest-config` and `doctor` warn, `inspect` shows the finding, and `ai session` puts `platform` first in
+`ambiguities`.
 
 AI session is also platform-aware: `shipit ai session --goal beta --platform android` returns an Android-specific agent prompt and secret descriptors for Google Play service accounts.
 

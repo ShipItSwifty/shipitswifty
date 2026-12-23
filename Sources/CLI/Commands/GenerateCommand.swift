@@ -58,10 +58,14 @@ struct GenerateCommand: AsyncParsableCommand {
         let formatter = makeHumanFormatter(global: global)
         let inspection = try await inspectProject()
         let outputPath = resolvedOutputPath()
+        // `--platform`, the Shipfile being replaced and SHIPIT_PLATFORM settle the platform before detection does.
+        let selection = await selectPlatform(explicit: global.platform, shipfilePath: outputPath, projectRoot: path)
+        let declared: Platform? = if case .detection = selection.source { nil } else { selection.platform }
         if global.dryRun, global.output == .json {
-            let focus = resolvedNonInteractivePlatformFocus(from: inspection)
+            let focus = resolvedNonInteractivePlatformFocus(from: inspection, declared: declared)
             let platform = focus.platform ?? inspection.detectedPlatform
             let suggestion = ShipfileSuggester().suggest(goal: goal, platform: platform, from: inspection)
+                .addingPlatformWarning(selection.warning)
             try outputDryRun(
                 action: "generate",
                 message: "Would generate Shipfile at '\(outputPath)'",
@@ -70,15 +74,23 @@ struct GenerateCommand: AsyncParsableCommand {
                     "goal": .string(goal.rawValue),
                     "platform": .string(platform.rawValue),
                     "yaml": .string(suggestion.yaml),
+                    "warnings": .array(suggestion.warnings.map(JSONValue.string)),
                 ],
                 global: global
             )
             return
         }
 
-        let focus = try resolvePlatformFocus(from: inspection, formatter: formatter)
+        let focus = try resolvePlatformFocus(from: inspection, declared: declared, formatter: formatter)
         let platform = focus.platform ?? inspection.detectedPlatform
-        let suggestion = ShipfileSuggester().suggest(goal: goal, platform: platform, from: inspection)
+        var suggestion = ShipfileSuggester().suggest(goal: goal, platform: platform, from: inspection)
+        // An interactive run asks which platform to use, so only an unprompted one has to say it guessed.
+        if nonInteractive || !isInteractiveTerminal {
+            suggestion = suggestion.addingPlatformWarning(selection.warning)
+            if global.output == .human, suggestion.kind != .swiftPackage, let warning = selection.warning {
+                formatter.printWarning(warning)
+            }
+        }
 
         if global.dryRun {
             try outputDryRun(
@@ -89,6 +101,7 @@ struct GenerateCommand: AsyncParsableCommand {
                     "goal": .string(goal.rawValue),
                     "platform": .string(platform.rawValue),
                     "yaml": .string(suggestion.yaml),
+                    "warnings": .array(suggestion.warnings.map(JSONValue.string)),
                 ],
                 global: global
             )
@@ -151,40 +164,46 @@ struct GenerateCommand: AsyncParsableCommand {
         }
     }
 
-    private func resolvedNonInteractivePlatformFocus(from inspection: ProjectInspection) -> PlatformFocus {
-        if let platform = global.platform {
-            return platform == .ios ? .ios : .android
+    func resolvedNonInteractivePlatformFocus(from inspection: ProjectInspection, declared: Platform?) -> PlatformFocus {
+        if let declared {
+            return declared == .ios ? .ios : .android
         }
-        if inspection.detectedBuildSystem == .reactNative || inspection.detectedBuildSystem == .flutter {
+        if inspection.detectedBuildSystem == .reactNative || inspection.detectedBuildSystem == .flutter,
+            inspection.platformFinding == .both
+        {
             return .both
         }
         return inspection.detectedPlatform == .ios ? .ios : .android
     }
 
     private func resolvePlatformFocus(
-        from inspection: ProjectInspection, formatter: HumanFormatter
+        from inspection: ProjectInspection, declared: Platform?, formatter: HumanFormatter
     ) throws
         -> PlatformFocus
     {
-        if let platform = global.platform {
-            return platform == .ios ? .ios : .android
+        if let declared {
+            return declared == .ios ? .ios : .android
         }
 
-        if inspection.detectedBuildSystem == .reactNative || inspection.detectedBuildSystem == .flutter {
-            guard !nonInteractive else { return .both }
+        let isCrossPlatform = inspection.detectedBuildSystem == .reactNative || inspection.detectedBuildSystem == .flutter
+        guard !nonInteractive else { return resolvedNonInteractivePlatformFocus(from: inspection, declared: nil) }
 
+        if isCrossPlatform, inspection.platformFinding == .both {
             formatter.printHeader("Detected Platforms")
             formatter.print("This project supports both iOS and Android workflows.")
             return choosePlatformFocus(defaultFocus: .both)
         }
 
-        let hasIOS = !inspection.xcodeContainers.isEmpty
-        let hasAndroid = !inspection.gradleFiles.isEmpty
-
-        if hasIOS && hasAndroid && !nonInteractive {
+        if inspection.platformFinding == .both {
             formatter.printHeader("Detected Platforms")
             formatter.print("This project appears to contain both iOS and Android files.")
             return choosePlatform(defaultFocus: .both, fallbackPlatform: inspection.detectedPlatform)
+        }
+
+        if inspection.platformFinding == .unknown, inspection.swiftPackage == nil, isInteractiveTerminal {
+            formatter.printHeader("Detected Platforms")
+            formatter.print("No project files identify the target platform.")
+            return choose("Which platform is this app for?", options: ["ios", "android"], defaultIndex: 0) == 1 ? .android : .ios
         }
 
         return inspection.detectedPlatform == .ios ? .ios : .android

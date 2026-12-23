@@ -57,6 +57,14 @@ struct DoctorCommand: AsyncParsableCommand {
             let platform = config.platform
 
             formatter.printHeader("ShipItSwifty Doctor")
+            let shipfilePath = configuredShipfilePath(from: global)
+            let selection = await selectPlatform(
+                explicit: global.platform, shipfilePath: shipfilePath,
+                projectRoot: URL(fileURLWithPath: shipfilePath).deletingLastPathComponent().path)
+            // A Swift package is checked like any project, but it has no app platform to declare.
+            if let warning = selection.warning, !selection.isPlainSwiftPackage {
+                formatter.printWarning(warning)
+            }
 
             var allPassed = true
 

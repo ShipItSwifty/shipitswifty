@@ -32,6 +32,8 @@ public struct ShipfileValidator: Sendable {
         return await validate(shipfileContents: contents, shipfilePath: absolutePath, actionDescriptors: actionDescriptors)
     }
 
+    /// Validates Shipfile text. The directory of `shipfilePath` is where the project is looked for, as it is when the
+    /// workflows run; a placeholder such as the default stands for the current directory.
     public func validate(
         shipfileContents: String, shipfilePath: String = "<generated>", actionDescriptors: [ActionDescriptor]
     ) async -> ValidationReport {
@@ -49,7 +51,7 @@ public struct ShipfileValidator: Sendable {
             )
         }
 
-        let resolvedConfig = await resolvedConfig(from: shipfileContents)
+        let resolvedConfig = await resolvedConfig(from: shipfileContents, shipfilePath: shipfilePath)
         switch resolvedConfig {
         case .failure(let error):
             issues.append(.init(severity: .error, path: "$", message: "Failed to resolve config: \(error.localizedDescription)"))
@@ -60,19 +62,11 @@ public struct ShipfileValidator: Sendable {
         }
     }
 
-    private func resolvedConfig(from shipfileContents: String) async -> Result<ResolvedConfig, Error> {
-        let temporaryPath = FileManager.default.temporaryDirectory
-            .appendingPathComponent("ShipItValidation_\(UUID().uuidString).yml")
-
+    private func resolvedConfig(from shipfileContents: String, shipfilePath: String) async -> Result<ResolvedConfig, Error> {
         do {
-            try shipfileContents.write(to: temporaryPath, atomically: true, encoding: .utf8)
-            defer { try? FileManager.default.removeItem(at: temporaryPath) }
-
-            let env = Environment(env: environment)
-            let resolver = ConfigResolver(environment: env)
-            return .success(try await resolver.resolve(shipfilePath: temporaryPath.path))
+            let resolver = ConfigResolver(environment: Environment(env: environment))
+            return .success(try await resolver.resolve(shipfileContents: shipfileContents, shipfilePath: shipfilePath))
         } catch {
-            try? FileManager.default.removeItem(at: temporaryPath)
             return .failure(error)
         }
     }

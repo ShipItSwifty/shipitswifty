@@ -110,6 +110,9 @@ How ShipIt resolves build systems and versioning, and what agents should suggest
 - Detection (`FrameworkDetector.detect(in:)`, `MobileProject`): `pubspec.yaml` with `flutter:` → Flutter;
   `package.json` with a `react-native` dependency → React Native; the KMP plugin in the root or a first-level
   module `build.gradle(.kts)`, or its plugin ID in `gradle/libs.versions.toml` → KMP; otherwise native.
+- Platform detection (`PlatformDetection.detect(in:)`) is shared by config resolution and every inspecting command;
+  `PlatformSelection` applies `--platform` > Shipfile > `SHIPIT_PLATFORM` first. Rules:
+  [configuration reference](configuration-reference.md#platform-detection). Don't add a second detector.
 - `build`, `archive`, `test` and `lint` dispatch on the framework. Later actions (`sign`, `export`, `testflight`,
   `play-store`, `upload`, `dsym`, `frame`, `screenshot`) keep platform checks and work on artifact paths.
 - KMP iOS builds run `gradlew :<shared-module>:link…Framework…` before `xcodebuild`. Defaults:

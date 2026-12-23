@@ -99,6 +99,19 @@ public struct ConfigResolver: Sendable {
         self.shell = shell
     }
 
+    /// The platform `resolve` would pick, with its source, for commands that run before or without a config.
+    ///
+    /// - Parameters:
+    ///   - cliPlatform: The `--platform` value, if given.
+    ///   - shipfilePath: The Shipfile to read `platform:` from. A missing or unreadable file is ignored.
+    ///   - projectRoot: The directory to detect from when nothing declares a platform.
+    public func platformSelection(
+        cliPlatform: Platform?, shipfilePath: String, projectRoot: String
+    ) async -> PlatformSelection {
+        let shipfile = try? await loadShipfile(from: shipfilePath).shipfile
+        return resolvePlatform(cliPlatform: cliPlatform, shipfile: shipfile, detectionRoot: projectRoot)
+    }
+
     /// Resolve and merge all configuration sources into a `ResolvedConfig`.
     ///
     /// - Parameters:
@@ -113,7 +126,20 @@ public struct ConfigResolver: Sendable {
         let resolvedPath = shipfilePath ?? "./Shipfile.yml"
         logger.info("Resolving configuration from: \(resolvedPath)")
 
-        let shipfileLoadResult = try await loadShipfile(from: resolvedPath)
+        return try await resolve(try await loadShipfile(from: resolvedPath), cliOptions: cliOptions)
+    }
+
+    /// Resolves Shipfile text already in memory as though it were the file at `shipfilePath`, so that project
+    /// detection and relative paths use that directory. Nothing is written, and the file need not exist.
+    func resolve(shipfileContents: String, shipfilePath: String) async throws -> ResolvedConfig {
+        let loaded = ShipfileLoadResult(
+            shipfile: try decodeShipfile(shipfileContents, path: shipfilePath),
+            loadedPath: URL(fileURLWithPath: shipfilePath).path
+        )
+        return try await resolve(loaded, cliOptions: CLIOptions())
+    }
+
+    private func resolve(_ shipfileLoadResult: ShipfileLoadResult, cliOptions: CLIOptions) async throws -> ResolvedConfig {
         let shipfile = shipfileLoadResult.shipfile
         let projectRoot: String =
             shipfileLoadResult.loadedPath.map {
@@ -121,10 +147,11 @@ public struct ConfigResolver: Sendable {
             } ?? "."
 
         // Resolve platform: CLI flag > Shipfile > SHIPIT_PLATFORM env var > auto-detect from project files
-        let (platform, platformSource) = resolvePlatform(cliOptions: cliOptions, shipfile: shipfile, detectionRoot: projectRoot)
+        let selection = resolvePlatform(cliPlatform: cliOptions.platform, shipfile: shipfile, detectionRoot: projectRoot)
+        let platform = selection.platform
         // Say where it came from: a package-only Shipfile has no platform and gets the iOS default, which only
         // matters to app actions.
-        logger.info("Resolved platform: \(platform.rawValue) (\(platformSource))")
+        logger.info("Resolved platform: \(platform.rawValue) (\(selection.sourceDescription))")
 
         // Resolve build system per platform: env var > Shipfile ios.build_system / android.build_system >
         // auto-detect from project files > .native.
@@ -384,42 +411,17 @@ public struct ConfigResolver: Sendable {
     ///
     /// Priority: CLI flag > Shipfile > `SHIPIT_PLATFORM` env var > auto-detect from project files.
     private func resolvePlatform(
-        cliOptions: CLIOptions, shipfile: Shipfile?, detectionRoot: String
-    ) -> (platform: Platform, source: String) {
-        // 1. CLI flag (highest priority)
-        if let platform = cliOptions.platform { return (platform, "--platform") }
-
-        // 2. Shipfile value
-        if let platform = shipfile?.platform { return (platform, "Shipfile") }
-
-        // 3. Environment variable
+        cliPlatform: Platform?, shipfile: Shipfile?, detectionRoot: String
+    ) -> PlatformSelection {
+        if let cliPlatform { return PlatformSelection(platform: cliPlatform, source: .flag) }
+        if let platform = shipfile?.platform { return PlatformSelection(platform: platform, source: .shipfile) }
         if let rawValue = environment.platform,
             let platform = Platform(rawValue: rawValue.lowercased())
         {
-            return (platform, "SHIPIT_PLATFORM")
+            return PlatformSelection(platform: platform, source: .environment)
         }
-
-        // 4. Auto-detect from file system
-        let fm = FileManager.default
-        let root = URL(fileURLWithPath: detectionRoot)
-        if fm.fileExists(atPath: root.appendingPathComponent("gradlew").path)
-            || fm.fileExists(atPath: root.appendingPathComponent("build.gradle.kts").path)
-            || fm.fileExists(atPath: root.appendingPathComponent("build.gradle").path)
-        {
-            return (.android, "detected Gradle project")
-        }
-
-        // Look for .xcworkspace or .xcodeproj in the resolved project root
-        if let items = try? fm.contentsOfDirectory(atPath: root.path) {
-            for item in items {
-                if item.hasSuffix(".xcworkspace") || item.hasSuffix(".xcodeproj") {
-                    return (.ios, "detected Xcode project")
-                }
-            }
-        }
-
-        // 5. Default to iOS (existing behaviour)
-        return (.ios, "default")
+        let detection = PlatformDetection.detect(in: detectionRoot)
+        return PlatformSelection(platform: detection.assumedPlatform, source: .detection(detection))
     }
 
     /// Resolves the build system for a given target platform.
@@ -550,19 +552,30 @@ public struct ConfigResolver: Sendable {
             return ShipfileLoadResult(shipfile: nil, loadedPath: nil)
         }
 
+        let contents: String
         do {
-            let contents = try String(contentsOf: fileURL, encoding: .utf8)
-            // Expand environment variables in the form ${VAR_NAME}
-            let expanded = expandEnvVars(in: contents)
-            let decoder = YAMLDecoder()
-            let shipfile = try decoder.decode(Shipfile.self, from: expanded)
-            logger.info("Loaded Shipfile from \(path)")
-            return ShipfileLoadResult(shipfile: shipfile, loadedPath: fileURL.path)
+            contents = try String(contentsOf: fileURL, encoding: .utf8)
         } catch {
-            logger.error("Failed to parse Shipfile at \(path): \(error.localizedDescription)")
-            throw ShipItError.invalidConfiguration(
-                reason: "Failed to parse Shipfile at \(path): \(error.localizedDescription)")
+            throw parseFailure(path: path, error: error)
         }
+        let shipfile = try decodeShipfile(contents, path: path)
+        logger.info("Loaded Shipfile from \(path)")
+        return ShipfileLoadResult(shipfile: shipfile, loadedPath: fileURL.path)
+    }
+
+    private func decodeShipfile(_ contents: String, path: String) throws -> Shipfile {
+        do {
+            // Expand environment variables in the form ${VAR_NAME}
+            return try YAMLDecoder().decode(Shipfile.self, from: expandEnvVars(in: contents))
+        } catch {
+            throw parseFailure(path: path, error: error)
+        }
+    }
+
+    private func parseFailure(path: String, error: Error) -> ShipItError {
+        logger.error("Failed to parse Shipfile at \(path): \(error.localizedDescription)")
+        return ShipItError.invalidConfiguration(
+            reason: "Failed to parse Shipfile at \(path): \(error.localizedDescription)")
     }
 
     /// Expands `${VAR_NAME}` references in the Shipfile against the process environment.

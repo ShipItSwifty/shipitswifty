@@ -173,6 +173,9 @@ public struct AIReadiness: Codable, Sendable, Hashable {
 ///
 /// ## Contract version history
 /// - `"1"` — initial release
+/// - `"2"` — `ambiguities` can hold a `platform` entry, resolved by rerunning with `--platform` (or setting
+///   `platform:` in the Shipfile). The platform comes from `--platform`, the Shipfile, `SHIPIT_PLATFORM` and then
+///   the project files, where it was previously taken from `--platform` or the project files only.
 public struct AISessionPayload: Codable, Sendable, Hashable {
     /// Contract version. Increment on breaking payload changes.
     public let version: String

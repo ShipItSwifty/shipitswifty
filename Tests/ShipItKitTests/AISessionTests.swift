@@ -9,7 +9,7 @@ struct AISessionTests {
 
     @Test("Contract version is stable string")
     func contractVersionIsStable() {
-        #expect(AISessionBuilder.contractVersion == "1")
+        #expect(AISessionBuilder.contractVersion == "2")
     }
 
     // MARK: - Fully-detected project

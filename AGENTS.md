@@ -232,4 +232,4 @@ Finish with `swift build` and `swift test --filter ShipItKitTests` (plus `CLITes
 - [`docs/configuration-reference.md`](docs/configuration-reference.md): every Shipfile key and env var
 - [`docs/features.md`](docs/features.md): feature and command catalog
 - [`docs/testing.md`](docs/testing.md): testing strategy, test workflow contracts, real-project verification
-- [`docs/security.md`](docs/security.md), [`docs/ci-setup.md`](docs/ci-setup.md), [`docs/plugin-development.md`](docs/plugin-development.md), [`docs/walkthrough.md`](docs/walkthrough.md), [`docs/react-native-quickstart.md`](docs/react-native-quickstart.md)
+- [`docs/security.md`](docs/security.md), [`docs/ci-setup.md`](docs/ci-setup.md), [`docs/plugin-development.md`](docs/plugin-development.md), [`docs/walkthrough.md`](docs/walkthrough.md), [`docs/react-native-quickstart.md`](docs/react-native-quickstart.md), [`docs/flutter-quickstart.md`](docs/flutter-quickstart.md)

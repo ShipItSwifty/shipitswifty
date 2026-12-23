@@ -77,7 +77,7 @@ android:
 
 | Key | Type | Default | Description |
 |---|---|---|---|
-| `platform` | string | auto-detected | `ios` or `android`. When omitted, auto-detected from project files (`gradlew`/`build.gradle.kts` → android, `*.xcworkspace`/`*.xcodeproj` → ios). |
+| `platform` | string | auto-detected | `ios` or `android`. When omitted, `SHIPIT_PLATFORM` then the project files decide; see [platform detection](#platform-detection). |
 
 ## `app`
 
@@ -795,6 +795,24 @@ ios:
 archive:
   export_method: app-store
 ```
+
+## Platform detection
+
+Used when neither `--platform`, `platform:` nor `SHIPIT_PLATFORM` names one. `ai`, `generate`, `suggest-config`,
+`inspect`, `doctor` and workflow runs all read the same result:
+
+| Project files | Finding | Platform used |
+|---|---|---|
+| Gradle files at the root (`gradlew`, `build.gradle[.kts]`, `settings.gradle[.kts]`) | Android | Android |
+| `*.xcworkspace` or `*.xcodeproj` at the root | iOS | iOS |
+| Both of the above at the root | both | Android |
+| Flutter or React Native with `ios/` and `android/`, or neither yet | both | iOS |
+| Flutter or React Native with only one of the two directories | that platform | that platform |
+| Kotlin Multiplatform with an Xcode project in a subdirectory | both | Android |
+| No root marker and no `Package.swift`: Xcode or Gradle files a few directories down (an Xcode project at any depth when Gradle files are found) | iOS, Android or both | Android if only Gradle, else iOS |
+| Nothing, including a Swift package with no root marker | unknown | iOS |
+
+"both" and "unknown" are reported as guesses. `doctor` stays quiet for a plain Swift package.
 
 ## Build systems
 

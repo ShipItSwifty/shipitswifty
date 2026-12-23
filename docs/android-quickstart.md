@@ -143,13 +143,8 @@ that track stops unless you pass `--replace-unfinished-release` (`replace_unfini
 
 ## Platform auto-detection
 
-When `--platform` is omitted, ShipItSwifty checks the current directory:
-
-| File found | Detected platform |
-|---|---|
-| `gradlew` or `build.gradle.kts` | Android |
-| `*.xcworkspace` or `*.xcodeproj` | iOS |
-| (nothing) | iOS (default) |
+Root Gradle files make a project Android, and a project that targets both platforms or cannot be identified is
+reported as such. See [Platform-aware commands](features.md#platform-aware-commands) for the rules.
 
 ## Google Play service account setup
 
