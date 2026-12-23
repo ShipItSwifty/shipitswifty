@@ -77,6 +77,10 @@ public struct PlayStoreAction: Action {
         /// If nil, Google Play defaults to showing the versionCode.
         public var releaseName: String?
 
+        /// Upload even when the track has a draft, staged or halted release, which the new release is sent
+        /// in place of. When `false` or `nil`, such a track stops the upload before the artifact is sent.
+        public var replaceUnfinishedRelease: Bool?
+
         /// Creates `Options` for the Play Store action.
         public init(
             aabPath: String? = nil,
@@ -87,7 +91,8 @@ public struct PlayStoreAction: Action {
             packageName: String? = nil,
             buildVariant: String? = nil,
             flavor: String? = nil,
-            releaseName: String? = nil
+            releaseName: String? = nil,
+            replaceUnfinishedRelease: Bool? = nil
         ) {
             self.aabPath = aabPath
             self.apkPath = apkPath
@@ -98,6 +103,7 @@ public struct PlayStoreAction: Action {
             self.buildVariant = buildVariant
             self.flavor = flavor
             self.releaseName = releaseName
+            self.replaceUnfinishedRelease = replaceUnfinishedRelease
         }
     }
 
@@ -185,6 +191,8 @@ public struct PlayStoreAction: Action {
         public let releaseNotesLocales: [String]
         /// The release name shown in the Play Console, if any.
         public let releaseName: String?
+        /// Whether the upload goes ahead over a draft, staged or halted release on the track.
+        public let replaceUnfinishedRelease: Bool
 
         /// Creates a `Plan`.
         public init(
@@ -198,7 +206,8 @@ public struct PlayStoreAction: Action {
             artifactProducer: AndroidArtifactProducer? = nil,
             artifactExists: Bool,
             releaseNotesLocales: [String],
-            releaseName: String?
+            releaseName: String?,
+            replaceUnfinishedRelease: Bool = false
         ) {
             self.packageName = packageName
             self.track = track
@@ -211,6 +220,7 @@ public struct PlayStoreAction: Action {
             self.artifactExists = artifactExists
             self.releaseNotesLocales = releaseNotesLocales
             self.releaseName = releaseName
+            self.replaceUnfinishedRelease = replaceUnfinishedRelease
         }
     }
 
@@ -307,7 +317,8 @@ public struct PlayStoreAction: Action {
             artifactProducer: artifact.producer,
             artifactExists: artifactExists,
             releaseNotesLocales: languages.sorted(),
-            releaseName: options.releaseName
+            releaseName: options.releaseName,
+            replaceUnfinishedRelease: options.replaceUnfinishedRelease ?? false
         )
     }
 
@@ -354,7 +365,8 @@ public struct PlayStoreAction: Action {
                 releaseName: plan.releaseName,
                 releaseNotes: notes,
                 status: releaseStatus,
-                userFraction: plan.rolloutFraction
+                userFraction: plan.rolloutFraction,
+                rejectUnfinishedReleases: !plan.replaceUnfinishedRelease
             )
         }
 

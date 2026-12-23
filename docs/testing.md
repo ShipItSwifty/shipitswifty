@@ -452,6 +452,8 @@ Rules every change to test execution, results or reporting must keep:
   bundles. `test_plans` groups compatible target sets; `legacy_combined_test` keeps the old single invocation.
 - A simulator clone failure falls back serially once per destination without rebuilding. Ordinary assertion
   failures never trigger that fallback.
+- When `xcodebuild` cannot find a destination that already ran tests in this run, the same attempt is repeated
+  once after a pause (attempt reason `infrastructure`), without needing `infrastructure_retry`.
 - Infrastructure and selective-rerun budgets are separate. SwiftPM reruns skip building. Recovered tests pass and
   stay marked flaky.
 - Every attempt keeps its logs and native artifacts. Steps may declare `artifacts` (`name`, `paths`,

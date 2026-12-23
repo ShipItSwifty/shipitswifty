@@ -36,6 +36,29 @@ struct IntrospectionTests {
         #expect(notes.contains { $0.contains("android.gradle_project_dir") })
     }
 
+    @Test("validate accepts a play-store release_name")
+    func playStoreReleaseNameIsKnown() async {
+        let yml = """
+            platform: android
+            android: { package_name: com.example.app }
+            workflows:
+              beta:
+                - action: play-store
+                  options: { track: internal, release_name: "2.4.0" }
+            """
+        let report = await ShipfileValidator(environment: [:]).validate(
+            shipfileContents: yml,
+            actionDescriptors: [
+                PlayStoreAction.descriptor(
+                    for: PlayStoreAction(),
+                    optionSchema: BuiltInSchemaCatalog.optionSchema(for: PlayStoreAction.name),
+                    validationRules: PlayStoreAction.validationRules)
+            ])
+
+        #expect(!report.issues.contains { $0.path.contains("release_name") })
+        #expect(report.isValid)
+    }
+
     @Test("test-results schema includes artifact paths")
     func testResultsSchemaIncludesArtifactPaths() {
         let schema = BuiltInSchemaCatalog.actionSchemas().first { $0.name == "test-results" }

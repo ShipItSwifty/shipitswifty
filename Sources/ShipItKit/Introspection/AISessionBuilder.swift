@@ -763,6 +763,7 @@ public struct AISessionBuilder: Sendable {
                     "The Android release workflow targets the production track on Google Play (options: { track: production }).",
                     "The `track` option is REQUIRED on every play-store step. Valid tracks: internal, alpha, beta, production.",
                     "Staged rollout is supported via android.rollout_fraction (greater than 0 and less than 1) in Shipfile.yml.",
+                    "A staged release stays unfinished until completed in Play Console, so the next play-store run on that track stops unless the step sets replace_unfinished_release: true.",
                     "",
                     "Tag the released version inside the workflow — do NOT compute it with external shell/jq glue.",
                     "After the `version` step, later steps can reference `{{version}}` and `{{build_number}}` in their options (e.g. git tag_name: \"v{{version}}\").",

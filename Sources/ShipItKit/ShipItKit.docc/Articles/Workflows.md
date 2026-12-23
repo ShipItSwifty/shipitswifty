@@ -184,7 +184,6 @@ workflows:
     - action: play-store
       options:
         track: internal
-        rollout_fraction: 1.0
 ```
 
 ### Staging alongside production (workflow-level overrides)

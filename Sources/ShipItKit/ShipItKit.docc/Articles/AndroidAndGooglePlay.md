@@ -41,7 +41,6 @@ workflows:
     - action: play-store
       options:
         track: internal
-        rollout_fraction: 1.0
 ```
 
 ## Build & test
@@ -119,23 +118,33 @@ See `GradleTask`, `GradleProperty`, and `GradleFlag`.
 
 ```bash
 shipit play-store \
-  --bundle ./app/build/outputs/bundle/release/app-release.aab \
+  --aab ./app/build/outputs/bundle/release/app-release.aab \
   --track beta \
-  --rollout-fraction 0.1 \
-  --release-notes en-US:"Bug fixes and improvements"
+  --rollout 0.1 \
+  --notes en-US="Bug fixes and improvements"
 ```
 
-If anything fails before commit, the edit is discarded and Play state is unchanged.
+A failure before the commit discards the edit, so the track is unchanged. Two cases need your attention:
+
+- **Unfinished release.** The upload stops with exit code 2, before the artifact is sent, when the track has a
+  draft, staged or halted release, because the new release would be sent in its place. A staged rollout
+  leaves such a release until you complete it in Play Console. `--replace-unfinished-release`
+  (`replace_unfinished_release: true` on the step) uploads anyway.
+- **Unknown commit outcome.** If the commit is sent but the answer does not say whether it applied (a lost
+  response, a timeout or a server error), the run exits with code 30. The release may already be on the
+  track, so check Play Console before uploading again.
+
+`--dry-run` does not read the track, so it cannot report an unfinished release.
 
 ## AAB validation
 
 Run static validation against an AAB before uploading:
 
 ```bash
-shipit validate bundle --bundle ./app/build/outputs/bundle/release/app-release.aab
+shipit validate bundle --aab ./app/build/outputs/bundle/release/app-release.aab
 ```
 
-This checks `packageName`, `versionCode` monotonicity, signing block, and manifest sanity. See <doc:Validation>.
+This checks the file format and size, and runs `bundletool validate` on an AAB. It does not check `versionCode` or signing. See <doc:Validation>.
 
 ## Coverage
 

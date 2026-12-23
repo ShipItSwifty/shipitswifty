@@ -11,6 +11,8 @@ import XcrunKit
 struct NativeTestExecution: Sendable {
     let action: TestAction
     let context: ActionContext
+    /// How long to wait before retrying a destination that `xcodebuild` has stopped listing.
+    var destinationRetryDelay: Duration = .seconds(30)
 
     func run(options: TestAction.Options) async throws -> TestAction.Result {
         guard options.testPlan == nil || options.testPlans == nil else {
@@ -150,7 +152,10 @@ struct NativeTestExecution: Sendable {
                     owned.append(udid)
                     _ = try await Simctl(context: context.shell).bootStatus(device: udid).run()
                 }
+                // Set once tests have run here, which tells a destination that has gone missing from a wrong specifier.
+                var destinationRanTests = false
                 for (planIndex, plan) in plans.enumerated() {
+                    var retriedMissingDestination = false
                     let planConfigurations = try planSettings(plan)
                     // One destination per plan on each Xcode destination: the environment plus the plan it ran.
                     var placed = TestDestination.xcode(specifier: destination, plan: plan)
@@ -291,6 +296,23 @@ struct NativeTestExecution: Sendable {
                             await recoverSimulatorBeforeRetry(udid, ownedByRun: udid.map(owned.contains) ?? false, reason: reason)
                             continue
                         }
+                        // An overloaded CoreSimulator can leave `xcodebuild` listing no simulators for a while, even though
+                        // `simctl` reports this one as booted. Wait and repeat the same attempt once. The recovery call
+                        // only restarts a simulator that has stopped responding.
+                        if output.exitCode != 0, destinationRanTests, !retriedMissingDestination,
+                            Self.reportsMissingDestination(log)
+                        {
+                            retriedMissingDestination = true
+                            number += 1
+                            reason = "infrastructure"
+                            context.logger.warning(
+                                "xcodebuild no longer lists the destination; retrying plan \(plan ?? "default") once")
+                            try await Task.sleep(for: destinationRetryDelay)
+                            await recoverSimulatorBeforeRetry(
+                                udid, ownedByRun: udid.map(owned.contains) ?? false, reason: "destination_unavailable")
+                            continue
+                        }
+                        if run.summary.passed + run.summary.failed + run.summary.skipped > 0 { destinationRanTests = true }
                         if first == nil {
                             first = run
                             remaining = failures
@@ -388,6 +410,12 @@ struct NativeTestExecution: Sendable {
         return .init(
             passCount: report.summary.passed, failCount: 0, skipCount: report.summary.skipped,
             resultBundlePath: resultPaths.first, report: report, testProductsPath: products)
+    }
+    /// Whether `xcodebuild` reported that it cannot find the requested destination, in either of its wordings.
+    private static func reportsMissingDestination(_ log: String) -> Bool {
+        let normalized = log.lowercased()
+        return normalized.contains("unable to find a device matching the provided destination specifier")
+            || normalized.contains("unable to find a destination matching")
     }
     private func planSettings(_ plan: String?) throws -> [String: [String: String]] {
         guard let plan else { return [:] }

@@ -1,4 +1,5 @@
 import GoogleAuthKit
+import GooglePlayKit
 
 extension ShipItError {
     /// Translates a ``GoogleAuthKit/GoogleAPIError`` from the external Google Play package into
@@ -28,13 +29,18 @@ extension ShipItError {
     }
 }
 
-/// Runs `body`, translating any ``GoogleAuthKit/GoogleAPIError`` into the matching
-/// ``ShipItError``. Wrap the Google-calling portion of an action so the rest of ShipItKit and the
-/// CLI only ever see `ShipItError`.
+/// Runs `body`, translating the Google packages' errors into the matching ``ShipItError``. Wrap the
+/// Google-calling portion of an action so the rest of ShipItKit and the CLI only ever see
+/// `ShipItError`.
 func mappingGoogleErrors<T>(_ body: () async throws -> T) async throws -> T {
     do {
         return try await body()
     } catch let error as GoogleAPIError {
         throw ShipItError(google: error)
+    } catch let error as GooglePlayCommitUnconfirmedError {
+        throw ShipItError.uploadFailed(
+            asset: "version code \(error.versionCode) of \(error.packageName) on track '\(error.track)'",
+            reason: "commit outcome unknown (edit \(error.editID)): \(error.underlying.localizedDescription)"
+        )
     }
 }

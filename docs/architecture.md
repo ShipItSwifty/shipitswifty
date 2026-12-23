@@ -119,15 +119,15 @@ dependencies: [
     // Shell execution
     .package(url: "https://github.com/maniramezan/SwiftyShell.git", from: "0.7.0"),
     .package(url: "https://github.com/maniramezan/SwiftyTerminal.git", .upToNextMinor(from: "0.1.0")),
-    .package(url: "https://github.com/ShipItSwifty/cli-wrappers.git", .upToNextMinor(from: "0.1.0")),
-    .package(url: "https://github.com/ShipItSwifty/mobile-kits.git", .upToNextMinor(from: "0.1.0")),
+    .package(url: "https://github.com/ShipItSwifty/cli-wrappers.git", .upToNextMinor(from: "0.3.0")),
+    .package(url: "https://github.com/ShipItSwifty/mobile-kits.git", .upToNextMinor(from: "0.3.0")),
     // DocC
     .package(url: "https://github.com/swiftlang/swift-docc-plugin", from: "1.5.0"),
     .package(url: "https://github.com/apple/swift-argument-parser", from: "1.7.1"),
     // App Store Connect + Xcode Cloud client (ES256 JWT lives here)
     .package(url: "https://github.com/ShipItSwifty/app-store-connect-mcp.git", from: "0.5.1"),
     // Google service-account auth + Google Play Developer API
-    .package(url: "https://github.com/ShipItSwifty/google-play-store-mcp.git", from: "0.4.0"),
+    .package(url: "https://github.com/ShipItSwifty/google-play-store-mcp.git", from: "0.5.0"),
     // YAML config
     .package(url: "https://github.com/jpsim/Yams", from: "6.2.1"),
     // Code signing
@@ -393,6 +393,10 @@ GLOBAL OPTIONS:
 }
 ```
 
+When an action finishes but its result cannot be encoded, `status` is `failure`, the exit code is 1 and the
+payload holds `error`, `exitCode` and `actionCompleted: true`. The action already ran, so do not repeat it
+(an upload or a release, for example) only to get the output.
+
 ### AI-friendly config workflow
 
 `shipit ai session` is the canonical machine-oriented entrypoint. It returns a single, stable JSON envelope with everything an agent needs.
@@ -647,7 +651,7 @@ public actor RateLimiter: Sendable {
 | Screenshots | `POST /v1/appScreenshots` | Upload screenshots |
 | Beta Groups | `GET/POST /v1/betaGroups` | TestFlight group management |
 | Beta Build Localizations | `POST /v1/betaBuildLocalizations` | "What to Test" per locale |
-| Review Submissions | `POST /v1/reviewSubmissions` | Submit for review |
+| Review Submissions | `GET/POST/PATCH /v1/reviewSubmissions`, `GET /v1/reviewSubmissions/{id}/items`, `POST /v1/reviewSubmissionItems` | Submit for review in three steps: create the submission (or reuse the draft), add the version, mark it submitted. A draft holding other items stops the submit |
 | Certificates | `GET/POST /v1/certificates` | Create & download signing certs |
 | Devices | `GET/POST /v1/devices` | Register devices |
 | Bundle IDs | `GET/POST /v1/bundleIds` | Create/manage App IDs |

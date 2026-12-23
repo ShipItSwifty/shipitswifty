@@ -483,6 +483,13 @@ private func invalidConfigurationSuggestions(for reason: String) -> [String] {
         ]
     }
 
+    if normalizedReason.contains("has a release that is not completed") {
+        return [
+            "Finish or delete that release in Play Console, then upload again. Halting it is not enough.",
+            "To upload anyway, pass --replace-unfinished-release or set replace_unfinished_release: true on the step.",
+        ]
+    }
+
     if normalizedReason.contains("failed to parse shipfile") {
         return [
             "Check Shipfile.yml for YAML syntax or indentation issues.",
@@ -708,6 +715,13 @@ private func invalidConfigurationSuggestions(for reason: String) -> [String] {
 
 private func uploadFailureSuggestions(for reason: String) -> [String] {
     let normalizedReason = reason.lowercased()
+
+    if normalizedReason.contains("commit outcome unknown") {
+        return [
+            "Do not upload again yet: the release may already be on the track.",
+            "Check the track in Play Console. Upload again only if this version code is not there.",
+        ]
+    }
 
     if normalizedReason.contains("not found") {
         return [
