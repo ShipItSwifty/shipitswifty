@@ -167,6 +167,8 @@ jobs:
     name: Cross-Platform Fixture Integration
     needs: lint
     runs-on: macos-26-intel
+    # Passing runs take about 30 minutes. The limit ends a hung run early.
+    timeout-minutes: 60
 
     steps:
       - name: Checkout ShipItSwifty
@@ -205,9 +207,11 @@ jobs:
           done
           swift package resolve
 
+      # This runner has twice lost contact with GitHub during the build. Fewer parallel jobs leave it headroom.
       - name: Build
         working-directory: ShipItSwifty
-        run: swift build
+        timeout-minutes: 35
+        run: swift build -j 3
 
       - name: Test cross-platform fixture workflow
         working-directory: ShipItSwifty
