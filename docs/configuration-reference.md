@@ -168,9 +168,9 @@ With `type: manual`, `shipit sign sync` installs the configured `.p12` certifica
 
 | Key | Type | Default | Description |
 |---|---|---|---|
-| `skip_waiting_for_build_processing` | bool | `false` | Skip Apple's processing wait |
+| `skip_waiting_for_build_processing` | bool | `false` | Skip Apple's processing wait. Cannot be combined with `groups` |
 | `distribute_external` | bool | `false` | Distribute to external testers |
-| `groups` | list | `[]` | Beta group names |
+| `groups` | list | `[]` | Beta group names. An unknown name fails before the upload |
 | `changelog` | string | — | Release notes |
 
 ## `screenshots`
@@ -206,7 +206,7 @@ option is removed: frameit always overwrites.
 | Key | Type | Default | Description |
 |---|---|---|---|
 | `directory` | string | `./metadata` | Metadata directory |
-| `submit_for_review` | bool | `false` | Submit for review |
+| `submit_for_review` | bool | `false` | Submit for review after `upload`. A `metadata` push submits only when its own step sets `submit_for_review` |
 | `automatic_release` | bool | `false` | Auto-release after approval |
 | `phased_release` | bool | `false` | Phased release |
 
@@ -421,7 +421,7 @@ Use `test-results` to parse xcresult, JUnit (Android/KMP), Swift Testing events,
 | `export_directory` | string | — | Create a new portable export with originals, extracted evidence, manifest and relative index links. |
 | `format` | string | `text` | Output format hint: `text`, `json`, or `markdown`. |
 | `platform` | string | resolved platform | Explicit platform override when parsing outside a Shipfile-backed context. |
-| `xcresult_path` | string | auto-discover | Explicit path to a `.xcresult` bundle (iOS). Falls back to `./build/<scheme>-tests.xcresult` or the first `.xcresult` under `./build/`. |
+| `xcresult_path` | string | this run's `test` steps | Path to a `.xcresult` bundle (iOS). Required unless an earlier `test` step in the same workflow run wrote one; bundles from earlier runs are never picked. |
 | `report_path` | string | auto-discover | Explicit path to a JUnit XML report directory (Android). Falls back to common Gradle `build/test-results/...` locations. |
 | `failed_only` | bool | `false` | Only include failed and errored tests in the parsed output. |
 | `include_passed` | bool | `true` | Include passed tests in the parsed output. |
@@ -511,6 +511,7 @@ Workflows can be defined as a plain array of steps (legacy) or as an object with
 workflows:
   beta:
     - action: archive
+    - action: export
     - action: testflight
 
 # New format: object with workflow-level overrides
@@ -558,7 +559,8 @@ Workflow notes:
 
 - `export` can write an IPA into `export.output_directory`.
 - `testflight` and `upload` can reuse that exported IPA automatically when they run after `export` in the same workflow and no explicit `ipa` / `ipa_path` is set.
-- `validate` reports an error when `testflight` or `upload` has no explicit IPA and no prior export context.
+- `validate` reports an error when `testflight` or `upload` has no explicit IPA and no prior export context, or follows an `archive` that no `export` turned into an IPA. An IPA from an earlier run is never used after an `archive` step.
+- An Android `archive` returns the AAB this build wrote. It fails when there is none (for example a flavored project without `flavor`) or when several cannot be told apart.
 
 ## `custom_actions`
 
@@ -888,7 +890,7 @@ The platform comes from the project (or `--platform` on the CLI), not from a ste
 
 | Option | Type | Default | Description |
 |---|---|---|---|
-| `xcresult_path` | string | auto-discovered | Explicit `.xcresult` bundle path (iOS) |
+| `xcresult_path` | string | this run's `test` step | `.xcresult` bundle path (iOS). Required unless an earlier `test` step in the same workflow run wrote exactly one; bundles from earlier runs are never picked |
 | `report_path` | string | auto-discovered | Explicit coverage report path: JaCoCo/Kover XML (Android) or an LCOV / SwiftPM LLVM JSON file |
 | `input_format` | string | auto-detected | Portable encoding: `swift`, `lcov`, `jacoco`, or `kover` |
 | `runner` | string | `unknown` | Tool that wrote an LCOV input (`flutter-test` or `jest`); LCOV does not say. Ignored for other formats |

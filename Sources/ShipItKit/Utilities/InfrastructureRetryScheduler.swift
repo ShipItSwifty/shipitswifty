@@ -52,12 +52,6 @@ public struct InfrastructureRetryScheduler: Sendable {
         /// Maximum delay cap in seconds. Backoff will not exceed this. Default: 60.
         public var maxDelaySeconds: Double?
 
-        enum CodingKeys: String, CodingKey {
-            case maxAttempts = "max_attempts"
-            case initialDelaySeconds = "initial_delay_seconds"
-            case maxDelaySeconds = "max_delay_seconds"
-        }
-
         public init(
             maxAttempts: Int? = nil,
             initialDelaySeconds: Double? = nil,

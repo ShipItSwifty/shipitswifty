@@ -15,6 +15,10 @@ import MobileCore
 /// 4. Built-in defaults (lowest)
 public struct ResolvedConfig: Sendable {
 
+    /// Whether this run only previews (`--dry-run`). Actions run through their descriptor refuse to execute, and the
+    /// App Store Connect and Google Play access an ``ActionContext`` gives them is disabled.
+    public internal(set) var dryRun = false
+
     /// Files that were successfully read while resolving this configuration.
     public let sources: [String: String]
     public let processedFiles: [String]
@@ -481,7 +485,7 @@ public struct ResolvedConfig: Sendable {
     ///   - flavor: If non-nil, sets or replaces the `"flavor"` key in `androidGradleProperties`.
     /// - Returns: A new `ResolvedConfig` with the specified overrides applied.
     public func overriding(gradleProjectDir dir: String) -> ResolvedConfig {
-        return ResolvedConfig(
+        var copy = ResolvedConfig(
             processedFiles: processedFiles, sources: sources, appWorkspace: appWorkspace, appProject: appProject,
             appScheme: appScheme, bundleID: bundleID,
             bundleIDFromTargetBuildSettings: bundleIDFromTargetBuildSettings, teamID: teamID,
@@ -528,6 +532,8 @@ public struct ResolvedConfig: Sendable {
             androidGradleProperties: androidGradleProperties,
             googlePlayServiceAccountData: googlePlayServiceAccountData
         )
+        copy.dryRun = dryRun
+        return copy
     }
 
     /// Returns a copy of this configuration with workflow-level overrides applied.
@@ -568,7 +574,7 @@ public struct ResolvedConfig: Sendable {
         if app?.teamId != nil { provenance["app.team_id"] = "workflow" }
         if build?.configuration != nil { provenance["build.configuration"] = "workflow" }
         if buildVariant != nil { provenance["android.build_variant"] = "workflow" }
-        return ResolvedConfig(
+        var copy = ResolvedConfig(
             processedFiles: processedFiles,
             sources: provenance,
             appWorkspace: app?.workspace ?? appWorkspace,
@@ -656,5 +662,7 @@ public struct ResolvedConfig: Sendable {
             androidGradleProperties: updatedProperties,
             googlePlayServiceAccountData: googlePlayServiceAccountData
         )
+        copy.dryRun = dryRun
+        return copy
     }
 }

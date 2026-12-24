@@ -753,7 +753,7 @@ public struct AISessionBuilder: Sendable {
                 "  shipit run \(goal.rawValue) --ci --output ndjson      # run after approval, one event per line",
                 "  shipit runs list --output json                   # local run history",
                 "  shipit schema --workflow \(goal.rawValue) --output json # schema for this goal only",
-                "  shipit coverage --first-party-only --targets     # summarize iOS coverage from xcresult",
+                "  shipit coverage --xcresult <path> --targets      # summarize iOS coverage from xcresult",
                 "  shipit test-results --xcresult <path>            # parse xcresult into a structured report",
                 "",
             ]

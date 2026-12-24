@@ -193,15 +193,24 @@ struct GoldenArgvToolingTests {
             context: makeTestActionContext(executor: flavorBuild.executor, config: config, platform: .android))
         #expect(flavorBuild.commands == [["flutter", "build", "apk", "--release", "--flavor", "free"]])
 
+        let scratch = try TemporaryDirectory()
+        defer { try? scratch.remove() }
+        let bundles = "build/app/outputs/bundle"
+        try writeArtifacts(["\(bundles)/release/app-release.aab", "\(bundles)/freeRelease/app-free-release.aab"], in: scratch.url)
+        func archiveContext(_ recorder: GoldenArgvRecorder) -> ActionContext {
+            makeTestActionContext(
+                shell: ShellContext(executor: recorder.executor, workingDirectory: scratch.url.path), config: config, platform: .android)
+        }
+
         let plainArchive = GoldenArgvRecorder { _ in Self.success }
         _ = try await ArchiveAction().run(
-            with: .init(), context: makeTestActionContext(executor: plainArchive.executor, config: config, platform: .android))
+            with: .init(), context: archiveContext(plainArchive))
         #expect(plainArchive.commands == [["flutter", "build", "appbundle", "--release"]])
 
         let flavorArchive = GoldenArgvRecorder { _ in Self.success }
         _ = try await ArchiveAction().run(
             with: .init(flavor: "free"),
-            context: makeTestActionContext(executor: flavorArchive.executor, config: config, platform: .android))
+            context: archiveContext(flavorArchive))
         #expect(flavorArchive.commands == [["flutter", "build", "appbundle", "--release", "--flavor", "free"]])
     }
 
@@ -244,8 +253,14 @@ struct GoldenArgvToolingTests {
         let config = ResolvedConfig(
             platform: .android, androidBuildSystem: .reactNative, androidBuildVariant: "release")
 
+        let scratch = try TemporaryDirectory()
+        defer { try? scratch.remove() }
+        try writeArtifacts(["android/app/build/outputs/bundle/release/app-release.aab"], in: scratch.url)
+
         _ = try await ArchiveAction().run(
-            with: .init(), context: makeTestActionContext(executor: recorder.executor, config: config, platform: .android))
+            with: .init(),
+            context: makeTestActionContext(
+                shell: ShellContext(executor: recorder.executor, workingDirectory: scratch.url.path), config: config, platform: .android))
 
         #expect(
             recorder.commands == [["npx", "react-native", "build-android", "--mode", "release", "--tasks", "bundleRelease"]])

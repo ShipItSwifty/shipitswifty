@@ -1,2 +1,2 @@
-shipit coverage --format markdown
-shipit coverage --format json --summary
+shipit coverage --xcresult build/Tests.xcresult --format markdown
+shipit coverage --xcresult build/Tests.xcresult --format json --summary

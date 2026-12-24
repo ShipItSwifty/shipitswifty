@@ -56,10 +56,10 @@ struct MetadataPlanTests {
         }
     }
 
-    @Test("push uses the option, then the config, for review fields")
+    @Test("push submits only when the option asks for it")
     func pushReviewFields() throws {
         let inherited = try resolve(pull: nil, push: true, config: ResolvedConfig(submitForReview: true))
-        #expect(inherited.submitForReview)
+        #expect(!inherited.submitForReview)
         let overridden = try resolve(pull: nil, push: true, submit: false, config: ResolvedConfig(submitForReview: true))
         #expect(overridden.submitForReview == false)
         let explicit = try resolve(pull: nil, push: true, submit: true)

@@ -160,6 +160,22 @@ public struct TestDeviceConfig: Codable, Sendable {
         case promptLocally = "prompt_locally"
     }
 
+    /// The spelling a workflow step's options arrive in, after their snake_case keys were converted.
+    private enum StepOptionKeys: String, CodingKey {
+        case promptLocally
+    }
+
+    /// Decodes the `android.test_devices` block of a Shipfile (snake_case) or a step's `devices` option (converted).
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        strategy = try container.decode(TestDeviceStrategy.self, forKey: .strategy)
+        emulators = try container.decodeIfPresent([String].self, forKey: .emulators)
+        group = try container.decodeIfPresent(String.self, forKey: .group)
+        promptLocally =
+            try container.decodeIfPresent(Bool.self, forKey: .promptLocally)
+            ?? decoder.container(keyedBy: StepOptionKeys.self).decodeIfPresent(Bool.self, forKey: .promptLocally)
+    }
+
     /// Creates a `TestDeviceConfig`.
     public init(
         strategy: TestDeviceStrategy = .none,

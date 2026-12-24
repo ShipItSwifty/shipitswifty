@@ -197,6 +197,15 @@ func absoluteInCurrentDirectory(_ relativePath: String) -> String {
     ).standardizedFileURL.path
 }
 
+/// Writes placeholder artifacts below `root`, for actions that check a build left its output behind.
+func writeArtifacts(_ paths: [String], in root: URL) throws {
+    for path in paths {
+        let url = root.appendingPathComponent(path)
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("artifact".utf8).write(to: url)
+    }
+}
+
 /// Rendering-agnostic lookups for tests that locate a tool argument in a recorded command.
 ///
 /// A wrapper may render an option as `--name value` or `--name=value`, and may place `--` before

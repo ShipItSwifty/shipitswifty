@@ -107,10 +107,7 @@ public struct TestResultsAction: Action {
             switch platform {
             case .ios:
                 #if os(macOS)
-                guard let path = resolveXCResultPath(options: options, config: context.config) else {
-                    throw ShipItError.invalidConfiguration(reason: "No results found; supply --input or --xcresult.")
-                }
-                paths = [path]
+                paths = try WorkflowResultBundles.required(context: context, actionName: Self.name)
                 #else
                 throw ShipItError.invalidConfiguration(reason: "Supply an explicit portable test result input on Linux.")
                 #endif
@@ -209,19 +206,6 @@ public struct TestResultsAction: Action {
         try data.write(to: url)
     }
 
-    #if os(macOS)
-    private func resolveXCResultPath(options: Options, config: ResolvedConfig) -> String? {
-        if let explicit = options.xcresultPath { return explicit }
-        if let scheme = config.appScheme {
-            let defaultPath = "./build/\(scheme)-tests.xcresult"
-            if FileManager.default.fileExists(atPath: defaultPath) {
-                return defaultPath
-            }
-        }
-        return firstMatch(in: "./build", suffix: ".xcresult")
-    }
-    #endif
-
     private func resolveAndroidReportPath(options: Options, config: ResolvedConfig) -> String? {
         if let explicit = options.reportPath { return explicit }
 
@@ -234,16 +218,6 @@ public struct TestResultsAction: Action {
             "build/test-results/testDebugUnitTest",
         ]
         return candidates.first { FileManager.default.fileExists(atPath: $0) }
-    }
-
-    private func firstMatch(in directory: String, suffix: String) -> String? {
-        guard let enumerator = FileManager.default.enumerator(atPath: directory) else {
-            return nil
-        }
-        for case let path as String in enumerator where path.hasSuffix(suffix) {
-            return (directory as NSString).appendingPathComponent(path)
-        }
-        return nil
     }
 }
 

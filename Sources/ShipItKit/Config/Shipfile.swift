@@ -15,6 +15,7 @@ import MobileCore
 /// workflows:
 ///   beta:
 ///     - action: archive
+///     - action: export
 ///     - action: testflight
 /// ```
 public struct Shipfile: Codable, Sendable {
@@ -746,6 +747,7 @@ public struct SlackConfig: Codable, Sendable {
 /// workflows:
 ///   beta:
 ///     - action: archive
+///     - action: export
 ///     - action: testflight
 ///
 /// # New: struct with workflow-level overrides

@@ -24,10 +24,12 @@ public func builtInActionDescriptors() -> [ActionDescriptor] {
             validationRules: TestAction.validationRules),
         CoverageAction.descriptor(
             for: CoverageAction(),
-            optionSchema: BuiltInSchemaCatalog.optionSchema(for: CoverageAction.name)),
+            optionSchema: BuiltInSchemaCatalog.optionSchema(for: CoverageAction.name),
+            validationRules: CoverageAction.validationRules),
         TestResultsAction.descriptor(
             for: TestResultsAction(),
-            optionSchema: BuiltInSchemaCatalog.optionSchema(for: TestResultsAction.name)),
+            optionSchema: BuiltInSchemaCatalog.optionSchema(for: TestResultsAction.name),
+            validationRules: TestResultsAction.validationRules),
         ArchiveAction.descriptor(
             for: ArchiveAction(),
             optionSchema: BuiltInSchemaCatalog.optionSchema(for: ArchiveAction.name),

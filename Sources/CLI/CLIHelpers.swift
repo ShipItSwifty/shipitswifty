@@ -88,6 +88,8 @@ func loadDotEnvIfPresent(directory: String) {
 /// Creates the App Store Connect client if credentials are present.
 /// Creates the Google Play client if service account data is present.
 /// If credentials are missing, creates placeholder clients (will fail on API calls).
+/// In a dry run both clients refuse every request before it is sent, so a command that forgets its preview branch
+/// cannot write to a store.
 ///
 /// - Parameters:
 ///   - config: The resolved configuration.
@@ -106,10 +108,14 @@ func buildActionContext(
     // A malformed key is surfaced rather than swallowed into `nil`: silently dropping it makes a
     // typo'd credential look identical to no credential, and the play-store action then reports
     // "credentials are not configured" for a key that is merely wrong.
+    let refuseStoreRequests: @Sendable () async throws -> String = {
+        throw ShipItError.dryRunRefused("contact the store")
+    }
     let googlePlayClient: GooglePlayClient?
     if let gpData = config.googlePlayServiceAccountData {
         do {
-            googlePlayClient = try GooglePlayClient(serviceAccountJSON: gpData)
+            let client = try GooglePlayClient(serviceAccountJSON: gpData)
+            googlePlayClient = config.dryRun ? GooglePlayClient(tokenProvider: refuseStoreRequests, session: .shared) : client
         } catch let error as GoogleAPIError {
             throw ShipItError(google: error)
         }
@@ -120,7 +126,14 @@ func buildActionContext(
     #if os(macOS)
     // Build ASC client — require credentials for API-touching actions
     let ascClient: AppStoreConnectClient
-    if let keyID = config.ascKeyID,
+    if config.dryRun {
+        ascClient = AppStoreConnectClient(
+            keyID: config.ascKeyID ?? "PLACEHOLDER",
+            issuerID: config.ascIssuerID ?? "PLACEHOLDER",
+            privateKeyData: Data(),
+            tokenProvider: refuseStoreRequests
+        )
+    } else if let keyID = config.ascKeyID,
         let issuerID = config.ascIssuerID,
         let keyData = config.ascPrivateKeyData
     {

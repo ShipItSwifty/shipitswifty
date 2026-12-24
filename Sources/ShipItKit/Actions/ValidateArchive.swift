@@ -44,12 +44,6 @@ public struct ValidateArchiveAction: Action {
             self.ipaPath = ipaPath
             self.failOnWarnings = failOnWarnings
         }
-
-        private enum CodingKeys: String, CodingKey {
-            case archivePath = "archive_path"
-            case ipaPath = "ipa_path"
-            case failOnWarnings = "fail_on_warnings"
-        }
     }
 
     /// A single issue found during archive validation.

@@ -32,6 +32,7 @@ workflows:
     - action: version
       options: { bump: build }
     - action: archive
+    - action: export
     - action: testflight
 ```
 

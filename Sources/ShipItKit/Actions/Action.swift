@@ -139,23 +139,15 @@ extension Action {
         platforms: Set<Platform>? = nil,
         validationRules: [ActionValidationRule] = []
     ) -> ActionDescriptor {
-        ActionDescriptor(
+        var descriptor = ActionDescriptor(
             name: Self.name,
             description: Self.description,
             optionSchema: optionSchema,
             platforms: platforms,
             validationRules: validationRules,
             runJSON: { optionsJSON, context in
-                let options: Options
-                let decoder = JSONDecoder()
-                decoder.keyDecodingStrategy = .convertFromSnakeCase
-                if let json = optionsJSON {
-                    let data = try JSONEncoder().encode(json)
-                    options = try decoder.decode(Options.self, from: data)
-                } else {
-                    let data = try JSONEncoder().encode(JSONValue.object([:]))
-                    options = try decoder.decode(Options.self, from: data)
-                }
+                guard !context.config.dryRun else { throw ShipItError.dryRunRefused("run \(Self.name)") }
+                let options = try decodeOptions(optionsJSON)
                 let clock = ContinuousClock()
                 let start = clock.now
                 let result = try await instance.run(with: options, context: context)
@@ -170,6 +162,21 @@ extension Action {
                 )
             }
         )
+        descriptor.decodedOptions = { json in
+            try JSONDecoder().decode(JSONValue.self, from: JSONEncoder().encode(decodeOptions(json)))
+        }
+        return descriptor
+    }
+
+    /// Decodes a workflow step's snake_case options.
+    ///
+    /// Keys are converted to camelCase before they are matched, so `Options` must not declare snake_case
+    /// `CodingKeys`, and a property must be named the way the conversion spells it (`appId`, not `appID`).
+    /// Anything else is dropped without an error.
+    static func decodeOptions(_ json: JSONValue?) throws -> Options {
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        return try decoder.decode(Options.self, from: JSONEncoder().encode(json ?? .object([:])))
     }
 }
 
@@ -194,6 +201,10 @@ public struct ActionDescriptor: Sendable {
 
     /// Type-erased execution closure. Accepts optional JSON options and returns a result envelope.
     public let runJSON: @Sendable (_ options: JSONValue?, _ context: ActionContext) async throws -> ActionResultEnvelope
+
+    /// The typed options `runJSON` would act on for the given step options, encoded back to JSON. `nil` for descriptors
+    /// that are not built from an ``Action``.
+    var decodedOptions: (@Sendable (_ options: JSONValue?) throws -> JSONValue)?
 
     /// Creates an `ActionDescriptor`.
     ///

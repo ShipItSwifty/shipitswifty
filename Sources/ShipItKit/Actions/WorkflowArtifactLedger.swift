@@ -78,13 +78,24 @@ public struct WorkflowArtifactLedger: Sendable, Equatable {
 
     private var ipaPaths: [String] = []
     private var incompleteIPA = false
+    /// The latest `.xcarchive` producer that no `export` has followed yet.
+    private var unexportedArchive: AndroidArtifactProducer?
 
     var singleIPA: String? {
-        !incompleteIPA && ipaPaths.count == 1 ? ipaPaths.first : nil
+        !incompleteIPA && unexportedArchive == nil && ipaPaths.count == 1 ? ipaPaths.first : nil
     }
 
-    /// Whether any step in this workflow tried to produce an IPA, successfully or not.
-    var attemptedIPA: Bool { incompleteIPA || !ipaPaths.isEmpty }
+    /// Whether any step in this workflow tried to produce an IPA or an archive to export, successfully or not.
+    var attemptedIPA: Bool { incompleteIPA || unexportedArchive != nil || !ipaPaths.isEmpty }
+
+    /// Why ``singleIPA`` is `nil` although ``attemptedIPA`` is true.
+    var missingIPAReason: String {
+        if let unexportedArchive {
+            return "\(unexportedArchive.label) created an archive that no export step turned into an IPA. Add an export step after it."
+        }
+        if incompleteIPA { return "an archive or export step failed, was skipped or reported no IPA." }
+        return "this workflow run exported \(ipaPaths.count) IPAs: \(ipaPaths.joined(separator: ", "))."
+    }
 
     /// Creates an empty ledger.
     public init() {}
@@ -157,6 +168,9 @@ public struct WorkflowArtifactLedger: Sendable, Equatable {
             if status == "success", let path = object["ipaPath"]?.stringValue, path.hasSuffix(".ipa") {
                 let absolute = CrossPlatformArtifactPaths.absolute(path, relativeTo: workingDirectory)
                 if !ipaPaths.contains(absolute) { ipaPaths.append(absolute) }
+                unexportedArchive = nil
+            } else if action == "archive", status == "success", object["aabPath"]?.stringValue == nil {
+                unexportedArchive = AndroidArtifactProducer(action: action, step: step)
             } else if action == "export" || status != "success" {
                 incompleteIPA = true
             }

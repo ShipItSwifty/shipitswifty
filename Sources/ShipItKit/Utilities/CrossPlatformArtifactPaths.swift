@@ -81,10 +81,15 @@ enum CrossPlatformArtifactPaths {
         return "android/app/build/outputs/apk/\(normalizedVariant)/app-\(normalizedVariant).apk"
     }
 
-    static func locateExportedIPA(context: ActionContext) -> String? {
-        // Once a step has produced or failed to produce an IPA, only that workflow's own output is eligible.
+    /// The IPA an upload without an explicit path should use, or `nil` when there is none.
+    ///
+    /// - Throws: ``ShipItError/invalidConfiguration(reason:)`` when this workflow run archived or exported but has no
+    ///   single IPA to show for it. An IPA from an earlier run is never used instead.
+    static func locateExportedIPA(context: ActionContext) throws -> String? {
         if let ledger = context.artifactLedger, ledger.attemptedIPA {
-            return ledger.singleIPA
+            if let ipa = ledger.singleIPA { return ipa }
+            throw ShipItError.invalidConfiguration(
+                reason: "No IPA from this workflow run to upload: \(ledger.missingIPAReason) Or set the IPA path on the upload step.")
         }
         let directory =
             context.config.iosBuildSystem == .flutter ? "build/ios/ipa" : context.config.exportOutputDirectory ?? "./build/export"

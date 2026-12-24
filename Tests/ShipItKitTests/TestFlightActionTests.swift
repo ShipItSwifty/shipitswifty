@@ -1,6 +1,7 @@
 #if os(macOS)
 import AppStoreConnectKit
 import Foundation
+import MobileCore
 import SwiftyShell
 import Testing
 import TestCommons
@@ -258,6 +259,108 @@ struct TestFlightActionTests {
         )
 
         #expect(result.buildID == nil)
+    }
+
+    // MARK: - Failures after and before the upload
+
+    /// Uploads to two groups on a stubbed App Store Connect whose build is in `state`.
+    ///
+    /// Returns the error, whether `altool` ran, and the groups the build was attached to.
+    private func distribute(
+        state: String, groups: [String], skipWaiting: Bool = false
+    ) async throws -> (error: ShipItError?, uploaded: Bool, attached: [String]) {
+        let scratch = try TemporaryDirectory()
+        defer { try? scratch.remove() }
+        let ipa = scratch.url.appendingPathComponent("Example.ipa")
+        try Data("ipa-data".utf8).write(to: ipa)
+
+        nonisolated(unsafe) var uploaded = false
+        nonisolated(unsafe) var attached: [String] = []
+        let executor = MockExecutor { command, _ in
+            if command.arguments.first == "altool" { uploaded = true }
+            return ShellOutput(stdout: command.executableName == "plutil" ? "1\n" : "", stderr: "", exitCode: 0)
+        }
+        let stub = try StubbedURLSession { request in
+            let path = request.url?.path ?? ""
+            switch path {
+            case "/v1/apps":
+                return .json(["data": [["id": "app-1", "attributes": ["bundleId": "com.example.app"]]]])
+            case "/v1/builds":
+                return .json(["data": [["id": "build-1", "attributes": ["version": "1"]]]])
+            case "/v1/builds/build-1":
+                return .json(["data": ["id": "build-1", "attributes": ["processingState": state, "version": "1"]]])
+            case "/v1/betaGroups":
+                return .json(["data": [["id": "group-1", "attributes": ["name": "Internal QA"]]]])
+            case "/v1/betaGroups/group-1/relationships/builds":
+                attached.append("group-1")
+                return .empty(statusCode: 204)
+            default:
+                return .error(statusCode: 404, body: "not found")
+            }
+        }
+        defer { stub.invalidate() }
+
+        let base = ActionContext.mock(executor: executor)
+        let context = ActionContext(
+            shell: isolatedShell(from: base.shell, executor: executor),
+            logger: base.logger,
+            config: ResolvedConfig(
+                bundleID: "com.example.app", ascKeyID: "TESTKEY", ascIssuerID: "test-issuer",
+                ascPrivateKeyData: Data("-----BEGIN PRIVATE KEY-----\nfake\n-----END PRIVATE KEY-----\n".utf8)),
+            appStoreConnect: AppStoreConnectClient(
+                keyID: "TESTKEY", issuerID: "test-issuer", privateKeyData: Data("placeholder".utf8), session: stub.session,
+                tokenProvider: { "test-token" }),
+            platform: .ios)
+        do {
+            _ = try await TestFlightAction(pollAttempts: 2, pollDelay: .milliseconds(1)).run(
+                with: .init(ipa: ipa.path, groups: groups, skipWaitingForBuildProcessing: skipWaiting), context: context)
+            return (nil, uploaded, attached)
+        } catch let error as ShipItError {
+            return (error, uploaded, attached)
+        }
+    }
+
+    @Test("A build Apple cannot process, or has not processed in time, fails the step", arguments: ["FAILED", "INVALID", "PROCESSING"])
+    func unprocessedBuildFails(state: String) async throws {
+        let result = try await distribute(state: state, groups: ["Internal QA"])
+        guard case .uploadFailed? = result.error else {
+            Issue.record("Expected uploadFailed, got \(String(describing: result.error))")
+            return
+        }
+        #expect(result.uploaded)
+        #expect(result.attached.isEmpty)
+    }
+
+    @Test("Without groups a processing timeout still succeeds")
+    func timeoutWithoutGroups() async throws {
+        #expect(try await distribute(state: "PROCESSING", groups: []).error == nil)
+    }
+
+    @Test("An unknown beta group fails before the upload and distributes to nobody")
+    func unknownGroup() async throws {
+        let result = try await distribute(state: "VALID", groups: ["Internal QA", "Typo"])
+        #expect(result.error?.errorDescription?.contains("Typo") == true)
+        #expect(!result.uploaded)
+        #expect(result.attached.isEmpty)
+    }
+
+    @Test("Groups cannot be combined with skipping build processing")
+    func groupsWithSkippedProcessing() async throws {
+        let result = try await distribute(state: "VALID", groups: ["Internal QA"], skipWaiting: true)
+        #expect(result.error != nil)
+        #expect(!result.uploaded)
+
+        func issues(_ options: [String: JSONValue], _ config: ResolvedConfig) -> [ValidationIssue] {
+            TestFlightAction.validationRules.compactMap {
+                $0.evaluate(
+                    context: .init(options: options, stepIndex: 0, allSteps: [.init(action: "testflight")], config: config))
+            }
+        }
+        let config = ResolvedConfig(
+            bundleID: "com.example.app", skipWaitingForBuildProcessing: true, testFlightGroups: ["Internal QA"])
+        #expect(issues(["ipa": .string("a.ipa")], config).count == 1)
+        #expect(issues(["ipa": .string("a.ipa"), "groups": .array([])], config).isEmpty)
+        #expect(issues(["ipa": .string("a.ipa"), "skip_waiting_for_build_processing": .bool(false)], config).isEmpty)
     }
 
     // MARK: - Helpers

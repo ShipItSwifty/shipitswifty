@@ -37,7 +37,7 @@ struct TestResultsCommand: AsyncParsableCommand {
     @Option(name: .long, help: "New directory for portable results and evidence")
     var exportDirectory: String?
 
-    @Option(name: .customLong("xcresult"), help: "Explicit path to .xcresult bundle (iOS). Auto-discovered when omitted.")
+    @Option(name: .customLong("xcresult"), help: "Path to the .xcresult bundle. Required on iOS")
     var xcresultPath: String?
 
     @Option(name: .long, help: "Explicit path to a JUnit XML report directory (Android). Auto-discovered when omitted.")
@@ -113,7 +113,7 @@ struct TestResultsCommand: AsyncParsableCommand {
             )
 
             if global.dryRun {
-                let source = xcresultPath ?? report ?? "<auto-discovered>"
+                let source = xcresultPath ?? report ?? (inferredPlatform() == .ios ? "<missing: pass --xcresult>" : "<auto-discovered>")
                 try outputDryRun(
                     action: TestResultsAction.name,
                     message: "Would read \(options.platform ?? inferredPlatform().rawValue) test results from '\(source)'",

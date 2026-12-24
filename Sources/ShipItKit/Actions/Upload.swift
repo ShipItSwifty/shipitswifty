@@ -74,7 +74,7 @@ public struct UploadAction: Action {
         guard context.platform == .ios else {
             throw ShipItError.invalidConfiguration(reason: "UploadAction requires iOS platform")
         }
-        guard let ipaPath = options.ipaPath ?? locateExportedIPA(context: context) else {
+        guard let ipaPath = try options.ipaPath ?? CrossPlatformArtifactPaths.locateExportedIPA(context: context) else {
             throw ShipItError.invalidConfiguration(reason: "Upload requires an IPA path. Pass --ipa /path/to/App.ipa.")
         }
         guard let bundleID = context.config.bundleID else {
@@ -123,8 +123,5 @@ public struct UploadAction: Action {
         )
     }
 
-    private func locateExportedIPA(context: ActionContext) -> String? {
-        CrossPlatformArtifactPaths.locateExportedIPA(context: context)
-    }
 }
 #endif

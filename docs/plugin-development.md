@@ -253,6 +253,7 @@ workflows:
           configuration: Release
           clean: true
     - action: archive
+    - action: export
     - action: testflight
 ```
 

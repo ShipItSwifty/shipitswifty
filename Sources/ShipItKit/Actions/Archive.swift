@@ -233,6 +233,7 @@ public struct ArchiveAction: Action {
                 ?? CrossPlatformArtifactPaths.absolute(
                     CrossPlatformArtifactPaths.flutterAAB(flavor: flavor),
                     relativeTo: CrossPlatformArtifactPaths.shellDirectory(context))
+            try requireBundle(at: aabPath)
             logger.info("Flutter Android archive succeeded. AAB: \(aabPath)")
             return Result(aabPath: aabPath, exitCode: Int(outcome.output.exitCode))
         }
@@ -268,6 +269,7 @@ public struct ArchiveAction: Action {
 
         let rn = ReactNative(context: context.shell).buildAndroid(mode: .other(variant), tasks: [task])
 
+        let started = Date()
         do {
             let output = try await rn.run()
             guard output.exitCode == 0 else {
@@ -280,9 +282,7 @@ public struct ArchiveAction: Action {
                 throw ShipItError.archiveFailed(exitCode: Int(output.exitCode), log: log)
             }
 
-            let aabPath = CrossPlatformArtifactPaths.absolute(
-                CrossPlatformArtifactPaths.reactNativeAAB(variant: variant),
-                relativeTo: CrossPlatformArtifactPaths.shellDirectory(context))
+            let aabPath = try reactNativeBundle(variant: variant, startedAt: started, context: context)
             logger.info("React Native Android archive succeeded. AAB: \(aabPath)")
             return Result(aabPath: aabPath, exitCode: Int(output.exitCode))
         } catch let ShellError.exitFailure(_, shellOutput) {
@@ -304,38 +304,58 @@ public struct ArchiveAction: Action {
         let variant = options.buildVariant ?? context.config.androidBuildVariant
         let task: GradleTask = variant.lowercased() == "debug" ? .bundleDebug : .bundleRelease
 
+        let started = Date()
         let outcome = try await context.runReactNativeGradleTask(
             task.qualified(module: module),
             extraProperties: options.gradleProperties,
             failed: { exitCode, log in .archiveFailed(exitCode: exitCode, log: log) }
         )
 
-        // The conventional path is RN-root-relative (it's prefixed with "android/" by
-        // `CrossPlatformArtifactPaths.reactNativeAAB`), so it anchors against the shell's
-        // working directory (the RN project root), not the Gradle project directory the
-        // build actually ran in.
-        let anchoredPath = CrossPlatformArtifactPaths.absolute(
-            CrossPlatformArtifactPaths.reactNativeAAB(variant: variant),
-            relativeTo: CrossPlatformArtifactPaths.shellDirectory(context))
-        guard FileManager.default.fileExists(atPath: anchoredPath) else {
-            throw ShipItError.archiveFailed(
-                exitCode: 0,
-                log: "Gradle reported success but AAB was not produced at '\(anchoredPath)'."
-            )
-        }
-
-        return Result(aabPath: anchoredPath, exitCode: Int(outcome.output.exitCode))
+        let aabPath = try reactNativeBundle(variant: variant, startedAt: started, context: context)
+        return Result(aabPath: aabPath, exitCode: Int(outcome.output.exitCode))
     }
 
-    private func anchoredGradleArtifactPath(_ path: String, projectDir: String, context: ActionContext) -> String {
-        if (path as NSString).isAbsolutePath { return path }
+    /// The bundle a React Native build wrote for `variant`. The path is relative to the project root, where the shell
+    /// runs, not to the Gradle directory.
+    private func reactNativeBundle(variant: String, startedAt: Date, context: ActionContext) throws -> String {
+        let outputs = CrossPlatformArtifactPaths.absolute(
+            "android/\(context.reactNativeAndroidModule)/build/outputs/bundle",
+            relativeTo: CrossPlatformArtifactPaths.shellDirectory(context))
+        let manager = FileManager.default
+        let bundles = ((try? manager.contentsOfDirectory(atPath: outputs)) ?? [])
+            .filter { $0.lowercased() == variant.lowercased() }
+            .flatMap { directory in
+                ((try? manager.contentsOfDirectory(atPath: "\(outputs)/\(directory)")) ?? [])
+                    .filter { $0.hasSuffix(".aab") }
+                    .map { "\(outputs)/\(directory)/\($0)" }
+            }
+        return try singleBundle(bundles, startedAt: startedAt, variant: variant)
+    }
 
-        let shellDir = context.shell.workingDirectory ?? FileManager.default.currentDirectoryPath
-        let anchoredProjectDir =
-            (projectDir as NSString).isAbsolutePath
-            ? projectDir
-            : (shellDir as NSString).appendingPathComponent(projectDir)
-        return (anchoredProjectDir as NSString).appendingPathComponent(path)
+    /// Picks the one bundle a build produced.
+    ///
+    /// The output directory keeps bundles of earlier builds when their names differ, for example with a versioned
+    /// `archivesBaseName`. Files written since the build started win; when Gradle reused an up-to-date bundle, there
+    /// must be exactly one.
+    private func singleBundle(_ bundles: [String], startedAt: Date, variant: String) throws -> String {
+        let fresh = bundles.filter { path in
+            let modified = (try? FileManager.default.attributesOfItem(atPath: path))?[.modificationDate] as? Date
+            return modified.map { $0 >= startedAt.addingTimeInterval(-1) } ?? false
+        }
+        let candidates = fresh.isEmpty ? bundles : fresh
+        if candidates.count == 1 { return candidates[0] }
+        let reason =
+            candidates.isEmpty
+            ? "The build reported success but left no AAB for variant '\(variant)'. Check build_variant and module, and set flavor if the project has product flavors."
+            : "The build output holds \(candidates.count) AABs for variant '\(variant)' and none can be singled out: \(candidates.joined(separator: ", ")). Delete the old ones or run a clean build."
+        logger.error("\(reason)")
+        throw ShipItError.archiveFailed(exitCode: 0, log: reason)
+    }
+
+    private func requireBundle(at path: String) throws {
+        guard FileManager.default.fileExists(atPath: path) else {
+            throw ShipItError.archiveFailed(exitCode: 0, log: "The build reported success but no AAB exists at '\(path)'.")
+        }
     }
 
     #if os(macOS)
@@ -467,6 +487,7 @@ public struct ArchiveAction: Action {
         }
 
         logger.info("Bundling Android module '\(module)' with task '\(scopedTask.name)'")
+        let started = Date()
 
         let outcome = try await mappingBuildFailures(
             { exitCode, log in
@@ -487,31 +508,15 @@ public struct ArchiveAction: Action {
         // cache-effectiveness signal is visible in CI. Best-effort: missing lines are skipped.
         logBuildSummary(from: outcome.output.stdout)
 
-        var aabPath = recordedAAB(from: outcome, module: module)
-        if let resolvedAabPath = aabPath {
-            logger.info("Android AAB path: \(resolvedAabPath)")
+        var aabPath = try singleBundle(
+            recordedBundles(from: outcome, module: module), startedAt: started,
+            variant: CrossPlatformArtifactPaths.combinedVariant(flavor: flavor, variant: variant))
+        logger.info("Android AAB path: \(aabPath)")
 
-            // Verify the AAB file actually exists on disk — Gradle may report success
-            // even when no artifact is produced (e.g. UP-TO-DATE with stale cache).
-            let baseDir = context.shell.workingDirectory ?? FileManager.default.currentDirectoryPath
-            let anchoredPath = anchoredGradleArtifactPath(
-                resolvedAabPath, projectDir: context.config.gradleProjectDir, context: context)
-            if !FileManager.default.fileExists(atPath: anchoredPath) {
-                logger.error("AAB file not found at expected path: \(anchoredPath)")
-                throw ShipItError.archiveFailed(
-                    exitCode: 0,
-                    log:
-                        "Gradle reported success but AAB was not produced at '\(anchoredPath)'. Check build variant and module configuration."
-                )
-            }
-
-            // Copy the AAB to a deterministic path when --output is set, so a build job can
-            // hand a stable artifact path to a separate upload job (mirrors `play-store --aab`).
-            if let outputPath = options.outputPath {
-                aabPath = try copyAAB(from: anchoredPath, to: outputPath, baseDir: baseDir)
-            } else {
-                aabPath = anchoredPath
-            }
+        // Copy the AAB to a deterministic path when --output is set, so a build job can
+        // hand a stable artifact path to a separate upload job (mirrors `play-store --aab`).
+        if let outputPath = options.outputPath {
+            aabPath = try copyAAB(from: aabPath, to: outputPath, baseDir: CrossPlatformArtifactPaths.shellDirectory(context))
         }
 
         return Result(aabPath: aabPath, exitCode: Int(outcome.output.exitCode))
@@ -544,10 +549,11 @@ public struct ArchiveAction: Action {
 
     // MARK: - Private Helpers
 
-    /// The bundle Gradle recorded for `module`, including a task's cached outputs.
-    private func recordedAAB(from outcome: BuildOutcome, module: String) -> String? {
+    /// The bundles Gradle's output holds for `module`, including a task's cached outputs. All modules' when it has none.
+    private func recordedBundles(from outcome: BuildOutcome, module: String) -> [String] {
         let bundles = outcome.artifacts(.aab)
         let moduleDirectory = "/" + module.replacingOccurrences(of: ":", with: "/") + "/build/outputs/"
-        return bundles.first { $0.contains(moduleDirectory) } ?? bundles.first
+        let own = bundles.filter { $0.contains(moduleDirectory) }
+        return own.isEmpty ? bundles : own
     }
 }

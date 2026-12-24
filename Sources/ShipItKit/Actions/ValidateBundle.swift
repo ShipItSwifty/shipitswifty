@@ -1,6 +1,7 @@
 import BundletoolKit
 import Foundation
 import Logging
+import SwiftyShell
 
 /// Validates an Android App Bundle (`.aab`) or APK for Google Play upload readiness.
 ///
@@ -45,12 +46,6 @@ public struct ValidateBundleAction: Action {
             self.aabPath = aabPath
             self.apkPath = apkPath
             self.failOnWarnings = failOnWarnings
-        }
-
-        private enum CodingKeys: String, CodingKey {
-            case aabPath = "aab_path"
-            case apkPath = "apk_path"
-            case failOnWarnings = "fail_on_warnings"
         }
     }
 
@@ -168,7 +163,7 @@ public struct ValidateBundleAction: Action {
         validateFileSize(at: resolvedTargetPath, issues: &issues)
 
         // 4. bundletool validate (if available)
-        await validateWithBundletool(path: resolvedTargetPath, isAAB: isAAB, issues: &issues, context: context)
+        try await validateWithBundletool(path: resolvedTargetPath, isAAB: isAAB, issues: &issues, context: context)
 
         let errorCount = issues.filter { $0.severity == .error }.count
         let warningCount = issues.filter { $0.severity == .warning }.count
@@ -184,7 +179,8 @@ public struct ValidateBundleAction: Action {
         let shouldFail = errorCount > 0 || ((options.failOnWarnings == true) && warningCount > 0)
         if shouldFail {
             throw ShipItError.invalidConfiguration(
-                reason: "Bundle validation failed with \(errorCount) error(s) and \(warningCount) warning(s). Path: \(resolvedTargetPath)"
+                reason: "Bundle validation failed with \(errorCount) error(s) and \(warningCount) warning(s). Path: \(resolvedTargetPath)\n"
+                    + issues.map(\.message).joined(separator: "\n")
             )
         }
 
@@ -256,34 +252,20 @@ public struct ValidateBundleAction: Action {
         isAAB: Bool,
         issues: inout [BundleIssue],
         context: ActionContext
-    ) async {
+    ) async throws {
         guard isAAB else {
             // bundletool validate only supports AABs
             return
         }
 
-        // Check if bundletool is available by running `bundletool version`
-        let bundletool = Bundletool(context: context.shell)
-
-        // Run bundletool validate
-        let validateOutput =
-            try? await bundletool
-            .validate(bundle: path)
-            .run()
-
-        if let output = validateOutput, output.exitCode != 0 {
-            context.logShellOutput(output, label: "bundletool validate")
-            let stderr = output.stderr.isEmpty ? output.stdout : output.stderr
-            issues.append(
-                .init(
-                    code: "BUNDLETOOL_VALIDATION_FAILED",
-                    message: "bundletool validate reported errors: \(stderr.trimmingCharacters(in: .whitespacesAndNewlines))",
-                    severity: .error
-                ))
-        } else if let output = validateOutput {
-            context.logShellOutput(output, label: "bundletool validate")
-        } else if validateOutput == nil {
-            // bundletool not installed or not on PATH
+        // Only a missing executable skips the check. Cancellation and other failures to run are rethrown, so they can
+        // never read as a passed validation.
+        let output: ShellOutput
+        do {
+            output = try await Bundletool(context: context.shell).validate(bundle: path).run()
+        } catch ShellError.exitFailure(_, let failed) {
+            output = failed
+        } catch ShellError.commandNotFound {
             issues.append(
                 .init(
                     code: "BUNDLETOOL_NOT_AVAILABLE",
@@ -291,6 +273,20 @@ public struct ValidateBundleAction: Action {
                         "bundletool is not installed or not on PATH. Deep AAB validation skipped. Install via: brew install bundletool",
                     severity: .warning
                 ))
+            return
+        } catch ShellError.timeout(_, let duration, _) {
+            throw ShipItError.invalidConfiguration(
+                reason: "validate_bundle: bundletool validate timed out after \(duration), so the bundle was not validated. Path: \(path)")
         }
+
+        context.logShellOutput(output, label: "bundletool validate")
+        guard output.exitCode != 0 else { return }
+        let detail = output.stderr.isEmpty ? output.stdout : output.stderr
+        issues.append(
+            .init(
+                code: "BUNDLETOOL_VALIDATION_FAILED",
+                message: "bundletool validate reported errors: \(detail.trimmingCharacters(in: .whitespacesAndNewlines))",
+                severity: .error
+            ))
     }
 }

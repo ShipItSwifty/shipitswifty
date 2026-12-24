@@ -602,7 +602,6 @@ public struct ShipfileSuggester: Sendable {
                 "",
                 "metadata:",
                 "  directory: ./metadata",
-                "  submit_for_review: true",
                 "  automatic_release: false",
                 "  phased_release: true",
             ])

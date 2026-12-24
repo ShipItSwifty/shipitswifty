@@ -81,6 +81,13 @@ public enum ShipItError: Error, Sendable {
     case missingTool(name: String)
 }
 
+extension ShipItError {
+    /// Work that `--dry-run` must never do was about to start.
+    public static func dryRunRefused(_ operation: String) -> ShipItError {
+        .invalidConfiguration(reason: "Refusing to \(operation) in a dry run. This command has no preview for this operation.")
+    }
+}
+
 extension ShipItError: LocalizedError {
     /// A human-readable description of the error.
     public var errorDescription: String? {

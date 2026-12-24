@@ -496,20 +496,20 @@ swift run shipit validate all
 After running tests, use `shipit coverage` to read and summarize native coverage artifacts:
 
 ```bash
-# Auto-discover and summarize (first-party only by default)
-swift run shipit coverage
+# Summarize one run (first-party only by default)
+swift run shipit coverage --xcresult build/Tests.xcresult
 
 # Per-target breakdown
-swift run shipit coverage --first-party-only --targets
+swift run shipit coverage --xcresult build/Tests.xcresult --first-party-only --targets
 
 # Per-file breakdown
-swift run shipit coverage --files
+swift run shipit coverage --xcresult build/Tests.xcresult --files
 
 # Machine-readable for CI
-swift run shipit coverage --format json
+swift run shipit coverage --xcresult build/Tests.xcresult --format json
 
 # PR comment / CI summary
-swift run shipit coverage --format markdown
+swift run shipit coverage --xcresult build/Tests.xcresult --format markdown
 
 # Android (JaCoCo)
 swift run shipit coverage --platform android

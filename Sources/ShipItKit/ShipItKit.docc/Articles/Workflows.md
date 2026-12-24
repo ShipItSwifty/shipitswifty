@@ -21,6 +21,7 @@ workflows:
       options: { bump: build }
     - action: archive
       options: { export_method: app-store }
+    - action: export
     - action: testflight
       options:
         groups: ["Internal QA"]

@@ -179,7 +179,7 @@ App Store metadata settings.
 | Key | Type | Default | Description |
 |---|---|---|---|
 | `directory` | string | `./metadata` | Local metadata directory |
-| `submit_for_review` | bool | `false` | Submit for review after push |
+| `submit_for_review` | bool | `false` | Submit for review after `upload`. A `metadata` push submits only when its own step sets it |
 | `automatic_release` | bool | `false` | Release automatically after approval |
 | `phased_release` | bool | `false` | Use phased release |
 
@@ -283,6 +283,7 @@ workflows:
       options: { bump: build }
     - action: archive
       options: { configuration: Release, export_method: app-store }
+    - action: export
     - action: testflight
       options: { groups: ["Internal QA"] }
 ```

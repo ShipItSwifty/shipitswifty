@@ -1,5 +1,7 @@
 #if os(macOS)
 import ArgumentParser
+import Foundation
+import MobileCore
 import ShipItKit
 
 /// Manage App IDs, devices, and provisioning profiles.
@@ -32,8 +34,6 @@ struct ProvisionCommand: AsyncParsableCommand {
                 global: global,
                 cliOptions: CLIOptions(ci: global.ci, dryRun: global.dryRun, platform: global.platform)
             )
-            let context = try await buildActionContext(config: config, verbose: global.verbose)
-
             let opMap: [String: ProvisionAction.ProvisionOperation] = [
                 "create-app-id": .createAppId,
                 "register-devices": .registerDevices,
@@ -49,16 +49,46 @@ struct ProvisionCommand: AsyncParsableCommand {
                 operation: op,
                 bundleId: bundleId,
                 appName: appName,
-                deviceUDIDs: deviceUdids.isEmpty ? nil : deviceUdids,
+                deviceUdids: deviceUdids.isEmpty ? nil : deviceUdids,
                 deviceNames: deviceNames.isEmpty ? nil : deviceNames
             )
 
+            if global.dryRun {
+                let plan = try ProvisionAction.plan(options: options, config: config)
+                try outputDryRun(
+                    action: "provision",
+                    message: Self.dryRunMessage(for: plan),
+                    payload: Self.dryRunPayload(for: plan),
+                    global: global
+                )
+                return
+            }
+
+            let context = try await buildActionContext(config: config, verbose: global.verbose)
             let result = try await ProvisionAction().run(with: options, context: context)
             try outputResult(action: "provision", result: result, format: global.output, colorMode: global.effectiveColorMode)
         } catch let error as ShipItError {
             outputError(action: "provision", error: error, format: global.output, colorMode: global.effectiveColorMode)
             throw ExitCode(error.exitCode)
         }
+    }
+
+    static func dryRunMessage(for plan: ProvisionAction.Plan) -> String {
+        switch plan.operation {
+        case .createAppId:
+            return "Would create App ID '\(plan.bundleId ?? "")' named '\(plan.appName ?? "")'"
+        case .registerDevices:
+            let devices = plan.devices.map { "\($0.name) (\($0.udid))" }.joined(separator: ", ")
+            return "Would register \(plan.devices.count) device(s): \(devices)"
+        case .listDevices:
+            return "Would list registered devices"
+        case .listBundleIds:
+            return "Would list bundle IDs"
+        }
+    }
+
+    static func dryRunPayload(for plan: ProvisionAction.Plan) throws -> [String: JSONValue] {
+        try JSONDecoder().decode(JSONValue.self, from: JSONEncoder().encode(plan)).objectValue ?? [:]
     }
 }
 #endif
