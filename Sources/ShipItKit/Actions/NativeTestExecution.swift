@@ -332,11 +332,19 @@ struct NativeTestExecution: Sendable {
                                 remaining.append(failure)
                             }
                         }
-                        if (output.exitCode != 0 || run.summary.errored > 0
-                            || run.summary.passed + run.summary.failed + run.summary.skipped == 0) && failures.isEmpty
+                        // Failures the result bundle counts without naming the tests. A rerun cannot select them, so
+                        // nothing can recover them.
+                        let unnamedFailures = max(0, run.summary.failed + run.summary.errored - failures.count)
+                        if failures.isEmpty,
+                            output.exitCode != 0 || unnamedFailures > 0
+                                || run.summary.passed + run.summary.failed + run.summary.skipped == 0
                         {
-                            errored += 1
+                            errored += max(1, unnamedFailures)
                             break
+                        }
+                        if unnamedFailures > 0 {
+                            context.logger.warning("The result bundle counts \(unnamedFailures) failure(s) that it does not name")
+                            errored += unnamedFailures
                         }
                         if !remaining.isEmpty, options.rerunFailedTests?.enabled == true,
                             rerunAttempts < max(1, options.rerunFailedTests?.maxAttempts ?? 2)

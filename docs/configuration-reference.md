@@ -206,9 +206,9 @@ option is removed: frameit always overwrites.
 | Key | Type | Default | Description |
 |---|---|---|---|
 | `directory` | string | `./metadata` | Metadata directory |
-| `submit_for_review` | bool | `false` | Submit for review after `upload`. A `metadata` push submits only when its own step sets `submit_for_review` |
-| `automatic_release` | bool | `false` | Auto-release after approval |
-| `phased_release` | bool | `false` | Phased release |
+| `submit_for_review` | bool | `false` | Submit for review after `upload`, which waits up to 30 minutes for Apple to process the build and then submits that build. A `metadata` push submits only when its own step sets `submit_for_review`, with the build already attached to the version |
+| `automatic_release` | bool | `false` | Release after approval. When `false`, someone releases the version by hand, also with `phased_release` |
+| `phased_release` | bool | `false` | Roll the version out in phases once it is released. It does not release the version; set `automatic_release` for that |
 
 ## `versioning`
 
@@ -560,7 +560,8 @@ Workflow notes:
 - `export` can write an IPA into `export.output_directory`.
 - `testflight` and `upload` can reuse that exported IPA automatically when they run after `export` in the same workflow and no explicit `ipa` / `ipa_path` is set.
 - `validate` reports an error when `testflight` or `upload` has no explicit IPA and no prior export context, or follows an `archive` that no `export` turned into an IPA. An IPA from an earlier run is never used after an `archive` step.
-- An Android `archive` returns the AAB this build wrote. It fails when there is none (for example a flavored project without `flavor`) or when several cannot be told apart.
+- An Android `archive` returns the AAB this build wrote. It fails when there is none, when several cannot be told apart, or when the output holds bundles of several flavors and no `flavor` is set, even if this build rewrote only one of them.
+- An Android `build` that produces APKs of several variants, such as a flavored project built without `flavor`, reports no `apkPath` and logs a warning that lists them.
 
 ## `custom_actions`
 
@@ -733,8 +734,10 @@ Platform-specific Android configuration. These values are merged on top of share
 
 ### Unfinished releases on the track
 
-A `play-store` upload stops when the track has a draft, staged or halted release, because the new release is
-sent in its place. Set `replace_unfinished_release: true` on the step to upload anyway.
+A `play-store` upload stops when the track has a draft, staged or halted release, because the new release can
+take its place. Set `replace_unfinished_release: true` on the step to upload anyway. A full rollout then replaces
+every release on the track. A staged one (`rollout_fraction`) replaces only a staged or halted release, and keeps
+the completed release that users already have.
 
 ### Which artifact `play-store` and `validate_bundle` use
 
@@ -852,9 +855,9 @@ When `build_system` is unset, ShipItSwifty inspects the project root and resolve
 
 | Project marker | Detected value |
 |---|---|
-| `pubspec.yaml` containing a `flutter:` key | `flutter` — activates Flutter runtime build paths |
-| `package.json` declaring `react-native` in `dependencies` or `devDependencies` | `react_native` — activates RN runtime build paths |
-| `build.gradle.kts` applying `kotlin("multiplatform")` or `org.jetbrains.kotlin.multiplatform` | `kmp` |
+| `pubspec.yaml` of an app: a `flutter:` key or the Flutter SDK dependency (a plugin package does not count) | `flutter` — activates Flutter runtime build paths |
+| `package.json` declaring `react-native` or `expo` in `dependencies` or `devDependencies` | `react_native` — activates RN runtime build paths |
+| A Gradle module (the root, a first-level directory or one `settings.gradle(.kts)` includes) that applies the Kotlin Multiplatform plugin, directly or by a version-catalog alias, or has `src/commonMain`. Declaring the plugin with `apply false` does not count | `kmp` |
 | none of the above | `native` |
 
 You can override the resolved value via `--platform` plus the `SHIPIT_IOS__BUILD_SYSTEM` / `SHIPIT_ANDROID__BUILD_SYSTEM` environment variables, or by setting `build_system:` explicitly under the relevant Shipfile block.

@@ -29,6 +29,22 @@ extension StubResponse {
     }
 }
 
+extension StubResponse {
+    /// What `/v1/builds` lists right after an upload: one build with its version, received just now.
+    static func uploadedBuild(id: String, version: String, buildNumber: String) -> StubResponse {
+        .json([
+            "data": [
+                [
+                    "id": id,
+                    "attributes": ["version": buildNumber, "uploadedDate": Date().formatted(.iso8601)],
+                    "relationships": ["preReleaseVersion": ["data": ["id": "pre-1", "type": "preReleaseVersions"]]],
+                ]
+            ],
+            "included": [["id": "pre-1", "type": "preReleaseVersions", "attributes": ["version": version]]],
+        ])
+    }
+}
+
 final class MockUploadServer: @unchecked Sendable {
     let uploadURL = URL(string: "https://uploads.example.com/upload-part")!
     var receivedBodies: [Data] = []

@@ -231,14 +231,14 @@ struct BuildSystemTests {
         #expect(FrameworkDetector.detect(in: dir.path) == .flutter)
     }
 
-    @Test("autoDetect returns .kmp when the plugin ID is only in gradle/libs.versions.toml")
+    @Test("autoDetect returns .kmp only when a module applies the plugin through its version-catalog alias")
     func detectsKMPViaVersionCatalog() throws {
         let scratch = try TemporaryDirectory()
         defer { try? scratch.remove() }
         let dir = scratch.url
 
-        // JetBrains wizard layout: the root build file only references the catalog alias,
-        // so none of the plugin-ID literals appear in any build.gradle.kts.
+        // JetBrains wizard layout: build files only reference the catalog alias, so none of the
+        // plugin-ID literals appear in any build.gradle.kts. The root one declares it without applying it.
         try """
         plugins {
             alias(libs.plugins.kotlinMultiplatform).apply(false)
@@ -265,6 +265,12 @@ struct BuildSystemTests {
             encoding: .utf8
         )
 
+        #expect(FrameworkDetector.detect(in: dir.path) == nil, "declared, but applied by no module")
+
+        let module = dir.appendingPathComponent("composeApp")
+        try FileManager.default.createDirectory(at: module, withIntermediateDirectories: true)
+        try "plugins {\n    alias(libs.plugins.kotlinMultiplatform)\n}\n".write(
+            to: module.appendingPathComponent("build.gradle.kts"), atomically: true, encoding: .utf8)
         #expect(FrameworkDetector.detect(in: dir.path) == .kmp)
     }
 

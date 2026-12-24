@@ -60,6 +60,16 @@ struct AISessionTests {
         #expect(signingEntry?.value == .string("automatic"))
     }
 
+    @Test("The release prompt covers the processing wait and who releases a phased version")
+    func releasePromptCoversSubmission() {
+        let prompt = AISessionBuilder().build(
+            goal: .release, inspection: fullInspection(), hasExistingShipfile: false
+        ).agentPrompt
+        #expect(prompt.contains("up to 30 minutes"))
+        #expect(prompt.contains("phased_release does not release the version"))
+        #expect(prompt.contains("metadata.automatic_release"))
+    }
+
     // MARK: - Empty project
 
     @Test("Empty project marks workspace as unresolved")

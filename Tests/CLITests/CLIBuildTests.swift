@@ -35,6 +35,35 @@ struct CLIBuildTests {
     }
 
     #if os(macOS)
+    @Test("An upload dry run reports whether and how it submits for review")
+    func uploadDryRunReportsSubmission() throws {
+        let plain = try UploadCommand.parse(["--ipa", "App.ipa"])
+        let submitting = try UploadCommand.parse(["--ipa", "App.ipa", "--submit-for-review", "--phased-release"])
+        let config = ResolvedConfig(platform: .ios)
+
+        let preview = submitting.dryRunPreview(config: config)
+        #expect(preview.payload["ipa"] == .string("App.ipa"))
+        #expect(preview.payload["submitForReview"] == .bool(true))
+        #expect(preview.payload["phasedRelease"] == .bool(true))
+        #expect(preview.payload["automaticRelease"] == .bool(false))
+        #expect(preview.message.contains("submit"))
+        #expect(preview.message.contains("phased"))
+        #expect(preview.message.contains("by hand"))
+
+        let upload = plain.dryRunPreview(config: config)
+        #expect(upload.payload["submitForReview"] == .bool(false))
+        #expect(!upload.message.contains("submit"))
+
+        let inherited = plain.dryRunPreview(
+            config: ResolvedConfig(submitForReview: true, automaticRelease: true, phasedRelease: true, platform: .ios))
+        #expect(inherited.payload["submitForReview"] == .bool(true))
+        #expect(inherited.payload["phasedRelease"] == .bool(true))
+        #expect(inherited.payload["automaticRelease"] == .bool(true))
+
+        let unsubmitted = plain.dryRunPreview(config: ResolvedConfig(phasedRelease: true, platform: .ios))
+        #expect(unsubmitted.payload["phasedRelease"] == .bool(false), "nothing is released without a submission")
+    }
+
     @Test("Metadata command parses review submission flags")
     func metadataCommandParsesReviewFlags() throws {
         let command =

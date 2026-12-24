@@ -42,13 +42,13 @@ public struct MetadataAction: Action {
         /// Local directory containing metadata files.
         public var directory: String?
 
-        /// Submit the version the push synced for App Review.
+        /// Submit the version the push synced for App Review, with the build that is attached to it already.
         public var submitForReview: Bool?
 
-        /// Whether to use automatic release after approval.
+        /// Whether to release automatically after approval. Otherwise someone releases the version by hand.
         public var automaticRelease: Bool?
 
-        /// Whether to use phased release.
+        /// Whether to use phased release. It starts when the version is released, and does not release it.
         public var phasedRelease: Bool?
 
         /// Creates `Options` for the metadata action.
@@ -175,7 +175,8 @@ public struct MetadataAction: Action {
                         bundleID: bundleID,
                         appStoreVersionID: syncedVersionID,
                         automaticRelease: plan.automaticRelease,
-                        phasedRelease: plan.phasedRelease
+                        phasedRelease: plan.phasedRelease,
+                        build: .alreadyAttached
                     )
                 }
                 reviewSubmissionID = submission.reviewSubmissionID

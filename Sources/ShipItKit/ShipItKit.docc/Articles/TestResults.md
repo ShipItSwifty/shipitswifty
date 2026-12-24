@@ -32,8 +32,9 @@ say where it ran (saved Flutter events, an LCOV file) has no destination rather 
 
 ## What each test carries
 
-- `status`: `passed`, `failed`, `skipped`, `flaky` or `errored`. An `errored` test (or run) did not produce a
-  result, which is different from a test that failed.
+- `status`: `passed`, `failed`, `skipped`, `flaky` or `errored`. `errored` means something failed without a
+  failing assertion to show for it: a compile error, a crash, a run without results, a Jest file that did not
+  load, or failures the runner counted without naming the tests. It fails the run like `failed` does.
 - `message` and `stackTrace`, kept apart.
 - `attempts`: how many times the runner executed it, retries included. A test that passed with more than one
   attempt is **flaky** even though the run is green; `metadata["first_failure"]` says why it first failed.
@@ -43,7 +44,7 @@ say where it ran (saved Flutter events, an LCOV file) has no destination rather 
 - A stable `stableID` that is the same on every machine and across attempts, so a selective rerun and its
   reconciliation line up.
 
-Retry plugins write one entry per attempt. When a repeated name includes a failure those entries are folded
+Retry plugins write one entry per attempt. When the Gradle project configures retries, those entries are folded
 into one test, and the totals the suite declares (which count every attempt) are restated for the folded view.
 
 ## Attempts, flakiness and where the time went
@@ -58,7 +59,8 @@ retry, whether the workflow's own rerun or the runner's retry plugin recovered i
 `report.json` always describes the whole run. If a run stops before the final report is written, a provisional
 one is written from the attempts recorded so far, with one extra `errored` so it can never read as a pass.
 
-A run that exits 0 without reporting any results is a failure, not a passing zero-test run. Gradle's
+A run that exits 0 without reporting any results is a failure, not a passing zero-test run. So is a Gradle run
+that exits 0 while its results hold failures, as it does with `ignoreFailures`. Gradle's
 `NO-SOURCE` or `SKIPPED` for the test task is the one legitimate empty run.
 
 ## Reading saved artifacts

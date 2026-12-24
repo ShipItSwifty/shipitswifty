@@ -60,6 +60,16 @@ struct CLIErrorSuggestionTests {
         #expect(suggestions.contains { $0.contains("absolute path") })
     }
 
+    @Test("A build that is already uploaded is not suggested for another upload")
+    func uploadedBuildSuggestions() {
+        let suggestions = errorSuggestions(
+            for: .uploadFailed(
+                asset: "build 1.2 (34)", reason: "Do not upload it again; check App Store Connect for it. The app was not found."))
+
+        #expect(suggestions.contains { $0.contains("already in App Store Connect") })
+        #expect(!suggestions.contains { $0.contains("filepath") })
+    }
+
     @Test("An unfinished Play release suggests finishing it or replacing it")
     func unfinishedPlayReleaseSuggestions() {
         let suggestions = errorSuggestions(for: .unfinishedPlayRelease(track: "internal", reason: "halted release"))

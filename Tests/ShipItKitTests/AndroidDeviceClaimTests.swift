@@ -34,6 +34,28 @@ struct AndroidDeviceClaimTests {
         #expect(store.allIncludingExpired() == [other])
     }
 
+    @Test("A device is free again after a ShipIt run crashed, but never after another tool did")
+    func abandonedClaims() async throws {
+        let scratch = try TemporaryDirectory()
+        defer { try? scratch.remove() }
+        let store = DeviceClaimStore(directory: scratch.url)
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/bin/sh")
+        process.arguments = ["-c", "exit 0"]
+        try process.run()
+        process.waitUntilExit()
+        let dead = process.processIdentifier
+        _ = try store.acquire(platform: .android, deviceID: "CRASHED", owner: "shipit", holderPID: dead)
+        let other = try store.acquire(platform: .android, deviceID: "FOREIGN", owner: "another tool", holderPID: dead)
+        let executor = MockExecutor(stdout: "List of devices attached\nCRASHED\tdevice\nFOREIGN\tdevice\n")
+        let context = makeTestActionContext(executor: executor, config: ResolvedConfig(platform: .android))
+        let provisioner = AndroidDeviceProvisioner(context: context, logger: context.logger)
+        let run = try await provisioner.prepareRun(devices: TestDeviceConfig(strategy: .connected), store: store)
+        #expect(run.serials == ["CRASHED"])
+        await provisioner.teardown(run)
+        #expect(store.allIncludingExpired() == [other])
+    }
+
     @Test("Named emulators refuse a claim without uninstalling or stopping the other session")
     func namedRefusesClaim() async throws {
         let scratch = try TemporaryDirectory()
@@ -92,7 +114,7 @@ struct AndroidDeviceClaimTests {
         let executor = MockExecutor { command, _ in
             if command.arguments.contains("-list-avds") { return ShellOutput(stdout: "Pixel\n", exitCode: 0) }
             if command.arguments.contains("getprop") {
-                #expect(store.claim(forDevice: "emulator-5554") != nil)
+                #expect(store.claim(forDevice: command.arguments[1]) != nil)
                 return ShellOutput(stdout: failing ? "0\n" : "1\n", exitCode: 0)
             }
             return ShellOutput(exitCode: 0)
@@ -106,7 +128,10 @@ struct AndroidDeviceClaimTests {
             await provisioner.teardown(run)
         } catch { #expect(failing) }
         #expect(store.allIncludingExpired().isEmpty)
-        #expect(executor.recordedCommands.contains { $0.arguments == ["-s", "emulator-5554", "emu", "kill"] })
+        // The console port is the first free one on this machine, so read the serial from the start command.
+        let start = try #require(executor.recordedCommands.first { $0.optionValue("-port") != nil })
+        let serial = "emulator-\(start.optionValue("-port") ?? "")"
+        #expect(executor.recordedCommands.contains { $0.arguments == ["-s", serial, "emu", "kill"] })
     }
 
     @Test("Host-only failure evidence never inspects an unclaimed device")

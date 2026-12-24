@@ -110,6 +110,24 @@ struct ASCErrorBridgeTests {
         #expect(result.localizedDescription.contains("something new failed"))
     }
 
+    @Test("A build that was uploaded but not found is never reported as safe to retry")
+    func uploadedBuildNotFound() async throws {
+        let causes: [(any Error)?] = [
+            nil, ASCError.invalidConfiguration(reason: "x"), ASCError.apiError(statusCode: 429, body: "slow down"),
+            ASCError.jwtGenerationFailed(underlying: JWTGeneratorError.missingPEMHeader),
+        ]
+        for cause in causes {
+            let result = try await mapped(
+                ASCUploadedBuildError(appID: "app-1", version: "1.2", buildNumber: "34", underlying: cause))
+            guard case .uploadFailed("build 1.2 (34)", let reason) = result else {
+                Issue.record("unexpected \(result)")
+                continue
+            }
+            #expect(reason.contains("Do not upload it again"))
+            #expect(result.retryPolicy == "verify_remote_state_first")
+        }
+    }
+
     @Test("ShipItError and cancellation pass through")
     func passThrough() async throws {
         let own = try await mapped(ShipItError.missingTool(name: "agvtool"))

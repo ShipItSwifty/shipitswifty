@@ -5,7 +5,7 @@ what the tools actually write, not against hand-written approximations.
 
 | Path | Captured from |
 |---|---|
-| `gradle-test-retry/build/test-results/test/TEST-probe.ProbeTest.xml` | Gradle 9.8.0 + `org.gradle.test-retry` 1.6.6, JUnit Jupiter. Four tests (pass, always-fail, flaky, `@Disabled`) with `maxRetries = 2`. The report holds **one `testcase` per attempt** (seven entries) and its header counts every attempt. Hostname scrubbed. |
+| `gradle-test-retry/build/test-results/test/TEST-probe.ProbeTest.xml` | Gradle 9.8.0 + `org.gradle.test-retry` 1.6.6, JUnit Jupiter. Four tests (pass, always-fail, flaky, `@Disabled`) with `maxRetries = 2`. The report holds **one `testcase` per attempt** (seven entries) and its header counts every attempt. Hostname scrubbed. The `build.gradle.kts` beside it is not a capture: it only states the retry configuration, which the parser looks for before folding attempts. |
 | `gradle-test-retry.console.log` | The same run's console. It says `6 tests completed, 3 failed, 1 skipped`: attempts, not tests. |
 | `gradle-no-source.console.log` | A Gradle project with no test sources: `> Task :test NO-SOURCE`. |
 | `gradle-compile-failure.console.log` | A Gradle build whose test sources do not compile: `> Task :compileTestJava FAILED`. No test ran, so it must never be reported as a failed *test*. |

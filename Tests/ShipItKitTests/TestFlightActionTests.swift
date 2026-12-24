@@ -51,11 +51,9 @@ struct TestFlightActionTests {
                 ])
             }
 
-            // Build lookup after altool upload (polling by version)
-            if path == "/v1/builds", query["filter[version]"] == "1" {
-                return .json([
-                    "data": [["id": "build-123", "attributes": ["version": "1"]]]
-                ])
+            // Build lookup after altool upload (polling the app's builds)
+            if path == "/v1/builds", query["filter[app]"] == "app-1" {
+                return .uploadedBuild(id: "build-123", version: "1", buildNumber: "1")
             }
 
             // Build processing status check
@@ -214,8 +212,8 @@ struct TestFlightActionTests {
             if path == "/v1/apps" {
                 return .json(["data": [["id": "app-1", "attributes": ["bundleId": "com.example.app"]]]])
             }
-            if path == "/v1/builds", query["filter[version]"] == "1" {
-                return .json(["data": [["id": "build-123", "attributes": ["version": "1"]]]])
+            if path == "/v1/builds", query["filter[app]"] == "app-1" {
+                return .uploadedBuild(id: "build-123", version: "1", buildNumber: "1")
             }
             return .error(statusCode: 404, body: "not found")
         }
@@ -267,7 +265,8 @@ struct TestFlightActionTests {
     ///
     /// Returns the error, whether `altool` ran, and the groups the build was attached to.
     private func distribute(
-        state: String, groups: [String], skipWaiting: Bool = false
+        state: String, groups: [String], skipWaiting: Bool = false, listedBundleID: String = "com.example.app",
+        failing failingPath: String? = nil
     ) async throws -> (error: ShipItError?, uploaded: Bool, attached: [String]) {
         let scratch = try TemporaryDirectory()
         defer { try? scratch.remove() }
@@ -282,11 +281,12 @@ struct TestFlightActionTests {
         }
         let stub = try StubbedURLSession { request in
             let path = request.url?.path ?? ""
+            if path == failingPath { return .error(statusCode: 403, body: "forbidden") }
             switch path {
             case "/v1/apps":
-                return .json(["data": [["id": "app-1", "attributes": ["bundleId": "com.example.app"]]]])
+                return .json(["data": [["id": "app-1", "attributes": ["bundleId": listedBundleID]]]])
             case "/v1/builds":
-                return .json(["data": [["id": "build-1", "attributes": ["version": "1"]]]])
+                return .uploadedBuild(id: "build-1", version: "1", buildNumber: "1")
             case "/v1/builds/build-1":
                 return .json(["data": ["id": "build-1", "attributes": ["processingState": state, "version": "1"]]])
             case "/v1/betaGroups":
@@ -312,7 +312,7 @@ struct TestFlightActionTests {
                 tokenProvider: { "test-token" }),
             platform: .ios)
         do {
-            _ = try await TestFlightAction(pollAttempts: 2, pollDelay: .milliseconds(1)).run(
+            _ = try await TestFlightAction(processingWait: .init(attempts: 2, delay: .milliseconds(1))).run(
                 with: .init(ipa: ipa.path, groups: groups, skipWaitingForBuildProcessing: skipWaiting), context: context)
             return (nil, uploaded, attached)
         } catch let error as ShipItError {
@@ -331,6 +331,22 @@ struct TestFlightActionTests {
         #expect(result.attached.isEmpty)
     }
 
+    @Test(
+        "A store error after the upload says the build is uploaded and must not be uploaded again",
+        arguments: ["/v1/builds/build-1", "/v1/betaGroups/group-1/relationships/builds"])
+    func storeErrorAfterUpload(path: String) async throws {
+        let result = try await distribute(state: "VALID", groups: ["Internal QA"], failing: path)
+        #expect(result.uploaded)
+        guard case .uploadFailed(let asset, let reason)? = result.error else {
+            Issue.record("Expected uploadFailed, got \(String(describing: result.error))")
+            return
+        }
+        #expect(asset == "build-1")
+        #expect(reason.contains("the build was uploaded"))
+        #expect(reason.contains("Internal QA"))
+        #expect(reason.contains("do not upload it again"))
+    }
+
     @Test("Without groups a processing timeout still succeeds")
     func timeoutWithoutGroups() async throws {
         #expect(try await distribute(state: "PROCESSING", groups: []).error == nil)
@@ -340,6 +356,15 @@ struct TestFlightActionTests {
     func unknownGroup() async throws {
         let result = try await distribute(state: "VALID", groups: ["Internal QA", "Typo"])
         #expect(result.error?.errorDescription?.contains("Typo") == true)
+        #expect(!result.uploaded)
+        #expect(result.attached.isEmpty)
+    }
+
+    @Test("An app whose bundle ID only starts the same is not the app, and nothing is uploaded")
+    func otherAppIsNotMatched() async throws {
+        let result = try await distribute(state: "VALID", groups: ["Typo"], listedBundleID: "com.example.app.beta")
+        #expect(result.error?.exitCode == 2)
+        #expect(result.error?.localizedDescription.contains("Internal QA") == false, "the other app's groups were read")
         #expect(!result.uploaded)
         #expect(result.attached.isEmpty)
     }

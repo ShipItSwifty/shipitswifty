@@ -98,7 +98,7 @@ struct TestActionRNNativeTests {
         let testCommands = captured.filter { $0.contains("run") && $0.contains("test") }
         #expect(testCommands.count == 1)
         #expect(testCommands[0].contains("--json"))
-        #expect(testCommands[0].contains("--outputFile"))
+        #expect(testCommands[0].contains("--outputFile="))
         #expect(!captured.contains { $0.contains("xcodebuild") })
     }
     #endif
@@ -170,7 +170,7 @@ struct TestActionRNNativeTests {
         let testCommands = captured.filter { $0.contains("run") && $0.contains("test") }
         #expect(testCommands.count == 1)
         #expect(testCommands[0].contains("--json"))
-        #expect(testCommands[0].contains("--outputFile"))
+        #expect(testCommands[0].contains("--outputFile="))
         #expect(!captured.contains { $0.contains("gradlew") })
     }
 
@@ -209,6 +209,42 @@ struct TestActionRNNativeTests {
         #expect(!testCommands[0].contains("--json"))
         #expect(!testCommands[0].contains("--outputFile"))
         #expect(result.passCount == 5)
+    }
+
+    @Test(
+        "Jest's results are read and the recorded command is the one that ran, for every package manager",
+        arguments: [("package-lock.json", true), ("yarn.lock", false), ("pnpm-lock.yaml", false), ("bun.lock", false)])
+    func jestEvidence(lockfile: String, separated: Bool) async throws {
+        let scratch = try TemporaryDirectory()
+        defer { try? scratch.remove() }
+        try #"{"scripts":{"test":"jest"}}"#.write(
+            to: scratch.url.appendingPathComponent("package.json"), atomically: true, encoding: .utf8)
+        try "".write(to: scratch.url.appendingPathComponent(lockfile), atomically: true, encoding: .utf8)
+        try FileManager.default.createDirectory(
+            at: scratch.url.appendingPathComponent("node_modules"), withIntermediateDirectories: false)
+        let results = """
+            {"numPassedTests":1,"numFailedTests":0,"numPendingTests":0,"numRuntimeErrorTestSuites":0,"testResults":[{"name":"/a.test.js","status":"passed","assertionResults":[\
+            {"ancestorTitles":[],"fullName":"one","title":"one","status":"passed","failureMessages":[]}]}]}
+            """
+        let executor = MockExecutor { command, _ in
+            if let path = command.optionValue("--outputFile") { try results.write(toFile: path, atomically: true, encoding: .utf8) }
+            return ShellOutput(stdout: "", stderr: "", exitCode: 0)
+        }
+        var context = makeTestActionContext(
+            executor: executor, config: ResolvedConfig(platform: .android, androidBuildSystem: .reactNative, projectRoot: scratch.url.path),
+            platform: .android)
+        context.evidenceRoot = scratch.url.appendingPathComponent("evidence").path
+
+        let result = try await TestAction().run(with: TestAction.Options(), context: context)
+
+        #expect(result.passCount == 1)
+        let ran = try #require(executor.recordedCommands.first { $0.arguments.contains("--json") }).arguments
+        #expect(ran.contains("--") == separated)
+        let files = FileManager.default.enumerator(at: scratch.url, includingPropertiesForKeys: nil)?.allObjects as? [URL] ?? []
+        #expect(files.contains { $0.lastPathComponent == "jest.json" })
+        let recorded = try #require(files.first { $0.lastPathComponent == "command.json" })
+        let command = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: recorded)) as? [String: Any])
+        #expect(command["arguments"] as? [String] == ran)
     }
 
     // MARK: - ActionContext.withGradleProjectDir

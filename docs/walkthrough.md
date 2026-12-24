@@ -234,7 +234,7 @@ workflows:
     - action: archive
     - action: export
     - action: upload
-      options: { submit_for_review: true, phased_release: true }
+      options: { submit_for_review: true }
     # Tag the released version. `{{version}}` resolves from the version step above —
     # no shell parsing. The tag is skipped on build-only bumps (when version_changed is false).
     - action: git
@@ -245,6 +245,8 @@ workflows:
     - action: git
       options: { operation: push, push_tags: true }
 ```
+
+The `upload` step waits up to 30 minutes for Apple to process the build before it submits it. After approval someone releases the version by hand, unless you set `metadata.automatic_release: true`. `phased_release: true` rolls the version out in phases once it is released; it does not release it.
 
 > `shipit generate --goal release` scaffolds this commit/tag/push tail automatically. See the "Workflow tokens & step conditions" section of [`docs/configuration-reference.md`](configuration-reference.md) for the full token list.
 

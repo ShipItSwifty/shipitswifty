@@ -48,10 +48,8 @@ struct UploadActionTests {
                 ])
             }
             // Build lookup after altool upload
-            if path == "/v1/builds", query["filter[version]"] == "1" {
-                return .json([
-                    "data": [["id": "build-123", "attributes": ["version": "1"]]]
-                ])
+            if path == "/v1/builds", query["filter[app]"] == "app-1" {
+                return .uploadedBuild(id: "build-123", version: "1", buildNumber: "1")
             }
             return .error(statusCode: 404, body: "not found")
         }
@@ -67,90 +65,122 @@ struct UploadActionTests {
         #expect(result.buildID == "build-123")
     }
 
-    @Test("UploadAction can create a review submission")
-    func uploadCreatesReviewSubmission() async throws {
+    /// Uploads and submits build `build-999` on a stubbed App Store Connect that reports it in `state`.
+    private func submit(
+        state: String = "VALID", versionState: String = "PREPARE_FOR_SUBMISSION", submitStatus: Int = 200,
+        phasedRelease: Bool = false
+    ) async throws -> (result: UploadAction.Result?, error: ShipItError?, uploads: Int, writes: [(path: String, body: String)]) {
         let scratch = try TemporaryDirectory()
         defer { try? scratch.remove() }
-        let tempDirectory = scratch.url
-
-        let ipaURL = tempDirectory.appendingPathComponent("Example.ipa")
+        let ipaURL = scratch.url.appendingPathComponent("Example.ipa")
         try Data("ipa-data".utf8).write(to: ipaURL)
 
+        nonisolated(unsafe) var uploads = 0
         let executor = MockExecutor { command, _ in
-            if command.arguments.first == "altool" {
-                return ShellOutput(stdout: "", stderr: "", exitCode: 0)
-            }
-            if command.executableName == "plutil" {
-                return ShellOutput(stdout: "2\n", stderr: "", exitCode: 0)
-            }
-            return ShellOutput(stdout: "", stderr: "", exitCode: 0)
+            if command.arguments.first == "altool" { uploads += 1 }
+            return ShellOutput(stdout: command.executableName == "plutil" ? "2\n" : "", stderr: "", exitCode: 0)
         }
-
         let stub = try StubbedURLSession { request in
-            let path = request.url?.path ?? ""
-            let queryItems = URLComponents(url: request.url!, resolvingAgainstBaseURL: false)?.queryItems ?? []
-            let query = Dictionary(uniqueKeysWithValues: queryItems.map { ($0.name, $0.value ?? "") })
-
-            if path == "/v1/apps" {
-                return .json([
-                    "data": [
-                        [
-                            "id": "app-1",
-                            "attributes": ["bundleId": "com.example.app", "name": "Example"],
-                        ]
-                    ]
-                ])
-            }
-            if path == "/v1/builds", query["filter[version]"] == "2" {
-                return .json([
-                    "data": [["id": "build-999", "attributes": ["version": "2"]]]
-                ])
-            }
-            if path == "/v1/apps/app-1/appStoreVersions" {
-                return .json([
-                    "data": [
-                        [
-                            "id": "version-1",
-                            "attributes": ["versionString": "1.2.3", "appVersionState": "PREPARE_FOR_SUBMISSION"],
-                        ]
-                    ]
-                ])
-            }
-            if path == "/v1/appStoreVersions/version-1", request.httpMethod == "PATCH" {
-                return .json([
-                    "data": ["id": "version-1", "attributes": ["versionString": "1.2.3"]]
-                ])
-            }
-            if path == "/v1/reviewSubmissions", request.httpMethod == "GET" {
+            let version: [String: Any] = [
+                "id": "version-1", "attributes": ["versionString": "2", "appVersionState": versionState],
+            ]
+            switch (request.httpMethod ?? "GET", request.url?.path ?? "") {
+            case ("GET", "/v1/apps"):
+                return .json(["data": [["id": "app-1", "attributes": ["bundleId": "com.example.app"]]]])
+            case ("GET", "/v1/builds"):
+                return .uploadedBuild(id: "build-999", version: "2", buildNumber: "2")
+            case ("GET", "/v1/builds/build-999"):
+                return .json(["data": ["id": "build-999", "attributes": ["processingState": state, "version": "2"]]])
+            case ("GET", "/v1/apps/app-1/appStoreVersions"):
+                return .json(["data": [version]])
+            case ("PATCH", "/v1/appStoreVersions/version-1/relationships/build"):
+                return .empty(statusCode: 204)
+            case ("PATCH", "/v1/appStoreVersions/version-1"):
+                return .json(["data": version])
+            case ("GET", "/v1/appStoreVersions/version-1/appStoreVersionPhasedRelease"):
+                return .error(statusCode: 404, body: "none")
+            case ("POST", "/v1/appStoreVersionPhasedReleases"):
+                return .json(["data": ["id": "phased-1"]])
+            case ("GET", "/v1/reviewSubmissions"):
                 return .json(["data": []])
-            }
-            if path == "/v1/reviewSubmissions", request.httpMethod == "POST" {
+            case ("POST", "/v1/reviewSubmissions"):
                 return .json(["data": ["id": "review-123"]])
-            }
-            if path == "/v1/reviewSubmissionItems", request.httpMethod == "POST" {
+            case ("POST", "/v1/reviewSubmissionItems"):
                 return .json(["data": ["id": "item-1"]])
+            case ("PATCH", "/v1/reviewSubmissions/review-123"):
+                return .json(["data": ["id": "review-123"]], statusCode: submitStatus)
+            default:
+                return .error(statusCode: 404, body: "not found")
             }
-            if path == "/v1/reviewSubmissions/review-123", request.httpMethod == "PATCH" {
-                return .json(["data": ["id": "review-123"]])
-            }
-            return .error(statusCode: 404, body: "not found")
         }
         defer { stub.invalidate() }
-        let session = stub.session
 
-        let context = makeContext(
-            executor: executor,
-            session: session,
-            bundleID: "com.example.app",
-            submitForReview: true
-        )
-        let result = try await UploadAction().run(
-            with: .init(ipaPath: ipaURL.path, submitForReview: true),
-            context: context
-        )
+        let context = makeContext(executor: executor, session: stub.session, bundleID: "com.example.app", submitForReview: true)
+        var result: UploadAction.Result?
+        var failure: ShipItError?
+        do {
+            result = try await UploadAction(processingWait: .init(attempts: 2, delay: .milliseconds(1))).run(
+                with: .init(ipaPath: ipaURL.path, phasedRelease: phasedRelease), context: context)
+        } catch let error as ShipItError {
+            failure = error
+        }
+        let writes = stub.requests.filter { $0.httpMethod != "GET" }.map {
+            (path: $0.url?.path ?? "", body: String(decoding: $0.httpBody ?? Data(), as: UTF8.self))
+        }
+        return (result, failure, uploads, writes)
+    }
 
-        #expect(result.buildID == "build-999")
-        #expect(result.reviewSubmissionID == "review-123")
+    @Test("Submitting attaches the uploaded build before anything else changes")
+    func submitsTheUploadedBuild() async throws {
+        let run = try await submit()
+
+        #expect(run.result?.buildID == "build-999")
+        #expect(run.result?.reviewSubmissionID == "review-123")
+        let first = try #require(run.writes.first)
+        #expect(first.path == "/v1/appStoreVersions/version-1/relationships/build")
+        #expect(first.body.contains("build-999"))
+    }
+
+    @Test("A phased release leaves the release to a person unless automatic release is on")
+    func phasedReleaseStaysManual() async throws {
+        let run = try await submit(phasedRelease: true)
+
+        #expect(run.error == nil)
+        #expect(run.writes.contains { $0.path == "/v1/appStoreVersions/version-1" && $0.body.contains("MANUAL") })
+        #expect(run.writes.contains { $0.path == "/v1/appStoreVersionPhasedReleases" })
+    }
+
+    @Test("A build that is not processed in time is not submitted, and must not be uploaded again")
+    func unprocessedBuildIsNotSubmitted() async throws {
+        let run = try await submit(state: "PROCESSING")
+
+        guard case .uploadFailed("build-999", let reason)? = run.error else {
+            Issue.record("Expected uploadFailed, got \(String(describing: run.error))")
+            return
+        }
+        #expect(reason.contains("do not upload it again"))
+        #expect(run.uploads == 1)
+        #expect(run.writes.isEmpty)
+    }
+
+    @Test("A build Apple rejects is reported as rejected")
+    func rejectedBuild() async throws {
+        let run = try await submit(state: "INVALID")
+
+        #expect(run.error?.localizedDescription.contains("could not process the build") == true)
+        #expect(run.error?.localizedDescription.contains("Submit it in App Store Connect") == false)
+        #expect(run.writes.isEmpty)
+    }
+
+    @Test(
+        "A submission that fails after the upload is never reported as safe to retry",
+        arguments: [("WAITING_FOR_REVIEW", 200), ("PREPARE_FOR_SUBMISSION", 409)])
+    func failedSubmission(versionState: String, submitStatus: Int) async throws {
+        let run = try await submit(versionState: versionState, submitStatus: submitStatus)
+
+        let error = try #require(run.error)
+        #expect(error.retryPolicy == "verify_remote_state_first")
+        #expect(error.localizedDescription.contains("do not upload it again"))
     }
 
     @Test("UploadAction discovers Flutter IPA output when export directory is absent")
@@ -179,8 +209,8 @@ struct UploadActionTests {
             if path == "/v1/apps" {
                 return .json(["data": [["id": "app-1", "attributes": ["bundleId": "com.example.app"]]]])
             }
-            if path == "/v1/builds", query["filter[version]"] == "3" {
-                return .json(["data": [["id": "build-333", "attributes": ["version": "3"]]]])
+            if path == "/v1/builds", query["filter[app]"] == "app-1" {
+                return .uploadedBuild(id: "build-333", version: "3", buildNumber: "3")
             }
             return .error(statusCode: 404, body: "not found")
         }

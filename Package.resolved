@@ -1,13 +1,13 @@
 {
-  "originHash" : "cb3f800f4169b063e7a38b558321d1e76b2056f9650a481bc88bec67b24b6860",
+  "originHash" : "b46b39277268f0c4cdad7d52eaa5894d498c321f5f4d9cf6f6beccd92070b36a",
   "pins" : [
     {
       "identity" : "app-store-connect-mcp",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/ShipItSwifty/app-store-connect-mcp.git",
       "state" : {
-        "revision" : "53fb6f5ff95b199b90fa6adcc027b6e43319ce0d",
-        "version" : "0.6.0"
+        "revision" : "d6faffb9787c9f4b25f33f85e4825385f6cdf329",
+        "version" : "0.7.0"
       }
     },
     {
@@ -15,8 +15,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/ShipItSwifty/cli-wrappers.git",
       "state" : {
-        "revision" : "15bc700794b658a2c250f464dd2e5b301d438a8b",
-        "version" : "0.3.2"
+        "revision" : "2a78f4571f649453656e2d7e0b7bb009ea2e93f8",
+        "version" : "0.3.3"
       }
     },
     {
@@ -24,8 +24,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/ShipItSwifty/google-play-store-mcp.git",
       "state" : {
-        "revision" : "e44871028e0d24ac6db6f1a08c8e8d26ac4162ca",
-        "version" : "0.5.1"
+        "revision" : "483c3b3f60844d74a8083f6db14ae94f2e432197",
+        "version" : "0.5.2"
       }
     },
     {
@@ -42,8 +42,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/ShipItSwifty/mobile-kits.git",
       "state" : {
-        "revision" : "345707e70255ae842d4bb3ff20ba52677a34c750",
-        "version" : "0.3.0"
+        "revision" : "f175973766e0e0ba84bf9ce8b8209438931dfe85",
+        "version" : "0.3.3"
       }
     },
     {

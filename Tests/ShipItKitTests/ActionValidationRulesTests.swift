@@ -400,5 +400,72 @@ struct ActionValidationRulesIOSTests {
         )
         #expect(issue == nil)
     }
+
+    // MARK: Review submission order and phased release
+
+    private let reviewConfig = ResolvedConfig(bundleID: "com.example.app", platform: .ios)
+
+    @Test("A metadata submission after an upload warns that it submits another build", arguments: ["upload", "testflight"])
+    func metadataSubmitAfterUploadWarns(uploader: String) {
+        func issue(_ options: [String: JSONValue], after first: String) -> ValidationIssue? {
+            firstIssue(
+                MetadataAction.validationRules,
+                makeContext(
+                    options: options, config: reviewConfig, stepIndex: 1,
+                    allSteps: [.init(action: first), .init(action: "metadata", options: .object(options))]))
+        }
+        let submit: [String: JSONValue] = ["push": .bool(true), "submit_for_review": .bool(true)]
+        let warning = issue(submit, after: uploader)
+        #expect(warning?.severity == .warning)
+        #expect(warning?.path == ".options.submit_for_review")
+        #expect(warning?.message.contains("already attached") == true)
+
+        #expect(issue(submit, after: "archive") == nil)
+        #expect(issue(["push": .bool(true)], after: uploader) == nil)
+    }
+
+    @Test("An upload after a submission is not told to move the metadata step behind it")
+    func submissionBeforeUploadAdvice() {
+        let steps: [WorkflowStepConfig] = [
+            .init(action: "metadata", options: .object(["push": .bool(true), "submit_for_review": .bool(true)])),
+            .init(action: "upload"),
+        ]
+        let issue = firstIssue(
+            UploadAction.validationRules,
+            makeContext(options: ["ipa_path": .string("a.ipa")], config: reviewConfig, stepIndex: 1, allSteps: steps))
+        #expect(issue?.severity == .error)
+        #expect(issue?.message.contains("Set submit_for_review on an upload step") == true)
+        #expect(issue?.message.contains("move the metadata step") == false)
+    }
+
+    @Test("A phased release that waits for a person warns, on upload and on metadata")
+    func phasedReleaseWithoutAutomaticRelease() {
+        func upload(_ options: [String: JSONValue], _ config: ResolvedConfig) -> ValidationIssue? {
+            firstIssue(
+                UploadAction.validationRules,
+                makeContext(options: options.merging(["ipa_path": .string("a.ipa")]) { current, _ in current }, config: config))
+        }
+        func metadata(_ options: [String: JSONValue], _ config: ResolvedConfig) -> ValidationIssue? {
+            firstIssue(
+                MetadataAction.validationRules,
+                makeContext(options: options.merging(["push": .bool(true)]) { current, _ in current }, config: config))
+        }
+        let submit: [String: JSONValue] = ["submit_for_review": .bool(true)]
+        let phased: [String: JSONValue] = ["submit_for_review": .bool(true), "phased_release": .bool(true)]
+        let automatic = ResolvedConfig(bundleID: "com.example.app", automaticRelease: true, platform: .ios)
+        let inherited = ResolvedConfig(
+            bundleID: "com.example.app", submitForReview: true, phasedRelease: true, platform: .ios)
+
+        for warning in [upload(phased, reviewConfig), upload([:], inherited), metadata(phased, reviewConfig), metadata(submit, inherited)] {
+            #expect(warning?.severity == .warning)
+            #expect(warning?.message.contains("automatic_release") == true)
+        }
+        #expect(upload(phased, automatic) == nil)
+        #expect(metadata(phased, automatic) == nil)
+        #expect(metadata(phased.merging(["automatic_release": .bool(true)]) { $1 }, reviewConfig) == nil)
+        #expect(upload(submit, reviewConfig) == nil)
+        #expect(upload(["phased_release": .bool(true)], reviewConfig) == nil, "nothing is submitted")
+        #expect(metadata([:], inherited) == nil, "a push does not inherit the submission")
+    }
 }
 #endif

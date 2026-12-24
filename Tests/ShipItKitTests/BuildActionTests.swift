@@ -290,6 +290,27 @@ struct BuildActionAndroidArtifactTests {
         #expect(result.apkPath?.hasSuffix("/custom-release.apk") == true)
     }
 
+    @Test("APKs of several flavors are not narrowed to an arbitrary one, while one variant's splits still report an APK")
+    func severalVariants() async throws {
+        func build(_ files: [String]) async throws -> String? {
+            let scratch = try TemporaryDirectory()
+            defer { try? scratch.remove() }
+            for directory in Set(files.map { ($0 as NSString).deletingLastPathComponent }) {
+                let outputs = scratch.url.appendingPathComponent("app/build/outputs/apk/\(directory)")
+                try FileManager.default.createDirectory(at: outputs, withIntermediateDirectories: true)
+                let elements = files.filter { ($0 as NSString).deletingLastPathComponent == directory }
+                    .map { #"{"outputFile":"\#(($0 as NSString).lastPathComponent)"}"# }.joined(separator: ",")
+                let variant = directory.replacingOccurrences(of: "/release", with: "Release")
+                try Data(#"{"variantName":"\#(variant)","elements":[\#(elements)]}"#.utf8)
+                    .write(to: outputs.appendingPathComponent("output-metadata.json"))
+            }
+            return try await run(in: scratch, writing: false).apkPath
+        }
+        #expect(try await build(["free/release/app-free.apk", "paid/release/app-paid.apk"]) == nil)
+        #expect(try await build(["free/release/app-free.apk"])?.hasSuffix("app-free.apk") == true)
+        #expect(try await build(["release/app-arm64.apk", "release/app-x86.apk"]) != nil)
+    }
+
     @Test("A build without output metadata does not invent an APK path")
     func missingMetadata() async throws {
         let scratch = try TemporaryDirectory()

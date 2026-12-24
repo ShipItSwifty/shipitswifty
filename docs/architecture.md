@@ -119,15 +119,15 @@ dependencies: [
     // Shell execution
     .package(url: "https://github.com/maniramezan/SwiftyShell.git", from: "0.7.0"),
     .package(url: "https://github.com/maniramezan/SwiftyTerminal.git", .upToNextMinor(from: "0.1.0")),
-    .package(url: "https://github.com/ShipItSwifty/cli-wrappers.git", .upToNextMinor(from: "0.3.2")),
-    .package(url: "https://github.com/ShipItSwifty/mobile-kits.git", .upToNextMinor(from: "0.3.0")),
+    .package(url: "https://github.com/ShipItSwifty/cli-wrappers.git", .upToNextMinor(from: "0.3.3")),
+    .package(url: "https://github.com/ShipItSwifty/mobile-kits.git", .upToNextMinor(from: "0.3.3")),
     // DocC
     .package(url: "https://github.com/swiftlang/swift-docc-plugin", from: "1.5.0"),
     .package(url: "https://github.com/apple/swift-argument-parser", from: "1.7.1"),
     // App Store Connect + Xcode Cloud client (ES256 JWT lives here)
-    .package(url: "https://github.com/ShipItSwifty/app-store-connect-mcp.git", from: "0.6.0"),
+    .package(url: "https://github.com/ShipItSwifty/app-store-connect-mcp.git", from: "0.7.0"),
     // Google service-account auth + Google Play Developer API
-    .package(url: "https://github.com/ShipItSwifty/google-play-store-mcp.git", from: "0.5.1"),
+    .package(url: "https://github.com/ShipItSwifty/google-play-store-mcp.git", from: "0.5.2"),
     // YAML config
     .package(url: "https://github.com/jpsim/Yams", from: "6.2.1"),
     // Code signing
@@ -699,7 +699,7 @@ public actor RateLimiter: Sendable {
 |---|---|---|
 | Apps | `GET /v1/apps` | List & identify apps |
 | Builds | `GET /v1/builds` | Build listing, processing state |
-| App Store Versions | `POST/PATCH /v1/appStoreVersions` | Create/manage versions |
+| App Store Versions | `POST/PATCH /v1/appStoreVersions`, `PATCH /v1/appStoreVersions/{id}/relationships/build` | Create/manage versions, attach the uploaded build |
 | Version Localizations | `POST/PATCH /v1/appStoreVersionLocalizations` | Description, keywords, release notes |
 | Screenshots | `POST /v1/appScreenshots` | Upload screenshots |
 | Beta Groups | `GET/POST /v1/betaGroups` | TestFlight group management |
@@ -832,7 +832,7 @@ With `--output json`, a failed command reports `payload.code`, `payload.retryPol
 | `COMMAND_FAILED`, `COMMAND_TIMED_OUT`, `CANCELLED`, `UNEXPECTED_ERROR` | 1 | `review_before_retry` |
 
 - `fix_then_retry`: fix the cause and run again.
-- `verify_remote_state_first`: a remote service may already have applied the change. Check it before retrying.
+- `verify_remote_state_first`: a remote service may already have applied the change. Check it before retrying. Every failure after a finished upload has this policy, whatever caused it: a build number cannot be uploaded twice.
 - `review_before_retry`: the failure is unclassified. Review external state first.
 
 The policy describes the operation that failed. Earlier workflow steps, or earlier parts of one operation (a metadata sync before a failed submission), may already have published; read the error message.

@@ -148,6 +148,7 @@ public struct BuildAction: Action {
         ///
         /// Native and KMP paths are the APK Gradle recorded in `output-metadata.json`; Flutter and
         /// React Native paths are anchored on the shell working directory (the project root).
+        /// `nil` when the build produced APKs of several variants.
         public let apkPath: String?
 
         /// Exit code from the build tool.
@@ -520,6 +521,7 @@ public struct BuildAction: Action {
         if let line = summary.actionableTasksLine { logger.info("\(line)") }
         if let url = summary.buildScanURL { logger.info("Build scan: \(url)") }
 
+        for note in outcome.diagnostics { logger.warning("\(note)") }
         let apkPath = recordedAPK(from: outcome, module: module).map {
             CrossPlatformArtifactPaths.absolute($0, relativeTo: CrossPlatformArtifactPaths.gradleProjectDirectory(context))
         }
@@ -540,10 +542,21 @@ public struct BuildAction: Action {
     #endif
 
     /// The APK Gradle recorded for `module`, including a task's cached outputs.
+    ///
+    /// Each variant has its own directory. Without a flavor a task builds all of them, and nothing says which one a
+    /// later step wants, so there is no APK to report. Splits of one variant share a directory.
     private func recordedAPK(from outcome: BuildOutcome, module: String) -> String? {
         let apks = outcome.artifacts(.apk)
         let moduleDirectory = "/" + module.replacingOccurrences(of: ":", with: "/") + "/build/outputs/"
-        return apks.first { $0.contains(moduleDirectory) } ?? apks.first
+        let own = apks.filter { $0.contains(moduleDirectory) }
+        let candidates = own.isEmpty ? apks : own
+        guard Set(candidates.map { ($0 as NSString).deletingLastPathComponent }).count <= 1 else {
+            logger.warning(
+                "The build produced APKs of several variants, so none is reported: \(candidates.joined(separator: ", ")). Set flavor to choose one."
+            )
+            return nil
+        }
+        return candidates.first
     }
 
     private func countWarnings(in output: String) -> Int {

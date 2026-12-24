@@ -329,7 +329,7 @@ public struct ArchiveAction: Action {
                     .filter { $0.hasSuffix(".aab") }
                     .map { "\(outputs)/\(directory)/\($0)" }
             }
-        return try singleBundle(bundles, startedAt: startedAt, variant: variant)
+        return try singleBundle(bundles, startedAt: startedAt, variant: variant, choosesFlavor: false)
     }
 
     /// Picks the one bundle a build produced.
@@ -337,7 +337,17 @@ public struct ArchiveAction: Action {
     /// The output directory keeps bundles of earlier builds when their names differ, for example with a versioned
     /// `archivesBaseName`. Files written since the build started win; when Gradle reused an up-to-date bundle, there
     /// must be exactly one.
-    private func singleBundle(_ bundles: [String], startedAt: Date, variant: String) throws -> String {
+    ///
+    /// Without a flavor, bundles in several variant directories are different apps. Which one Gradle happened to
+    /// rewrite says nothing about which one is wanted, so that is an error whatever their age.
+    private func singleBundle(_ bundles: [String], startedAt: Date, variant: String, choosesFlavor: Bool) throws -> String {
+        let variants = Set(bundles.map { URL(fileURLWithPath: $0).deletingLastPathComponent().lastPathComponent })
+        if !choosesFlavor, variants.count > 1 {
+            let reason =
+                "The build output holds AABs of \(variants.count) variants (\(variants.sorted().joined(separator: ", "))): \(bundles.joined(separator: ", ")). To choose one, set flavor. If a variant no longer exists, delete its output or run a clean build."
+            logger.error("\(reason)")
+            throw ShipItError.archiveFailed(exitCode: 0, log: reason)
+        }
         let fresh = bundles.filter { path in
             let modified = (try? FileManager.default.attributesOfItem(atPath: path))?[.modificationDate] as? Date
             return modified.map { $0 >= startedAt.addingTimeInterval(-1) } ?? false
@@ -347,7 +357,7 @@ public struct ArchiveAction: Action {
         let reason =
             candidates.isEmpty
             ? "The build reported success but left no AAB for variant '\(variant)'. Check build_variant and module, and set flavor if the project has product flavors."
-            : "The build output holds \(candidates.count) AABs for variant '\(variant)' and none can be singled out: \(candidates.joined(separator: ", ")). Delete the old ones or run a clean build."
+            : "The build output holds \(candidates.count) AABs for variant '\(variant)' and none can be singled out: \(candidates.joined(separator: ", ")). If they are different flavors, set flavor. Otherwise delete the old ones or run a clean build."
         logger.error("\(reason)")
         throw ShipItError.archiveFailed(exitCode: 0, log: reason)
     }
@@ -507,10 +517,11 @@ public struct ArchiveAction: Action {
         // Always surface the build summary at info level (not gated on --verbose) so the
         // cache-effectiveness signal is visible in CI. Best-effort: missing lines are skipped.
         logBuildSummary(from: outcome.output.stdout)
+        for note in outcome.diagnostics { logger.warning("\(note)") }
 
         var aabPath = try singleBundle(
             recordedBundles(from: outcome, module: module), startedAt: started,
-            variant: CrossPlatformArtifactPaths.combinedVariant(flavor: flavor, variant: variant))
+            variant: CrossPlatformArtifactPaths.combinedVariant(flavor: flavor, variant: variant), choosesFlavor: flavor != nil)
         logger.info("Android AAB path: \(aabPath)")
 
         // Copy the AAB to a deterministic path when --output is set, so a build job can

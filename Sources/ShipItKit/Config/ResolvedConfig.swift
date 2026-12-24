@@ -152,13 +152,13 @@ public struct ResolvedConfig: Sendable {
     /// Local directory containing metadata files.
     public let metadataDirectory: String
 
-    /// Whether to submit for review after metadata push.
+    /// Whether `upload` submits the build for review.
     public let submitForReview: Bool
 
     /// Whether to release automatically after approval.
     public let automaticRelease: Bool
 
-    /// Whether to use phased release.
+    /// Whether to use phased release. It starts when the version is released, and does not release it.
     public let phasedRelease: Bool
 
     // MARK: - Versioning

@@ -6,6 +6,7 @@ import MobileBuild
 import MobileCore
 import MobileDevices
 import MobileTesting
+import NodeCLIKit
 import SwiftyShell
 import XcodeBuildKit
 import XcrunKit
@@ -106,6 +107,11 @@ extension TestExecutionSnapshot {
                 rerunSelector: .unsupported(rawIdentifier: $0)
             )
         }
+    }
+
+    /// Failures the run counted without naming a test. They cannot be re-run, so nothing can clear them.
+    fileprivate var unnamedFailures: Int {
+        max(0, summary.failed + summary.errored - failedParsedTests.count)
     }
 }
 
@@ -749,7 +755,7 @@ public struct TestAction: Action {
         var flaky: [ParsedTestCase] = []
         var lastOutput: ShellOutput?
         for number in 1...limit {
-            var arguments = usesJest ? ["--json", "--outputFile", outputFile.path] : []
+            var jestOptions: [JestOption] = usesJest ? [.json, .outputFile(outputFile.path)] : []
             if number > 1 {
                 let selected = remaining.compactMap { test -> (file: String, name: String)? in
                     guard case .jest(let file?, let fullName) = test.rerunSelector else { return nil }
@@ -757,13 +763,13 @@ public struct TestAction: Action {
                 }
                 // Nothing selectable (a failure recovered from console output only): the failures stay as they are.
                 guard !selected.isEmpty else { break }
-                arguments += ["--runTestsByPath"] + Array(Set(selected.map(\.file))).sorted()
-                arguments += [
-                    "--testNamePattern",
-                    "^(?:" + selected.map { NSRegularExpression.escapedPattern(for: $0.name) }.joined(separator: "|") + ")$",
+                jestOptions += [
+                    .runTestsByPath(Array(Set(selected.map(\.file))).sorted()),
+                    .testNamePattern(
+                        "^(?:" + selected.map { NSRegularExpression.escapedPattern(for: $0.name) }.joined(separator: "|") + ")$"),
                 ]
             }
-            let runArguments = arguments
+            let runArguments = jestOptions.flatMap(\.arguments)
             let output = try await InfrastructureRetryScheduler.executeIfConfigured(
                 options: options.infrastructureRetry,
                 classifier: ReactNativeInfrastructureClassifier(),
@@ -1042,6 +1048,11 @@ public struct TestAction: Action {
                 ).unifyingFlaky()
                 try self.writeTestReportIfNeeded(report, to: options.reportPath)
                 let named = self.legacyNamedResults(from: parsedRun)
+                let failureCount = parsedRun.summary.failed + parsedRun.summary.errored
+                if failureCount > 0 {
+                    if let root = context.testEvidence?.root { try writeJSON(report, to: root.appendingPathComponent("report.json")) }
+                    try self.failOnReportedFailures(failureCount, names: named.failedTests, task: task.name)
+                }
                 return Result(
                     passCount: parsedRun.summary.passed, failCount: parsedRun.summary.failed + parsedRun.summary.errored,
                     skipCount: parsedRun.summary.skipped, passedTests: named.passedTests, failedTests: named.failedTests, report: report)
@@ -1060,6 +1071,21 @@ public struct TestAction: Action {
                 throw ShipItError.testFailed(
                     exitCode: 1, failureCount: 0,
                     log: "KMP test task '\(task.name)' produced no JUnit XML and no test counts.\n" + output.stdout + output.stderr)
+            }
+            let snapshot = TestExecutionSnapshot(
+                summary: .init(passed: pass, failed: fail, skipped: skip), passedTests: parsed.passedTests,
+                failedTests: parsed.failedTests)
+            let named = snapshot.failedParsedTests
+            if named.count + snapshot.unnamedFailures > 0 {
+                let report = TestRunReport(
+                    runner: .gradle, buildSystem: .kmp, source: context.config.gradleProjectDir,
+                    attempts: [.init(attemptNumber: 1, reason: "initial", summary: snapshot.summary, failedTests: named)],
+                    initialFailedTests: named, persistentFailedTests: named,
+                    summary: .init(passed: pass, failed: named.count, skipped: skip, errored: snapshot.unnamedFailures))
+                try self.writeTestReportIfNeeded(report, to: options.reportPath)
+                if let root = context.testEvidence?.root { try writeJSON(report, to: root.appendingPathComponent("report.json")) }
+                try self.failOnReportedFailures(
+                    named.count + snapshot.unnamedFailures, names: parsed.failedTests, task: task.name)
             }
             self.logger.info("KMP iOS tests complete — pass: \(pass), fail: \(fail), skip: \(skip)")
             return Result(
@@ -1657,7 +1683,8 @@ public struct TestAction: Action {
                 persistentFailedTests.isEmpty
                 ? initialSnapshot.summary.passed + flakyTests.count
                 : initialSnapshot.summary.passed
-            let finalFailCount = persistentFailedTests.count
+            let unnamedFailures = max(initialSnapshot.unnamedFailures, finalSnapshot.unnamedFailures)
+            let finalFailCount = persistentFailedTests.count + unnamedFailures
             let report = TestRunReport(
                 runner: .gradle,
                 buildSystem: context.config.androidBuildSystem,
@@ -1672,7 +1699,7 @@ public struct TestAction: Action {
                     failed: persistentFailedTests.filter { $0.status == .failed }.count,
                     skipped: finalSnapshot.summary.skipped,
                     flaky: flakyTests.count,
-                    errored: persistentFailedTests.filter { $0.status == .errored }.count
+                    errored: persistentFailedTests.filter { $0.status == .errored }.count + unnamedFailures
                 ),
                 testCases: initialSnapshot.parsedRun.map {
                     finalTestCases($0.testCases, remaining: persistentFailedTests, flaky: flakyTests, attempts: attempts)
@@ -1684,6 +1711,7 @@ public struct TestAction: Action {
 
             try Self.rethrowPersistentFailure(
                 lastFailure ?? (finalFailCount > 0 ? initialFailure : nil), persistentFailureCount: finalFailCount)
+            try failOnReportedFailures(finalFailCount, names: finalFailedTests, task: scopedTask.name)
 
             if let deviceRun { await provisioner.teardown(deviceRun) }
             return Result(
@@ -1835,6 +1863,16 @@ public struct TestAction: Action {
             throw ShipItError.testFailed(exitCode: exitCode, failureCount: max(persistentFailureCount, 1), log: log)
         }
         throw failure
+    }
+
+    /// Fails a Gradle test step whose results hold failures although Gradle exited 0, as it does when the build sets
+    /// `ignoreFailures` on the test task. Call it after the report is written.
+    private func failOnReportedFailures(_ count: Int, names: [String], task: String) throws {
+        guard count > 0 else { return }
+        logger.error("Gradle task '\(task)' exited 0, but its results hold \(count) failure(s)")
+        throw ShipItError.testFailed(
+            exitCode: 1, failureCount: count,
+            log: (["Gradle task '\(task)' exited 0, but its test results hold \(count) failure(s)."] + names).joined(separator: "\n"))
     }
 
     /// Converts a failed Gradle test invocation into a snapshot of its failed tests so they can be
