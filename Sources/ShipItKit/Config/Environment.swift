@@ -48,11 +48,11 @@ public struct Environment: Sendable {
         var result = ""
         var lastEnd = text.startIndex
 
-        regex.enumerateMatches(in: text, range: fullRange) { match, _, _ in
-            guard let match,
+        for match in regex.matches(in: text, range: fullRange) {
+            guard
                 let matchRange = Range(match.range, in: text),
                 let nameRange = Range(match.range(at: 1), in: text)
-            else { return }
+            else { continue }
 
             result += text[lastEnd..<matchRange.lowerBound]
             let name = String(text[nameRange])
