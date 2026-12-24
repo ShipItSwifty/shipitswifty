@@ -406,8 +406,8 @@ func aiReadinessJSON(_ readiness: AIReadiness) -> JSONValue {
     ])
 }
 
-func aiSessionPayloadJSON(_ payload: AISessionPayload) -> JSONValue {
-    .object([
+func aiSessionPayloadJSON(_ payload: AISessionPayload, compact: Bool = false) -> JSONValue {
+    var fields: [String: JSONValue] = [
         "version": .string(payload.version),
         "goal": .string(payload.goal),
         "appConfig": .array(payload.appConfig.map(inferredConfigEntryJSON)),
@@ -425,7 +425,12 @@ func aiSessionPayloadJSON(_ payload: AISessionPayload) -> JSONValue {
         "nextAction": nextActionJSON(payload.nextAction),
         "agentPrompt": .string(payload.agentPrompt),
         "nextQuestion": payload.nextQuestion.map(JSONValue.string) ?? .null,
-    ])
+    ]
+    if compact {
+        fields.removeValue(forKey: "agentPrompt")
+        fields.removeValue(forKey: "suggestedShipfile")
+    }
+    return .object(fields)
 }
 
 func validationReportJSON(_ report: ValidationReport) -> JSONValue {

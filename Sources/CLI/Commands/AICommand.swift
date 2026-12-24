@@ -165,33 +165,45 @@ struct AIInstructionsCommand: ParsableCommand {
 func buildAISessionPayload(
     goal: SuggestionGoal, path: String, options: AISessionOptions
 ) async throws -> AISessionPayload {
-    let inspection = try await ProjectInspector(rootPath: path).inspect()
-    let resolvedShipfilePath = URL(fileURLWithPath: path)
-        .appendingPathComponent(options.shipfile).path
+    let root = URL(fileURLWithPath: path, isDirectory: true).standardizedFileURL
+    let resolvedShipfilePath = URL(fileURLWithPath: options.shipfile, relativeTo: root).standardizedFileURL.path
     let hasExistingShipfile = FileManager.default.fileExists(atPath: resolvedShipfilePath)
 
+    loadDotEnvIfPresent(directory: (resolvedShipfilePath as NSString).deletingLastPathComponent)
     let selection = await selectPlatform(
         explicit: options.platform, shipfilePath: resolvedShipfilePath, projectRoot: path)
 
-    let customActions: [String: CustomActionConfig]
+    let inspection = try await ProjectInspector(rootPath: root.path).inspect(includeXcode: selection.platform == .ios)
+    var config: ResolvedConfig?
+    var validationFailed = false
     if hasExistingShipfile {
-        let resolver = ConfigResolver()
-        let resolved = try? await resolver.resolve(
-            cliOptions: CLIOptions(ci: false, platform: selection.platform),
-            shipfilePath: resolvedShipfilePath
-        )
-        customActions = resolved?.customActions ?? [:]
-    } else {
-        customActions = [:]
+        do {
+            let resolved = try await ShipfileValidator().validatedConfiguration(
+                shipfilePath: resolvedShipfilePath, cliOptions: CLIOptions(ci: true, platform: selection.platform))
+            let issues = ShipfileValidator().validationIssues(for: resolved, actionDescriptors: builtInActionDescriptors())
+            validationFailed = issues.contains { $0.severity == .error }
+            if !validationFailed { config = resolved }
+        } catch {
+            try Task.checkCancellation()
+            if error is CancellationError { throw error }
+            validationFailed = true
+        }
     }
-
+    func quoted(_ value: String) -> String {
+        "'" + value.replacingOccurrences(of: "'", with: "'\\''") + "'"
+    }
+    let prefix = root.path == FileManager.default.currentDirectoryPath ? "shipit" : "cd \(quoted(root.path)) && shipit"
     return AISessionBuilder().build(
         goal: goal,
         inspection: inspection,
         hasExistingShipfile: hasExistingShipfile,
         platform: selection.platform,
-        customActions: customActions,
-        undecidedPlatform: selection.undecidedFinding
+        customActions: config?.customActions ?? [:],
+        undecidedPlatform: selection.undecidedFinding,
+        configuration: config,
+        validationFailed: validationFailed,
+        commandPrefix: prefix,
+        commandFlags: " --shipfile \(quoted(resolvedShipfilePath)) --platform \(selection.platform.rawValue)"
     )
 }
 

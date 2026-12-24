@@ -81,31 +81,54 @@ enum CrossPlatformArtifactPaths {
         return "android/app/build/outputs/apk/\(normalizedVariant)/app-\(normalizedVariant).apk"
     }
 
-    static func locateExportedIPA(context: ActionContext, fileManager: FileManager = .default) -> String? {
-        let workingDirectory = context.shell.workingDirectory ?? fileManager.currentDirectoryPath
-        let outputDirectory = context.config.exportOutputDirectory ?? "./build/export"
-        if let ipa = firstIPA(in: outputDirectory, relativeTo: workingDirectory, fileManager: fileManager) {
-            return ipa
+    static func locateExportedIPA(context: ActionContext) -> String? {
+        if let ledger = context.artifactLedger {
+            return ledger.singleIPA
         }
+        let directory =
+            context.config.iosBuildSystem == .flutter ? "build/ios/ipa" : context.config.exportOutputDirectory ?? "./build/export"
+        let files = IPASnapshot(directory: directory, context: context).files
+        return files.count == 1 ? files.keys.first : nil
+    }
+}
 
-        guard context.config.iosBuildSystem == .flutter else { return nil }
-        return firstIPA(in: "build/ios/ipa", relativeTo: workingDirectory, fileManager: fileManager)
+struct IPASnapshot: Sendable {
+    struct Identity: Equatable, Sendable {
+        let modified: Date
+        let size: Int
+        let inode: UInt64
     }
 
-    private static func firstIPA(in directory: String, relativeTo workingDirectory: String, fileManager: FileManager) -> String? {
-        let resolvedDirectory: String
-        if (directory as NSString).isAbsolutePath {
-            resolvedDirectory = directory
-        } else {
-            resolvedDirectory = (workingDirectory as NSString).appendingPathComponent(directory)
-        }
+    let directory: String
+    let files: [String: Identity]
 
-        guard let contents = try? fileManager.contentsOfDirectory(atPath: resolvedDirectory) else {
-            return nil
+    init(directory: String, context: ActionContext) {
+        self.directory = CrossPlatformArtifactPaths.absolute(directory, relativeTo: CrossPlatformArtifactPaths.shellDirectory(context))
+        files = Self.inventory(self.directory)
+    }
+
+    private static func inventory(_ directory: String) -> [String: Identity] {
+        let manager = FileManager.default
+        var files: [String: Identity] = [:]
+        for name in (try? manager.contentsOfDirectory(atPath: directory)) ?? [] where name.hasSuffix(".ipa") {
+            let path = (directory as NSString).appendingPathComponent(name)
+            guard let attrs = try? manager.attributesOfItem(atPath: path),
+                attrs[.type] as? FileAttributeType == .typeRegular,
+                let date = attrs[.modificationDate] as? Date,
+                let size = attrs[.size] as? Int,
+                let inode = attrs[.systemFileNumber] as? NSNumber
+            else { continue }
+            files[path] = Identity(modified: date, size: size, inode: inode.uint64Value)
         }
-        guard let ipaName = contents.sorted().first(where: { $0.hasSuffix(".ipa") }) else {
-            return nil
+        return files
+    }
+
+    func producedIPA() throws -> String {
+        let changed = Self.inventory(directory).filter { files[$0.key] != $0.value }
+        guard changed.count == 1, let path = changed.keys.first else {
+            throw ShipItError.archiveFailed(
+                exitCode: 1, log: "Expected exactly one new or updated IPA in \(directory), found \(changed.count).")
         }
-        return (resolvedDirectory as NSString).appendingPathComponent(ipaName)
+        return path
     }
 }

@@ -29,7 +29,7 @@
 | JWT theft | 15-min expiry; scoped tokens; HTTPS-only |
 | Cert repo exposure | AES-256-GCM encryption; scrypt key derivation with per-file salt resists offline brute force of the passphrase |
 | `.p8` exposure to other local users | Staged altool key written with `0600` permissions inside a `0700` directory |
-| CI log exposure | Automatic secret redaction in all log output |
+| CI log exposure | Workflow JSON previews redact option values. Treat external logs and evidence as sensitive. |
 
 ## Code signing storage (encrypted vault)
 

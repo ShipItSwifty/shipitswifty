@@ -4,7 +4,7 @@ Swift-native CLI for iOS and Android app release automation — open-source, loc
 
 [![CI](https://github.com/shipitswifty/shipitswifty/actions/workflows/ci.yml/badge.svg)](https://github.com/shipitswifty/shipitswifty/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Swift 6](https://img.shields.io/badge/Swift-6.0-orange.svg)](https://swift.org)
+[![Swift 6](https://img.shields.io/badge/Swift-6.3-orange.svg)](https://swift.org)
 
 **Your credentials, builds, and artifacts remain under your control.** ShipItSwifty runs on your device using native toolchains and has no telemetry of its own. Upload actions contact the store or distribution service you select, and optional upstream tools such as Google's preview AndroidCLI may have their own telemetry policies.
 
@@ -18,6 +18,19 @@ ShipItSwifty automates the build → archive → distribute pipeline for iOS and
 - **`shipit`** — a thin CLI you run locally or in CI
 - **Typed tool wrappers** — Xcode, `simctl`, Gradle, `adb`, XcodeGen, AndroidCLI, Flutter, and React Native wrappers from the separate [`cli-wrappers`](https://github.com/ShipItSwifty/cli-wrappers) package
 
+## Start with an agent
+
+From the project root, inspect the current configuration and request just the schema you need.
+
+```bash
+shipit ai session --goal beta --compact
+shipit schema --action archive --output json
+shipit validate yml --output json
+shipit run beta --dry-run --output json
+```
+
+Resolve blockers before previewing the workflow. Review the distribution destination before executing it.
+
 ## Why open-source and local-first?
 
 | Concern | How ShipItSwifty addresses it |
@@ -25,7 +38,7 @@ ShipItSwifty automates the build → archive → distribute pipeline for iOS and
 | **Privacy** | All builds run on your machine. No source code, signing certificates, or API keys are ever sent to a third-party cloud. |
 | **Auditability** | 100% open-source Swift 6. Read, fork, and audit every step of the pipeline. |
 | **No vendor lock-in** | Runs on any Mac or Linux box with Swift 6. No proprietary agents or paid tiers required. |
-| **Offline-capable** | Build, test, archive, and export work entirely offline. Only upload steps reach the network — and only to App Store Connect or Google Play directly. |
+| **Offline-capable** | Local builds can run offline with cached dependencies. Dependency resolution, signing, store operations, distribution and notifications may contact configured services. |
 
 ## Requirements
 

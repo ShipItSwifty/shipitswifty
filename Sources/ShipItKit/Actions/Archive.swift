@@ -215,13 +215,14 @@ public struct ArchiveAction: Action {
         case .ios:
             #if os(macOS)
             logger.info("Archiving Flutter iOS app (flutter build ipa\(flavor.map { " --flavor \($0)" } ?? ""))")
+            let snapshot = IPASnapshot(directory: "build/ios/ipa", context: context)
             let flutter = Flutter(context: context.shell).build(.ipa(mode: .release, flavor: flavor))
             let output = try await ShellRunHelpers.run(flutter) { exitCode, log in
                 logger.error("Flutter iOS archive failed with exit code \(exitCode)")
                 return .archiveFailed(exitCode: exitCode, log: log)
             }
-            let ipaPath = "build/ios/ipa"
-            logger.info("Flutter iOS archive succeeded. IPA directory: \(ipaPath)")
+            let ipaPath = try snapshot.producedIPA()
+            logger.info("Flutter iOS archive succeeded. IPA: \(ipaPath)")
             return Result(ipaPath: ipaPath, exitCode: Int(output.exitCode))
             #else
             throw ShipItError.invalidConfiguration(reason: "Flutter iOS archives require macOS.")

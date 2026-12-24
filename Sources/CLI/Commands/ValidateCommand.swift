@@ -1,4 +1,5 @@
 import ArgumentParser
+import Foundation
 import MobileCore
 import ShipItKit
 
@@ -51,6 +52,7 @@ struct ValidateYmlCommand: AsyncParsableCommand {
     @OptionGroup var global: GlobalOptions
 
     func run() async throws {
+        loadDotEnvIfPresent(directory: (configuredShipfilePath(from: global) as NSString).deletingLastPathComponent)
         let report = await ShipfileValidator().validate(
             shipfilePath: configuredShipfilePath(from: global),
             actionDescriptors: validationActionDescriptors()

@@ -663,13 +663,9 @@ struct ConfigResolverTests {
 
     // MARK: - ${ENV_VAR} expansion
 
-    @Test("Expands ${ENV_VAR} references against the process environment")
+    @Test("Expands ${ENV_VAR} references against the injected environment")
     func expandsDefinedEnvironmentVariable() async throws {
-        // Uniquely-named var avoids collisions under parallel test execution.
-        let varName = "SHIPIT_TEST_EXPAND_\(UUID().uuidString.replacingOccurrences(of: "-", with: ""))"
-        setenv(varName, "ExpandedScheme", 1)
-        defer { unsetenv(varName) }
-
+        let varName = "EXAMPLE_SCHEME"
         let scratch = try TemporaryDirectory()
         defer { try? scratch.remove() }
         let tempDirectory = scratch.url
@@ -680,7 +676,7 @@ struct ConfigResolverTests {
           scheme: ${\(varName)}
         """.write(to: shipfileURL, atomically: true, encoding: .utf8)
 
-        let config = try await ConfigResolver(environment: Environment(env: [:]))
+        let config = try await ConfigResolver(environment: Environment(env: [varName: "ExpandedScheme"]))
             .resolve(shipfilePath: shipfileURL.path)
 
         #expect(config.appScheme == "ExpandedScheme")

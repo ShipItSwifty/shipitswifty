@@ -9,11 +9,6 @@ when it ships, and delete this file when the list is empty.
 
 Not fixed yet.
 
-- `shipit sign init` reports success when the clone, commit or push of the certificate repository failed.
-- A key password that differs from the store password is ignored by PKCS12 keystores, yet `shipit generate` still
-  writes it to `.env`.
-- The signing integration tests change the real macOS keychain.
-- `flutter build ipa` may exit 0 when the export fails. Not reproduced.
 - The Flutter fixture no longer builds for iOS.
 
 ## Deferred

@@ -102,7 +102,7 @@ struct ShipItCLI: AsyncParsableCommand {
     /// For released binaries this is overwritten at build time by the release workflow, which
     /// stamps it from the git tag (see `.github/workflows/release.yml`). The literal below is the
     /// fallback for local/dev builds and should track the most recent release tag.
-    static let versionString = "0.5.1"
+    static let versionString = "0.7.0-dev"
 
     static func main(_ arguments: [String]?) async {
         let arguments = arguments ?? Array(CommandLine.arguments.dropFirst())
@@ -120,14 +120,23 @@ struct ShipItCLI: AsyncParsableCommand {
             return handler
         }
 
+        var parsed = false
         do {
             var command = try parseAsRoot(arguments)
+            parsed = true
             if var asyncCommand = command as? AsyncParsableCommand {
                 try await asyncCommand.run()
             } else {
                 try command.run()
             }
         } catch {
+            let json =
+                arguments.contains("--output=json") || zip(arguments, arguments.dropFirst()).contains { $0 == "--output" && $1 == "json" }
+            if !parsed && json && exitCode(for: error) != .success {
+                outputError(
+                    action: "parse", error: .invalidConfiguration(reason: "Invalid arguments. Check the command help."), format: .json)
+                exit(withError: ExitCode(2))
+            }
             exit(withError: error)
         }
     }

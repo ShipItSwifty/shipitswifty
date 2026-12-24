@@ -251,7 +251,7 @@ struct CLIBuildTests {
         let step = try #require(steps.first?.objectValue)
         #expect(step["action"] == .string("git"))
         #expect(step["when"] == .string("{{version_changed}}"))
-        #expect(step["options"]?.objectValue?["tag_name"] == .string("v{{version}}"))
+        #expect(step["options"] == .string("[REDACTED]"))
     }
 
     @Test("Workflow version summary includes build number")

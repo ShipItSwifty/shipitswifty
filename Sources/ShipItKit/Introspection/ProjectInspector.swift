@@ -13,13 +13,13 @@ public struct ProjectInspector: Sendable {
         self.shell = shell
     }
 
-    public func inspect() async throws -> ProjectInspection {
+    public func inspect(includeXcode: Bool = true) async throws -> ProjectInspection {
         let fileManager = FileManager.default
         let containers = discoverXcodeContainers(fileManager: fileManager)
         let testPlans = discoverTestPlans(fileManager: fileManager)
         let preferredContainer = preferredContainer(from: containers)
         #if os(macOS)
-        let schemes = try await inspectSchemes(in: preferredContainer)
+        let schemes = try await inspectSchemes(in: includeXcode ? preferredContainer : nil)
         #else
         let schemes: [ProjectInspection.SchemeSummary] = []
         #endif
@@ -39,7 +39,7 @@ public struct ProjectInspector: Sendable {
         } else if containers.isEmpty && detectedPlatform == .ios && detectedBuildSystem == nil && swiftPackage == nil {
             warnings.append("No .xcworkspace or .xcodeproj files were found under the selected path.")
         }
-        if !containers.isEmpty && schemes.isEmpty {
+        if includeXcode && !containers.isEmpty && schemes.isEmpty {
             warnings.append("No shared schemes were discovered for the preferred Xcode container.")
         }
         if containers.count > 1 {
@@ -221,7 +221,10 @@ public struct ProjectInspector: Sendable {
         let schemes = parseSchemes(from: output.stdout)
 
         return try await withThrowingTaskGroup(of: ProjectInspection.SchemeSummary.self) { group in
-            for scheme in schemes {
+            var summaries: [ProjectInspection.SchemeSummary] = []
+            for (index, scheme) in schemes.enumerated() {
+                try Task.checkCancellation()
+                if index >= 3, let completed = try await group.next() { summaries.append(completed) }
                 group.addTask {
                     let buildSettings = await buildSettings(for: scheme, in: container)
                     return ProjectInspection.SchemeSummary(
@@ -234,7 +237,6 @@ public struct ProjectInspector: Sendable {
                 }
             }
 
-            var summaries: [ProjectInspection.SchemeSummary] = []
             for try await summary in group {
                 summaries.append(summary)
             }

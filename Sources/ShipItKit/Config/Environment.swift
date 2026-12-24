@@ -40,6 +40,35 @@ public struct Environment: Sendable {
         self.env = env
     }
 
+    func expanding(_ text: String, undefined: inout Set<String>) -> String {
+        let pattern = #"\$\{([A-Za-z_][A-Za-z0-9_]*)\}"#
+        guard let regex = try? NSRegularExpression(pattern: pattern) else { return text }
+
+        let fullRange = NSRange(text.startIndex..., in: text)
+        var result = ""
+        var lastEnd = text.startIndex
+
+        regex.enumerateMatches(in: text, range: fullRange) { match, _, _ in
+            guard let match,
+                let matchRange = Range(match.range, in: text),
+                let nameRange = Range(match.range(at: 1), in: text)
+            else { return }
+
+            result += text[lastEnd..<matchRange.lowerBound]
+            let name = String(text[nameRange])
+            if let value = env[name] {
+                result += value
+            } else {
+                undefined.insert(name)
+                result += text[matchRange]
+            }
+            lastEnd = matchRange.upperBound
+        }
+        result += text[lastEnd...]
+
+        return result
+    }
+
     /// `SHIPIT_TEST_WORKFLOW` — default named test workflow.
     public var testWorkflow: String? { env["SHIPIT_TEST_WORKFLOW"] }
 

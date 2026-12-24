@@ -854,9 +854,7 @@ struct GenerateCommand: AsyncParsableCommand {
             return (outputPath, alias, "", "")
         }
 
-        formatter.print("Key password (press Enter to use the same as keystore password).")
-        let rawKeyPassword = askSecret(androidPrompt("Key password"))
-        let keyPassword = rawKeyPassword.isEmpty ? keystorePassword : rawKeyPassword
+        let keyPassword = keystorePassword
 
         // Distinguished name fields
         formatter.print("")

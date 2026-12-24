@@ -37,14 +37,18 @@ struct GoldenArgvAppleToolingTests {
         let config = ResolvedConfig(appScheme: "Runner", platform: .ios, iosBuildSystem: .flutter)
 
         let plain = GoldenArgvRecorder { _ in Self.success }
-        _ = try await ArchiveAction().run(
-            with: .init(), context: makeTestActionContext(executor: plain.executor, config: config, platform: .ios))
+        await #expect(throws: ShipItError.self) {
+            _ = try await ArchiveAction().run(
+                with: .init(), context: makeTestActionContext(executor: plain.executor, config: config, platform: .ios))
+        }
         #expect(plain.commands == [["flutter", "build", "ipa", "--release"]])
 
         let flavor = GoldenArgvRecorder { _ in Self.success }
-        _ = try await ArchiveAction().run(
-            with: .init(flavor: "free"),
-            context: makeTestActionContext(executor: flavor.executor, config: config, platform: .ios))
+        await #expect(throws: ShipItError.self) {
+            _ = try await ArchiveAction().run(
+                with: .init(flavor: "free"),
+                context: makeTestActionContext(executor: flavor.executor, config: config, platform: .ios))
+        }
         #expect(flavor.commands == [["flutter", "build", "ipa", "--release", "--flavor", "free"]])
     }
 

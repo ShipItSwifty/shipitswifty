@@ -177,7 +177,7 @@ Before changing test execution, results, evidence, device claims or CI reporting
 
 Use the [`add-action`](agent-skills/add-action/SKILL.md) skill. In short: one file in `Sources/ShipItKit/Actions/`
 conforming to `Action`, with `Options` and `Result` both `Codable & Sendable` and a DocC `## Usage` section; register it in
-`builtInActionDescriptors()` (`Sources/CLI/Commands/RunCommand.swift`) with its `optionSchema` and `validationRules`, or
+`builtInActionDescriptors()` (`Sources/ShipItKit/Actions/BuiltInActions.swift`) with its `optionSchema` and `validationRules`, or
 workflows and `shipit validate yml` can't see it; add it to `Shipfile.swift`; then sync the surfaces below.
 
 ### Adding or extending a tool wrapper

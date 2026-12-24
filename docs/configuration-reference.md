@@ -647,12 +647,14 @@ Rules:
 
 - Tokens are substituted into string leaves of a step's `options:` **and** into its `when:` value, at run time.
 - Values come from the most recent `version` step's result. Before any `version` step runs they are seeded best-effort from the current versioning source (and `{{version_changed}}` is `false`).
-- An unknown or not-yet-resolved token is left **literal** (and logged) rather than expanding to empty.
+- In options, an unknown or not-yet-resolved token is left **literal** (and logged) rather than expanding to empty.
 - These are **distinct** from composite `{{param.NAME}}` references and from Shipfile `${ENV_VAR}` expansion. Resolution is scoped to top-level workflow steps; tokens inside `custom_actions` substeps are not resolved in this release.
 
 ### `when:` conditions
 
-A step may carry `when: "<expr>"`. Reserved tokens are substituted first, then the result is evaluated for truthiness: `true`, `1`, or `yes` (case-insensitive) run the step; anything else — including an unresolved literal token — **skips** it (recorded with status `skipped`; the workflow continues). v1 supports a single truthy token, not operators or comparisons.
+Use `when: "{{version_changed}}"` or a quoted boolean. Values `true`, `1` and `yes` run the step. Values `false`, `0` and `no` skip it. Invalid conditions fail validation and unresolved conditions stop execution.
+
+Test steps can also supply `{{test_output_directory}}`, `{{test_report_path}}`, `{{test_result_bundle}}` and `{{coverage_path}}` in options and artifact paths when those outputs exist.
 
 ### Example: tag the released version
 

@@ -4,7 +4,7 @@
 app:
   workspace: MyApp.xcworkspace
   scheme: MyApp
-  # bundle_id: com.example.myapp  # Optional; auto-detected from Xcode if omitted
+  bundle_id: com.example.app
   # team_id: ABCDE12345           # Optional; auto-detected from Xcode if omitted
 
 app_store_connect:

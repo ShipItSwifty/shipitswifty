@@ -13,6 +13,9 @@ struct SchemaCommand: AsyncParsableCommand {
     @Option(name: .long, help: "Filter to schema relevant for a specific goal: local, beta, release")
     var workflow: SuggestionGoal?
 
+    @Option(name: .long, help: "Return only the named action schema")
+    var action: String?
+
     func run() async throws {
         let allSections = BuiltInSchemaCatalog.shipfileSections()
         let allActions = BuiltInSchemaCatalog.actionSchemas()
@@ -21,7 +24,15 @@ struct SchemaCommand: AsyncParsableCommand {
         let actions: [ActionSchema]
         let platform = global.platform ?? .ios
 
-        if let goal = workflow {
+        if let action {
+            guard workflow == nil, let match = allActions.first(where: { $0.name == action }) else {
+                let error = ShipItError.invalidConfiguration(reason: "Use --action with a known action name and omit --workflow.")
+                outputError(action: "schema", error: error, format: global.output, colorMode: global.effectiveColorMode)
+                throw ExitCode(error.exitCode)
+            }
+            sections = []
+            actions = [match]
+        } else if let goal = workflow {
             sections = allSections.filter { relevantSections(for: goal, platform: platform).contains($0.name) }
             let actionNames = relevantActions(for: goal, platform: platform)
             actions = allActions.filter { actionNames.contains($0.name) }
@@ -100,12 +111,13 @@ struct SchemaCommand: AsyncParsableCommand {
 
         switch goal {
         case .local:
-            return ["build", "test", "test-results", "archive", "export", "sign", "git"]
+            return ["lint", "build", "test", "test-results", "archive", "export", "sign", "git"]
         case .beta:
-            return ["build", "test", "test-results", "archive", "export", "testflight", "sign", "version", "notify", "git"]
+            return ["lint", "build", "test", "test-results", "archive", "export", "testflight", "sign", "version", "notify", "git"]
         case .release:
             return [
-                "build", "test", "test-results", "archive", "export", "upload", "testflight", "precheck", "metadata", "sign", "version",
+                "lint", "build", "test", "test-results", "archive", "export", "upload", "testflight", "precheck", "metadata", "sign",
+                "version",
                 "notify",
                 "git",
             ]

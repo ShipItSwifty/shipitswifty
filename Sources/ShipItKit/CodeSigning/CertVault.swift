@@ -37,28 +37,15 @@ public struct CertVault: Sendable {
     ///
     /// - Parameter context: Shell execution context.
     public func initialize(context: ActionContext) async throws {
-        let tmpDir = NSTemporaryDirectory() + "shipit-certs-init-\(Int(Date().timeIntervalSince1970))"
+        let tmpDir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
         defer { try? FileManager.default.removeItem(atPath: tmpDir) }
 
-        logger.info("Initializing certificate repository at: \(gitUrl)")
-
-        // Clone if the repo exists; otherwise init a new one.
-        // Command.run() throws ShellError.exitFailure on non-zero exit, so
-        // catch to implement the "repo doesn't exist yet" fallback.
         do {
-            _ = try await GitCLI(context: context.shell)
-                .clone(url: gitUrl, path: tmpDir)
-                .run()
+            _ = try await GitCLI(context: context.shell).clone(url: gitUrl, path: tmpDir).run()
         } catch {
-            // Repo doesn't exist yet — create a new one
-            try FileManager.default.createDirectory(atPath: tmpDir, withIntermediateDirectories: true, attributes: nil)
-            do {
-                _ = try await GitCLI(context: context.shell)
-                    .initialize(path: tmpDir)
-                    .run()
-            } catch let initError {
-                throw ShipItError.invalidConfiguration(reason: "git init failed: \(initError.localizedDescription)")
-            }
+            try Task.checkCancellation()
+            if error is CancellationError { throw error }
+            throw ShipItError.invalidConfiguration(reason: "Cannot clone certificate repository. Check the remote and Git access.")
         }
 
         // Create directory structure
@@ -99,18 +86,18 @@ public struct CertVault: Sendable {
 
         try readme.write(toFile: "\(tmpDir)/README.md", atomically: true, encoding: .utf8)
 
-        // Stage and commit; push is best-effort — the repo may have no remote yet.
+        let git = GitCLI(context: context.shell).repository(tmpDir)
+        var operation = "stage"
         do {
-            let git = GitCLI(context: context.shell).repository(tmpDir)
             _ = try await git.add(all: true).run()
+            operation = "commit"
             _ = try await git.commit(message: "chore: initialize ShipItSwifty certificate repository").run()
-            do {
-                _ = try await git.push(remote: "origin", branch: "main", setUpstream: true).run()
-            } catch {
-                logger.warning("Failed to push to remote: \(error.localizedDescription)")
-            }
+            operation = "push"
+            _ = try await git.push(remote: "origin", branch: "HEAD", setUpstream: true).run()
         } catch {
-            logger.debug("Nothing to commit during cert repo initialization: \(error.localizedDescription)")
+            try Task.checkCancellation()
+            if error is CancellationError { throw error }
+            throw ShipItError.invalidConfiguration(reason: "Failed to \(operation) certificate repository changes.")
         }
 
         logger.info("Certificate repository initialized")

@@ -25,7 +25,7 @@ action's `Options` type, so an action change is incomplete until every surface b
 
 ## 2. Register and expose
 
-- Register it in `builtInActionDescriptors()` (`Sources/CLI/Commands/RunCommand.swift`) with
+- Register it in `builtInActionDescriptors()` (`Sources/ShipItKit/Actions/BuiltInActions.swift`) with
   `optionSchema: BuiltInSchemaCatalog.optionSchema(for: <Name>.name)` and, if it has cross-field
   rules, `validationRules:` (see `Sources/ShipItKit/Actions/ActionValidationRules.swift`).
   Unregistered actions are invisible to `shipit run` workflows and `shipit validate yml`.

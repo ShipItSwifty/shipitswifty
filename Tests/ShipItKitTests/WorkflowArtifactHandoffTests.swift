@@ -531,8 +531,22 @@ struct WorkflowArtifactLedgerTests {
         #expect(ledger.missingOutputs == [.init(producer: .init(action: "outer", step: "3"), reason: .failed)])
     }
 
-    @Test("Workflows outside Android carry no ledger")
-    func iosWorkflowHasNoLedger() async throws {
+    @Test("IPA handoff rejects missing, ambiguous and incomplete producers")
+    func ipaSelection() {
+        var ledger = WorkflowArtifactLedger()
+        #expect(ledger.singleIPA == nil)
+        let result = ActionResultEnvelope(action: "export", status: "success", payload: .object(["ipaPath": .string("ExampleApp.ipa")]))
+        ledger.record(result, step: "1", workingDirectory: "/build")
+        #expect(ledger.singleIPA == "/build/ExampleApp.ipa")
+        var skipped = ledger
+        skipped.recordIncomplete(action: "export", step: "2", reason: .skipped, customActions: [:])
+        #expect(skipped.singleIPA == nil)
+        ledger.record(result, step: "2", workingDirectory: "/other")
+        #expect(ledger.singleIPA == nil)
+    }
+
+    @Test("Both platforms track workflow artifacts")
+    func bothPlatformsCarryLedger() async throws {
         let seen = Mutex<[Bool]>([])
         let probe = ActionDescriptor(name: "probe", description: "Records whether a ledger is present") { _, context in
             seen.withLock { $0.append(context.artifactLedger != nil) }
@@ -550,6 +564,6 @@ struct WorkflowArtifactLedgerTests {
             try? FileManager.default.removeItem(atPath: directory)
         }
 
-        #expect(seen.withLock { $0 } == [true, false])
+        #expect(seen.withLock { $0 } == [true, true])
     }
 }

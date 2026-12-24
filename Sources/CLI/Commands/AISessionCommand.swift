@@ -41,6 +41,9 @@ struct AISessionCommand: AsyncParsableCommand {
     @Option(name: .long, help: "Root path to inspect (defaults to current directory)")
     var path: String = FileManager.default.currentDirectoryPath
 
+    @Flag(name: .long, help: "Omit the agent prompt and suggested YAML")
+    var compact = false
+
     func run() async throws {
         // Pass through any user-defined custom actions so the generated agent
         // prompt can enumerate them and steer agents toward reuse.
@@ -50,7 +53,7 @@ struct AISessionCommand: AsyncParsableCommand {
         let envelope = ActionResultEnvelope(
             action: "ai session",
             status: payload.readiness.isReady ? "success" : "failure",
-            payload: aiSessionPayloadJSON(payload)
+            payload: aiSessionPayloadJSON(payload, compact: compact)
         )
         print(try reporter.encode(envelope))
 

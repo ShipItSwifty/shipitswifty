@@ -38,6 +38,10 @@ struct SignInitCommand: AsyncParsableCommand {
     var gitUrl: String?
 
     func run() async throws {
+        if global.dryRun {
+            try outputDryRun(action: "sign init", message: "Would initialize the certificate repository", global: global)
+            return
+        }
         do {
             let config = try await resolveOptionalSignConfig(
                 global: global,
@@ -118,6 +122,10 @@ struct SignImportCommand: AsyncParsableCommand {
     var gitUrl: String?
 
     func run() async throws {
+        if global.dryRun {
+            try outputDryRun(action: "sign import", message: "Would import signing assets", global: global)
+            return
+        }
         do {
             let config = try await resolveOptionalSignConfig(
                 global: global,
@@ -153,6 +161,10 @@ struct SignCleanupCommand: AsyncParsableCommand {
     @OptionGroup var global: GlobalOptions
 
     func run() async throws {
+        if global.dryRun {
+            try outputDryRun(action: "sign cleanup", message: "Would clean up the temporary signing keychain", global: global)
+            return
+        }
         do {
             let context = try await buildFallbackActionContext(platform: global.platform ?? .ios, verbose: global.verbose)
             let options = SignAction.Options(operation: .cleanup)

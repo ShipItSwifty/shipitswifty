@@ -15,7 +15,7 @@ import MobileCore
 public struct AISessionBuilder: Sendable {
 
     /// The current contract version. Increment on breaking `AISessionPayload` changes.
-    public static let contractVersion = "2"
+    public static let contractVersion = "3"
 
     public init() {}
 
@@ -36,7 +36,11 @@ public struct AISessionBuilder: Sendable {
         hasExistingShipfile: Bool,
         platform: Platform = .ios,
         customActions: [String: CustomActionConfig] = [:],
-        undecidedPlatform: PlatformDetection.Finding? = nil
+        undecidedPlatform: PlatformDetection.Finding? = nil,
+        configuration: ResolvedConfig? = nil,
+        validationFailed: Bool = false,
+        commandPrefix: String = "shipit",
+        commandFlags: String = ""
     ) -> AISessionPayload {
         let suggestion = ShipfileSuggester().suggest(goal: goal, platform: platform, from: inspection)
         let app = inspection.suggestedAppConfig
@@ -63,9 +67,11 @@ public struct AISessionBuilder: Sendable {
         }
         // A package test workflow runs on the host, so there is no platform to choose.
         let platformQuestion = package == nil ? buildPlatformAmbiguity(undecidedPlatform, goal: goal, assumed: platform) : nil
-        let ambiguities = [platformQuestion].compactMap { $0 } + buildAmbiguities(inspection: inspection, platform: platform)
+        let ambiguities =
+            [platformQuestion].compactMap { $0 }
+            + (configuration == nil ? buildAmbiguities(inspection: inspection, platform: platform) : [])
         let requiredSecrets = buildSecretDescriptors(for: goal, platform: platform)
-        let readiness =
+        var readiness =
             package != nil
             ? AIReadiness(
                 goal: goal.rawValue, isReady: suggestion.missingValues.isEmpty,
@@ -78,17 +84,62 @@ public struct AISessionBuilder: Sendable {
                 requiredSecrets: requiredSecrets,
                 platform: platform
             )
-        let nextAction =
-            package != nil && hasExistingShipfile && readiness.isReady && ambiguities.isEmpty
-            ? NextAction(action: "run_tests", command: "shipit test", reason: "Run the configured package test workflow")
-            : buildNextAction(
-                goal: goal,
-                hasExistingShipfile: hasExistingShipfile,
-                readiness: readiness,
-                missingValues: suggestion.missingValues,
-                ambiguities: ambiguities,
-                platform: platform
-            )
+        let nextAction: NextAction
+        let missing = hasExistingShipfile ? [] : suggestion.missingValues
+        if hasExistingShipfile {
+            let workflow = package == nil ? goal.rawValue : configuration?.testWorkflow ?? ""
+            let validate = "\(commandPrefix) validate yml\(commandFlags) --output json"
+            let blocker: String?
+            if validationFailed || configuration == nil {
+                blocker = "The Shipfile could not be validated."
+            } else if configuration?.workflows[workflow]?.steps.isEmpty != false {
+                blocker = "The requested workflow is missing or empty."
+            } else if !ambiguities.isEmpty {
+                blocker = "Resolve project ambiguities before planning."
+            } else {
+                blocker = nil
+            }
+            var secrets: [SecretDescriptor] = []
+            if let configuration, let steps = configuration.workflows[workflow]?.steps {
+                var actions = Set(steps.map(\.action))
+                var pending = Array(actions)
+                while let name = pending.popLast() {
+                    for child in configuration.customActions[name]?.steps ?? [] where actions.insert(child.action).inserted {
+                        pending.append(child.action)
+                    }
+                }
+                secrets = buildSecretDescriptors(for: .release, platform: platform).filter { secret in
+                    switch secret.envVar {
+                    case "GOOGLE_PLAY_SERVICE_ACCOUNT_JSON":
+                        return actions.contains("play-store") && configuration.googlePlayServiceAccountData == nil
+                    case "ASC_KEY_ID", "ASC_ISSUER_ID", "ASC_PRIVATE_KEY_PATH":
+                        guard !actions.isDisjoint(with: ["upload", "testflight", "metadata"]) else { return false }
+                        if secret.envVar == "ASC_KEY_ID" { return configuration.ascKeyID?.isEmpty != false }
+                        if secret.envVar == "ASC_ISSUER_ID" { return configuration.ascIssuerID?.isEmpty != false }
+                        return configuration.ascPrivateKeyData == nil
+                    default: return false
+                    }
+                }
+            }
+            let blockers = [blocker].compactMap { $0 } + secrets.map { "Missing \($0.envVar)" }
+            readiness = AIReadiness(
+                goal: goal.rawValue, isReady: blockers.isEmpty, blockers: blockers, missingSecrets: secrets,
+                signingRisk: readiness.signingRisk, unblockSteps: blockers.isEmpty ? [] : [validate])
+            if let blocker {
+                nextAction = NextAction(action: "resolve_blocker", command: validate, reason: blocker)
+            } else if !secrets.isEmpty {
+                nextAction = NextAction(action: "resolve_blocker", reason: "Configure missing credentials before distribution.")
+            } else {
+                let command = package == nil ? "run \(goal.rawValue)" : "test"
+                nextAction = NextAction(
+                    action: "preview_workflow",
+                    command: "\(commandPrefix) \(command)\(commandFlags) --dry-run --ci --output json",
+                    reason: "Review the validated workflow before execution. Remote access has not been verified.")
+            }
+        } else {
+            nextAction = buildNextAction(
+                goal: goal, readiness: readiness, ambiguities: ambiguities, platform: platform, commandPrefix: commandPrefix)
+        }
         let goalPrompt =
             if let package {
                 buildSwiftPackagePrompt(
@@ -105,13 +156,15 @@ public struct AISessionBuilder: Sendable {
                     customActions: customActions
                 )
             }
-        let agentPrompt = [platformQuestion.map { "\($0.message)\n\n" }, goalPrompt].compactMap { $0 }.joined()
+        let agentPrompt =
+            (hasExistingShipfile ? nextAction.reason + "\n\n" : "")
+            + [platformQuestion.map { "\($0.message)\n\n" }, goalPrompt].compactMap { $0 }.joined()
         let nextQuestion =
-            package != nil && suggestion.missingValues.isEmpty && ambiguities.isEmpty
+            (package != nil || hasExistingShipfile) && missing.isEmpty && ambiguities.isEmpty
             ? nil
             : buildNextQuestion(
                 goal: goal,
-                missingValues: suggestion.missingValues,
+                missingValues: missing,
                 ambiguities: ambiguities,
                 readiness: readiness,
                 platform: platform
@@ -121,7 +174,7 @@ public struct AISessionBuilder: Sendable {
             version: Self.contractVersion,
             goal: goal.rawValue,
             appConfig: appConfig,
-            missing: suggestion.missingValues,
+            missing: missing,
             ambiguities: ambiguities,
             suggestedShipfile: suggestion.yaml,
             readiness: readiness,
@@ -614,14 +667,12 @@ public struct AISessionBuilder: Sendable {
 
     private func buildNextAction(
         goal: SuggestionGoal,
-        hasExistingShipfile: Bool,
         readiness: AIReadiness,
-        missingValues: [SuggestedShipfile.MissingValue],
         ambiguities: [AmbiguityFlag],
-        platform: Platform
+        platform: Platform,
+        commandPrefix: String
     ) -> NextAction {
         let platformFlag = platform == .android ? " --platform android" : ""
-        // Priority: ambiguities first, then blockers, then create/complete config, then run
         if !ambiguities.isEmpty {
             return NextAction(
                 action: "resolve_ambiguity",
@@ -636,26 +687,10 @@ public struct AISessionBuilder: Sendable {
                 reason: "Blocked: \(firstBlocker). Follow unblock_steps in the readiness section."
             )
         }
-        if !hasExistingShipfile {
-            return NextAction(
-                action: "create_shipfile",
-                command: "shipit generate --goal \(goal.rawValue)\(platformFlag)",
-                reason:
-                    "No Shipfile.yml exists. Generate a starter config through the guided Shipfile generator."
-            )
-        }
-        if !missingValues.isEmpty {
-            return NextAction(
-                action: "complete_config",
-                command: "shipit validate yml --output json",
-                reason:
-                    "Shipfile exists but has \(missingValues.count) unresolved field(s). Complete missing values and validate."
-            )
-        }
         return NextAction(
-            action: "run_workflow",
-            command: "shipit run \(goal.rawValue)\(platformFlag) --ci --output json",
-            reason: "All required values are present. Run the workflow."
+            action: "create_shipfile",
+            command: "\(commandPrefix) generate --goal \(goal.rawValue)\(platformFlag)",
+            reason: "No Shipfile exists. Generate a starter configuration."
         )
     }
 
@@ -687,7 +722,7 @@ public struct AISessionBuilder: Sendable {
                 "  shipit validate yml --output json                              # check Shipfile structure",
                 "  shipit validate bundle --aab <path> --output json              # validate AAB before upload",
                 "  shipit generate --goal \(goal.rawValue) --platform android        # generate Shipfile.yml",
-                "  shipit run \(goal.rawValue)\(platformFlag) --ci --output json  # execute the workflow",
+                "  shipit run \(goal.rawValue)\(platformFlag) --dry-run --ci --output json",
                 "  shipit schema --workflow \(goal.rawValue) --output json        # schema for this goal",
                 "  shipit lint --platform android                                 # run Gradle lint",
                 "  shipit play-store --platform android --aab <path> --track beta # upload to Google Play",
@@ -711,7 +746,7 @@ public struct AISessionBuilder: Sendable {
                 "  shipit validate archive --archive-path <path>   # check xcarchive / IPA before upload",
                 "  shipit validate all --output json                # run all validation stages",
                 "  shipit generate --goal \(goal.rawValue)                 # generate Shipfile.yml",
-                "  shipit run \(goal.rawValue) --ci --output json         # execute the workflow",
+                "  shipit run \(goal.rawValue) --dry-run --ci --output json",
                 "  shipit schema --workflow \(goal.rawValue) --output json # schema for this goal only",
                 "  shipit coverage --first-party-only --targets     # summarize iOS coverage from xcresult",
                 "  shipit test-results --xcresult <path>            # parse xcresult into a structured report",

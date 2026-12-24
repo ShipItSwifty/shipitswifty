@@ -62,6 +62,21 @@ public struct ShipfileValidator: Sendable {
         }
     }
 
+    public func validatedConfiguration(shipfilePath: String, cliOptions: CLIOptions) async throws -> ResolvedConfig {
+        guard let contents = try? String(contentsOfFile: shipfilePath, encoding: .utf8) else {
+            throw ShipItError.invalidConfiguration(reason: "Cannot read Shipfile at \(shipfilePath).")
+        }
+        guard let document = try? SchemaValidator.jsonValue(fromYAML: contents, environment: environment) else {
+            throw ShipItError.invalidConfiguration(reason: "Cannot parse Shipfile YAML.")
+        }
+        let fields = SchemaValidator.validate(value: document, against: BuiltInSchemaCatalog.shipfileFields())
+        if let error = fields.first(where: { $0.severity == .error }) {
+            throw ShipItError.invalidConfiguration(reason: "Invalid Shipfile field at \(error.path).")
+        }
+        let resolver = ConfigResolver(environment: Environment(env: environment))
+        return try await resolver.resolve(shipfileContents: contents, shipfilePath: shipfilePath, cliOptions: cliOptions)
+    }
+
     private func resolvedConfig(from shipfileContents: String, shipfilePath: String) async -> Result<ResolvedConfig, Error> {
         do {
             let resolver = ConfigResolver(environment: Environment(env: environment))
@@ -71,13 +86,18 @@ public struct ShipfileValidator: Sendable {
         }
     }
 
-    private func validationIssues(for resolvedConfig: ResolvedConfig, actionDescriptors: [ActionDescriptor]) -> [ValidationIssue] {
+    public func validationIssues(
+        for resolvedConfig: ResolvedConfig, actionDescriptors: [ActionDescriptor], workflow: String? = nil
+    ) -> [ValidationIssue] {
         var issues: [ValidationIssue] = []
 
         if let workflow = resolvedConfig.testWorkflow, resolvedConfig.workflows[workflow] == nil {
             issues.append(.init(severity: .error, path: "$.test_workflow", message: "Unknown workflow '\(workflow)'."))
         }
         let builtInNames = Set(actionDescriptors.map(\.name))
+        guard builtInNames.count == actionDescriptors.count else {
+            return [.init(severity: .error, path: "$", message: "Duplicate action descriptors.")]
+        }
         var descriptorsByName = Dictionary(uniqueKeysWithValues: actionDescriptors.map { ($0.name, $0) })
 
         // Validate custom actions themselves, then inject pseudo-descriptors so
@@ -101,8 +121,16 @@ public struct ShipfileValidator: Sendable {
         }
 
         for (workflowName, workflowConfig) in resolvedConfig.workflows.sorted(by: { $0.key < $1.key }) {
+            if let workflow, workflow != workflowName { continue }
+            let effective = resolvedConfig.overriding(
+                buildVariant: workflowConfig.buildVariant, flavor: workflowConfig.flavor, app: workflowConfig.app,
+                build: workflowConfig.build, archive: workflowConfig.archive, export: workflowConfig.export,
+                codeSigning: workflowConfig.codeSigning)
             for (index, step) in workflowConfig.steps.enumerated() {
                 let stepPath = "$.workflows.\(workflowName)[\(index)]"
+                if let condition = step.when, !WorkflowTokenResolver.validCondition(condition, allowPending: true) {
+                    issues.append(.init(severity: .error, path: stepPath + ".when", message: "Expected a boolean or {{version_changed}}."))
+                }
                 for artifact in step.artifacts ?? [] {
                     if artifact.name.range(of: "^[A-Za-z0-9_-]+$", options: .regularExpression) == nil || artifact.paths.isEmpty
                         || artifact.retentionDays.map({ !(1...90).contains($0) }) == true
@@ -119,6 +147,10 @@ public struct ShipfileValidator: Sendable {
                     continue
                 }
 
+                if let platforms = descriptor.platforms, !platforms.contains(effective.platform) {
+                    issues.append(
+                        .init(severity: .error, path: stepPath + ".action", message: "Action unavailable on the selected platform."))
+                }
                 let optionValue = step.options ?? .object([:])
                 if !descriptor.optionSchema.isEmpty {
                     if optionValue.objectValue == nil {
@@ -146,7 +178,7 @@ public struct ShipfileValidator: Sendable {
                         step: step,
                         allSteps: workflowConfig.steps,
                         descriptor: descriptor,
-                        config: resolvedConfig
+                        config: effective
                     ).map {
                         ValidationIssue(severity: $0.severity, path: stepPath + ($0.path == "$" ? "" : $0.path), message: $0.message)
                     })

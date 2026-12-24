@@ -311,7 +311,7 @@ COMMANDS:
   inspect       Inspect project facts for AI-assisted config generation
   suggest-config Generate a suggested Shipfile for local, beta, or release goals
   ai            AI-agent oriented command group
-    session       Stable, versioned JSON contract for AI agents (v2)
+    session       Stable, versioned JSON contract for AI agents (v3)
                     Returns: inferred config with confidence + provenance, secret descriptors,
                     ambiguity flags, readiness diagnosis, next action, agent prompt, next question
                     (the default subcommand: `shipit ai` == `shipit ai session`)
@@ -437,9 +437,11 @@ swift run shipit generate --goal beta --non-interactive
 swift run shipit run beta --dry-run --output json
 ```
 
-#### `ai session` JSON contract (v2)
+#### `ai session` JSON contract (v3)
 
-Version 2 can report `platform` in `ambiguities` (`options: ["ios", "android"]`) when the project targets both
+Version 3 validates existing Shipfiles before recommending a dry run. The compact response omits `agentPrompt` and `suggestedShipfile`. A successful preview does not authenticate to stores.
+
+The session can report `platform` in `ambiguities` (`options: ["ios", "android"]`) when the project targets both
 platforms or cannot be identified. The rest of that payload assumes `appConfig` and the Shipfile for one of them, so
 rerun with `--platform`. The platform is taken from `--platform`, the Shipfile, `SHIPIT_PLATFORM`, then
 [detection](configuration-reference.md#platform-detection).
@@ -449,7 +451,7 @@ rerun with `--platform`. The platform is taken from `--platform`, the Shipfile, 
   "action": "ai session",
   "status": "success | failure",
   "payload": {
-    "version": "2",
+    "version": "3",
     "goal": "local",
     "appConfig": [
       {
@@ -483,7 +485,7 @@ rerun with `--platform`. The platform is taken from `--platform`, the Shipfile, 
       "unblockSteps": []
     },
     "nextAction": {
-      "action": "resolve_blocker | resolve_ambiguity | create_shipfile | complete_config | run_workflow",
+      "action": "resolve_blocker | resolve_ambiguity | create_shipfile | complete_config | preview_workflow",
       "command": "shipit generate --goal local",
       "reason": "No Shipfile.yml exists. Generate a starter config..."
     },

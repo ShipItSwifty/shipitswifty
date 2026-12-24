@@ -131,12 +131,12 @@ public struct ConfigResolver: Sendable {
 
     /// Resolves Shipfile text already in memory as though it were the file at `shipfilePath`, so that project
     /// detection and relative paths use that directory. Nothing is written, and the file need not exist.
-    func resolve(shipfileContents: String, shipfilePath: String) async throws -> ResolvedConfig {
+    func resolve(shipfileContents: String, shipfilePath: String, cliOptions: CLIOptions = CLIOptions()) async throws -> ResolvedConfig {
         let loaded = ShipfileLoadResult(
             shipfile: try decodeShipfile(shipfileContents, path: shipfilePath),
             loadedPath: URL(fileURLWithPath: shipfilePath).path
         )
-        return try await resolve(loaded, cliOptions: CLIOptions())
+        return try await resolve(loaded, cliOptions: cliOptions)
     }
 
     private func resolve(_ shipfileLoadResult: ShipfileLoadResult, cliOptions: CLIOptions) async throws -> ResolvedConfig {
@@ -585,34 +585,8 @@ public struct ConfigResolver: Sendable {
     /// whole document). Undefined references are left untouched and logged as a warning so
     /// a typo'd `${VAR}` surfaces instead of silently expanding to empty.
     private func expandEnvVars(in text: String) -> String {
-        // `${NAME}` where NAME is a conventional env var identifier.
-        let pattern = #"\$\{([A-Za-z_][A-Za-z0-9_]*)\}"#
-        guard let regex = try? NSRegularExpression(pattern: pattern) else { return text }
-
-        let env = ProcessInfo.processInfo.environment
-        let fullRange = NSRange(text.startIndex..., in: text)
-        var result = ""
-        var lastEnd = text.startIndex
         var undefined: Set<String> = []
-
-        regex.enumerateMatches(in: text, range: fullRange) { match, _, _ in
-            guard let match,
-                let matchRange = Range(match.range, in: text),
-                let nameRange = Range(match.range(at: 1), in: text)
-            else { return }
-
-            result += text[lastEnd..<matchRange.lowerBound]
-            let name = String(text[nameRange])
-            if let value = env[name] {
-                result += value
-            } else {
-                undefined.insert(name)
-                result += text[matchRange]  // leave the literal `${NAME}` in place
-            }
-            lastEnd = matchRange.upperBound
-        }
-        result += text[lastEnd...]
-
+        let result = environment.expanding(text, undefined: &undefined)
         if !undefined.isEmpty {
             logger.warning(
                 "Shipfile references undefined environment variable(s): \(undefined.sorted().joined(separator: ", ")). Left unexpanded."
