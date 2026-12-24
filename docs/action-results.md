@@ -28,7 +28,7 @@ Use the exact encoded field name in a step reference. A trailing question mark m
 | `firebase-app-distribution` | `releaseName` (String?), `appId` (String), `artifactPath` (String), `groups` ([String]), `testerCount` (Int), `testingUri` (String?), `consoleUri` (String?), `dryRun` (Bool) |
 | `frame` | `framedCount` (Int), `outputDirectory` (String), `framedFiles` ([String]) |
 | `generate_project` | `outputProject` (String), `generated` (Bool), `commandExecuted` (String?) |
-| `git` | `output` (String), `isClean` (Bool?) |
+| `git` | `output` (String), `isClean` (Bool?), `tagName` (String?) |
 | `lint` | `warningCount` (Int), `issueCount` (Int), `reportPath` (String?), `exitCode` (Int) |
 | `metadata` | `localesProcessed` (Int), `operation` (String), `directory` (String), `appStoreVersionID` (String?), `submittedForReview` (Bool), `reviewSubmissionID` (String?) |
 | `notify` | `sent` (Bool), `destinations` ([String]) |
@@ -46,4 +46,4 @@ Use the exact encoded field name in a step reference. A trailing question mark m
 | `upload` | `buildID` (String?), `reviewSubmissionID` (String?), `message` (String) |
 | `validate_archive` | `validated_path` (String), `bundle_id` (String?), `issues` ([ArchiveIssue]), `passed` (Bool) |
 | `validate_bundle` | `validated_path` (String), `is_aab` (Bool), `issues` ([BundleIssue]), `passed` (Bool) |
-| `version` | `version` (String), `buildNumber` (String), `versionChanged` (Bool) |
+| `version` | `version` (String), `buildNumber` (String), `versionChanged` (Bool), `files` ([String]) |

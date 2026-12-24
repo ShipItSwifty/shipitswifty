@@ -1,13 +1,13 @@
+import AppStoreConnectKit
 import Foundation
 import GitCLIKit
 import Logging
-import PlutilKit
 import SwiftyShell
-import XcodeBuildKit
-import XcrunKit
 
-/// Reads and writes `CFBundleVersion` and `CFBundleShortVersionString`
-/// using `plutil` and `xcrun agvtool`.
+/// Reads and writes the marketing version and build number in the configured version source.
+///
+/// Every write is read back. A value that did not stick, or that cannot be parsed, throws; a bump
+/// never reports a version the project does not have.
 ///
 /// ## Usage
 /// ```swift
@@ -35,32 +35,14 @@ public struct VersionBumper: Sendable {
     /// - Parameter options: Which component to bump and how.
     /// - Returns: A `Preview` containing the before and after values.
     public func preview(options: VersionAction.Options) async throws -> Preview {
-        let effectiveSource = resolveVersioningSource(options: options)
-        let currentVersion = try await readVersion(source: effectiveSource)
-        let currentBuild = try await readBuildNumber(source: effectiveSource)
-
-        logger.info("Preview version bump: current \(currentVersion) (\(currentBuild)), source: \(effectiveSource)")
-
-        let (newVersion, newBuild) = try await computeNewValues(
-            currentVersion: currentVersion,
-            currentBuild: currentBuild,
-            options: options
-        )
-
-        return Preview(
-            currentVersion: currentVersion,
-            currentBuildNumber: currentBuild,
-            newVersion: newVersion,
-            newBuildNumber: newBuild,
-            source: effectiveSource
-        )
+        try await plan(options: options).preview
     }
 
     /// A read-only snapshot of what `bump(options:)` would produce.
     public struct Preview: Sendable {
         /// The marketing version before the bump.
         public let currentVersion: String
-        /// The build number before the bump.
+        /// The build number in the project before the bump.
         public let currentBuildNumber: String
         /// The marketing version that would be written.
         public let newVersion: String
@@ -73,332 +55,208 @@ public struct VersionBumper: Sendable {
     /// Bump the version according to the given options.
     ///
     /// - Parameter options: Which component to bump and how.
-    /// - Returns: The new version and build number strings.
+    /// - Returns: The new version and build number strings, and the files that hold them.
     public func bump(options: VersionAction.Options) async throws -> VersionAction.Result {
-        let effectiveSource = resolveVersioningSource(options: options)
-        let currentVersion = try await readVersion(source: effectiveSource)
-        let currentBuild = try await readBuildNumber(source: effectiveSource)
+        let (preview, store, current) = try await plan(options: options)
+        let version = preview.newVersion == preview.currentVersion ? nil : preview.newVersion
+        let build = preview.newBuildNumber == preview.currentBuildNumber ? nil : preview.newBuildNumber
 
-        logger.info("Current version: \(currentVersion), build: \(currentBuild) (source: \(effectiveSource))")
-
-        let (newVersion, newBuild) = try await computeNewValues(
-            currentVersion: currentVersion,
-            currentBuild: currentBuild,
-            options: options
-        )
-
-        // Write new values
-        if newVersion != currentVersion {
-            try await writeVersion(newVersion, source: effectiveSource)
-        }
-
-        if newBuild != currentBuild {
-            try await writeBuildNumber(newBuild, source: effectiveSource)
-        }
-
-        logger.info("Version bumped: \(currentVersion) (\(currentBuild)) -> \(newVersion) (\(newBuild))")
-        return VersionAction.Result(
-            version: newVersion, buildNumber: newBuild, versionChanged: newVersion != currentVersion)
-    }
-
-    /// Resolve which versioning source to use based on options and config.
-    private func resolveVersioningSource(options: VersionAction.Options) -> String {
-        // Options target override takes highest priority
-        if let target = options.target {
-            switch target.lowercased() {
-            case "source_of_truth", "project_spec":
-                return "project_spec"
-            case "xcodeproj":
-                return "xcodeproj"
-            case "kmp", "gradle_properties":
-                return "kmp"
-            case "gradle", "build_gradle":
-                return "gradle"
-            case "xcconfig", "xcconfig_file":
-                return "xcconfig"
-            case "pubspec", "pubspec_yaml":
-                return "pubspec"
-            default:
-                return target
+        var files: [String] = []
+        if version != nil || build != nil {
+            files = try await write(version: version, buildNumber: build, to: store, replacing: current)
+            #if os(macOS)
+            if case .file(let source) = store, source is ProjectSpecVersionSource {
+                try await context.regenerateProjectAfterSpecChange()
+            }
+            #endif
+            let written = try await read(store)
+            guard written.version == preview.newVersion, written.buildNumber == preview.newBuildNumber else {
+                throw ShipItError.invalidConfiguration(
+                    reason:
+                        "The version bump did not take effect. Expected \(preview.newVersion) (\(preview.newBuildNumber)), "
+                        + "but version source '\(preview.source)' still reads \(written.version) (\(written.buildNumber)). "
+                        + "Another file or setting probably overrides it; point versioning.source at the place that holds the version."
+                )
             }
         }
-        return context.config.versioningSource
-    }
 
-    // MARK: - Read
+        logger.info(
+            "Version bumped: \(preview.currentVersion) (\(preview.currentBuildNumber)) -> \(preview.newVersion) (\(preview.newBuildNumber))"
+        )
+        return VersionAction.Result(
+            version: preview.newVersion, buildNumber: preview.newBuildNumber, versionChanged: version != nil,
+            files: relativePaths(files))
+    }
 
     /// Read the current marketing version (`CFBundleShortVersionString`).
     public func readVersion() async throws -> String {
-        let source = context.config.versioningSource
-        do {
-            return try await readVersion(source: source)
-        } catch let error as CocoaError {
-            throw ShipItError.invalidConfiguration(
-                reason: "Could not read the version from source '\(source)': \(error.localizedDescription)")
-        }
+        try await readCurrent().version
     }
 
-    /// Read the current marketing version from the specified source.
-    private func readVersion(source: String) async throws -> String {
-        // KMP source — read directly from gradle.properties
-        if source == "kmp" {
-            return try KMPVersionSource(context: context).readVersion()
-        }
-
-        // Gradle source — read directly from build.gradle.kts / build.gradle
-        if source == "gradle" {
-            return try GradleVersionSource(context: context).readVersion()
-        }
-
-        // xcconfig source — read directly from the .xcconfig file
-        if source == "xcconfig" {
-            return try XcconfigVersionSource(context: context).readVersion()
-        }
-
-        // pubspec source — read directly from pubspec.yaml (Flutter)
-        if source == "pubspec" {
-            return try PubspecVersionSource(context: context).readVersion()
-        }
-
-        #if !os(macOS)
-        throw ShipItError.invalidConfiguration(
-            reason: "Version source '\(source)' requires macOS. Use versioning.source: kmp for Linux-compatible versioning."
-        )
-        #else
-
-        // Project spec source — read directly from YAML
-        if source == "project_spec" {
-            let specSource = ProjectSpecVersionSource(context: context)
-            return try specSource.readVersion()
-        }
-
-        // When source is "xcodeproj", read MARKETING_VERSION directly from Xcode
-        // build settings. This is the canonical approach for .xcodeproj-backed
-        // projects and avoids the fragile Info.plist search entirely.
-        if source == "xcodeproj" {
-            if let v = try await readBuildSetting("MARKETING_VERSION"), !v.isEmpty {
-                return v
-            }
-            // MARKETING_VERSION may not be set if the project still uses a
-            // legacy Info.plist variable reference; fall through to agvtool.
-        }
-
-        // Try agvtool next (works when VERSIONING_SYSTEM = apple-generic is set).
-        do {
-            let output = try await Agvtool(context: context.shell).whatMarketingVersion(terse: .terse).run()
-            let version = output.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !version.isEmpty { return version }
-        } catch {
-            logger.debug("agvtool what-marketing-version failed, falling back to plutil: \(error.localizedDescription)")
-        }
-
-        // Last resort: plutil on Info.plist.
-        return try await readPlistValue(key: "CFBundleShortVersionString")
-        #endif
-    }
-
-    /// Read the current build number (`CFBundleVersion`).
+    /// Read the current build number (`CFBundleVersion`) from the project.
+    ///
+    /// With `versioning.source: asc` this is still the project's own number, not the store's.
     public func readBuildNumber() async throws -> String {
-        try await readBuildNumber(source: context.config.versioningSource)
+        try await readCurrent().buildNumber
     }
 
-    /// Read the current build number from the specified source.
-    private func readBuildNumber(source: String) async throws -> String {
-        if source == "kmp" {
-            return try KMPVersionSource(context: context).readBuildNumber()
-        }
+    /// Reads both values from the project, without contacting App Store Connect.
+    func readCurrent() async throws -> (version: String, buildNumber: String) {
+        let current = try await read(try store(for: context.config.versioningSource))
+        return (current.version, current.buildNumber)
+    }
 
-        // Gradle source — read directly from build.gradle.kts / build.gradle
-        if source == "gradle" {
-            return try GradleVersionSource(context: context).readBuildNumber()
-        }
+    // MARK: - Where the version lives
 
-        // xcconfig source — read directly from the .xcconfig file
-        if source == "xcconfig" {
-            return try XcconfigVersionSource(context: context).readBuildNumber()
-        }
+    /// `asc` takes the build number from App Store Connect; the version itself lives in the project.
+    private static let appStoreConnectSource = "asc"
 
-        // pubspec source — read directly from pubspec.yaml (Flutter)
-        if source == "pubspec" {
-            return try PubspecVersionSource(context: context).readBuildNumber()
-        }
-
-        #if !os(macOS)
-        throw ShipItError.invalidConfiguration(
-            reason: "Version source '\(source)' requires macOS. Use versioning.source: kmp for Linux-compatible versioning."
-        )
-        #else
-
-        if source == "project_spec" {
-            let specSource = ProjectSpecVersionSource(context: context)
-            return try specSource.readBuildNumber()
-        }
-
-        if source == "xcodeproj" {
-            if let v = try await readBuildSetting("CURRENT_PROJECT_VERSION"), !v.isEmpty {
-                return v
-            }
-        }
-
-        do {
-            let output = try await Agvtool(context: context.shell).whatVersion(terse: true).run()
-            let build = output.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !build.isEmpty { return build }
-        } catch {
-            logger.debug("agvtool what-version failed, falling back to plutil: \(error.localizedDescription)")
-        }
-
-        return try await readPlistValue(key: "CFBundleVersion")
+    private enum Store: Sendable {
+        case file(any VersionFileSource)
+        #if os(macOS)
+        case xcode(XcodeProjectVersionSource)
         #endif
     }
 
-    // MARK: - Write
+    private struct Values: Sendable {
+        let version: String
+        let buildNumber: String
+        #if os(macOS)
+        var xcode: XcodeProjectVersionSource.Snapshot? = nil
+        #endif
+    }
 
-    private func writeVersion(_ version: String, source: String) async throws {
-        if source == "kmp" {
-            try KMPVersionSource(context: context).writeVersion(version)
-            return
+    /// Resolve which versioning source to use based on options and config.
+    private func sourceName(options: VersionAction.Options) -> String {
+        // Options target override takes highest priority
+        guard let target = options.target else { return context.config.versioningSource }
+        switch target.lowercased() {
+        case "source_of_truth", "project_spec": return "project_spec"
+        case "xcodeproj": return "xcodeproj"
+        case "kmp", "gradle_properties": return "kmp"
+        case "gradle", "build_gradle": return "gradle"
+        case "xcconfig", "xcconfig_file": return "xcconfig"
+        case "pubspec", "pubspec_yaml": return "pubspec"
+        default: return target
         }
+    }
 
-        if source == "gradle" {
-            try GradleVersionSource(context: context).writeVersion(version)
-            return
+    private func store(for source: String) throws -> Store {
+        switch source {
+        case "kmp": return .file(KMPVersionSource(context: context))
+        case "gradle": return .file(GradleVersionSource(context: context))
+        case "xcconfig": return .file(XcconfigVersionSource(context: context))
+        case "pubspec": return .file(PubspecVersionSource(context: context))
+        case Self.appStoreConnectSource:
+            guard context.platform == .ios else {
+                throw ShipItError.invalidConfiguration(
+                    reason: "versioning.source 'asc' reads App Store builds and works only for iOS. Use gradle, kmp or pubspec for Android."
+                )
+            }
+            return try store(for: projectSource)
+        default: break
         }
-
-        if source == "xcconfig" {
-            try XcconfigVersionSource(context: context).writeVersion(version)
-            return
-        }
-
-        if source == "pubspec" {
-            try PubspecVersionSource(context: context).writeVersion(version)
-            return
-        }
-
-        #if !os(macOS)
+        #if os(macOS)
+        if source == "project_spec" { return .file(ProjectSpecVersionSource(context: context)) }
+        return .xcode(XcodeProjectVersionSource(context: context, usesBuildSettings: source == "xcodeproj"))
+        #else
         throw ShipItError.invalidConfiguration(
             reason: "Version source '\(source)' requires macOS. Use versioning.source: kmp for Linux-compatible versioning."
         )
-        #else
+        #endif
+    }
 
-        if source == "project_spec" {
-            let specSource = ProjectSpecVersionSource(context: context)
-            try specSource.writeVersion(version)
-            logger.info("Set marketing version to: \(version) (project spec)")
-            return
+    /// Where the project keeps its version when the source is `asc`: the kind of file `versioning.spec_path` names,
+    /// else the framework's default.
+    private var projectSource: String {
+        let file = context.config.versioningSpecPath.map { URL(fileURLWithPath: $0) }
+        switch file?.pathExtension.lowercased() {
+        case "xcconfig": return "xcconfig"
+        case "properties": return "kmp"
+        case "gradle", "kts": return "gradle"
+        case "yml", "yaml": return file?.lastPathComponent == "pubspec.yaml" ? "pubspec" : "project_spec"
+        default: return context.config.iosBuildSystem == .flutter ? "pubspec" : "xcodeproj"
         }
+    }
 
-        if source == "xcodeproj" {
+    private func read(_ store: Store) async throws -> Values {
+        switch store {
+        case .file(let source):
             do {
-                try await writeBuildSetting("MARKETING_VERSION", value: version)
-                logger.info("Set marketing version to: \(version)")
-                return
-            } catch {
-                logger.warning("xcodebuild set MARKETING_VERSION failed, falling back to agvtool: \(error.localizedDescription)")
+                return Values(version: try source.readVersion(), buildNumber: try source.readBuildNumber())
+            } catch let error as CocoaError {
+                throw ShipItError.invalidConfiguration(
+                    reason:
+                        "Could not read the version from source '\(context.config.versioningSource)': \(error.localizedDescription)")
             }
-        }
-
-        do {
-            _ = try await Agvtool(context: context.shell).newMarketingVersion(version).run()
-        } catch {
-            logger.warning("agvtool failed, falling back to plutil: \(error.localizedDescription)")
-            try await writePlistValue(key: "CFBundleShortVersionString", value: version)
-        }
-        logger.info("Set marketing version to: \(version)")
+        #if os(macOS)
+        case .xcode(let source):
+            let snapshot = try await source.read()
+            return Values(version: snapshot.version, buildNumber: snapshot.buildNumber, xcode: snapshot)
         #endif
+        }
     }
 
-    private func writeBuildNumber(_ build: String, source: String) async throws {
-        if source == "kmp" {
-            try KMPVersionSource(context: context).writeBuildNumber(build)
-            return
-        }
-
-        if source == "gradle" {
-            try GradleVersionSource(context: context).writeBuildNumber(build)
-            return
-        }
-
-        if source == "xcconfig" {
-            try XcconfigVersionSource(context: context).writeBuildNumber(build)
-            return
-        }
-
-        if source == "pubspec" {
-            try PubspecVersionSource(context: context).writeBuildNumber(build)
-            return
-        }
-
-        #if !os(macOS)
-        throw ShipItError.invalidConfiguration(
-            reason: "Version source '\(source)' requires macOS. Use versioning.source: kmp for Linux-compatible versioning."
-        )
-        #else
-
-        if source == "project_spec" {
-            let specSource = ProjectSpecVersionSource(context: context)
-            try specSource.writeBuildNumber(build)
-            logger.info("Set build number to: \(build) (project spec)")
-            return
-        }
-
-        if source == "xcodeproj" {
-            do {
-                try await writeBuildSetting("CURRENT_PROJECT_VERSION", value: build)
-                logger.info("Set build number to: \(build)")
-                return
-            } catch {
-                logger.warning("xcodebuild set CURRENT_PROJECT_VERSION failed, falling back to agvtool: \(error.localizedDescription)")
-            }
-        }
-
-        do {
-            _ = try await Agvtool(context: context.shell).newVersion(build, all: true).run()
-        } catch {
-            logger.warning("agvtool failed, falling back to plutil: \(error.localizedDescription)")
-            try await writePlistValue(key: "CFBundleVersion", value: build)
-        }
-        logger.info("Set build number to: \(build)")
+    private func write(version: String?, buildNumber: String?, to store: Store, replacing current: Values) async throws -> [String] {
+        switch store {
+        case .file(let source):
+            if let version { try source.writeVersion(version) }
+            if let buildNumber { try source.writeBuildNumber(buildNumber) }
+            return [try source.filePath()]
+        #if os(macOS)
+        case .xcode(let source):
+            guard let snapshot = current.xcode else { return [] }
+            return try await source.write(version: version, buildNumber: buildNumber, replacing: snapshot)
         #endif
+        }
+    }
+
+    /// Unique paths, relative to the directory shell commands run in when they are inside it.
+    private func relativePaths(_ paths: [String]) -> [String] {
+        let root = URL(fileURLWithPath: CrossPlatformArtifactPaths.shellDirectory(context)).resolvingSymlinksInPath().path + "/"
+        var seen: Set<String> = []
+        return paths.compactMap { path in
+            let absolute = URL(fileURLWithPath: path).resolvingSymlinksInPath().path
+            let result = absolute.hasPrefix(root) ? String(absolute.dropFirst(root.count)) : absolute
+            return seen.insert(result).inserted ? result : nil
+        }
     }
 
     // MARK: - Compute New Values
 
-    private func computeNewValues(
-        currentVersion: String,
-        currentBuild: String,
-        options: VersionAction.Options
-    ) async throws -> (version: String, build: String) {
+    private func plan(options: VersionAction.Options) async throws -> (preview: Preview, store: Store, current: Values) {
+        let source = sourceName(options: options)
+        let store = try store(for: source)
+        let current = try await read(store)
+        logger.info("Current version: \(current.version), build: \(current.buildNumber) (source: \(source))")
+
+        var version = current.version
+        var build = current.buildNumber
         switch options.bump {
-        case .build:
-            let strategy = options.strategy ?? BuildNumberStrategy(rawValue: context.config.versioningStrategy) ?? .sequential
-            let newBuild = try await computeNewBuildNumber(
-                current: currentBuild,
-                strategy: strategy
-            )
-            return (currentVersion, newBuild)
-
-        case .patch:
-            return (bumpSemver(currentVersion, component: .patch), currentBuild)
-
-        case .minor:
-            return (bumpSemver(currentVersion, component: .minor), currentBuild)
-
-        case .major:
-            return (bumpSemver(currentVersion, component: .major), currentBuild)
-
+        case .build: build = try await nextBuildNumber(current: build, source: source, options: options)
+        case .patch: version = try bumpSemver(version, component: .patch)
+        case .minor: version = try bumpSemver(version, component: .minor)
+        case .major: version = try bumpSemver(version, component: .major)
         case .set:
-            let newVersion = options.version ?? currentVersion
-            let newBuild = options.buildNumber ?? currentBuild
-            return (newVersion, newBuild)
+            version = options.version ?? version
+            build = options.buildNumber ?? build
         }
+        let preview = Preview(
+            currentVersion: current.version, currentBuildNumber: current.buildNumber,
+            newVersion: version, newBuildNumber: build, source: source)
+        return (preview, store, current)
     }
 
-    private func computeNewBuildNumber(current: String, strategy: BuildNumberStrategy) async throws -> String {
-        switch strategy {
+    private func nextBuildNumber(current: String, source: String, options: VersionAction.Options) async throws -> String {
+        switch options.strategy ?? BuildNumberStrategy(rawValue: context.config.versioningStrategy) ?? .sequential {
         case .sequential:
-            let current = Int(current) ?? 0
-            return String(current + 1)
+            if source == Self.appStoreConnectSource { return String(try await latestStoreBuild() + 1) }
+            guard let number = Self.wholeNumber(current) else {
+                throw ShipItError.invalidConfiguration(
+                    reason: "Build number '\(current)' is not a whole number, so it cannot be incremented. "
+                        + "Set a whole number, or use a version step with bump: set.")
+            }
+            return String(number + 1)
 
         case .timestamp:
             let formatter = DateFormatter()
@@ -406,181 +264,75 @@ public struct VersionBumper: Sendable {
             return formatter.string(from: Date())
 
         case .commitCount:
+            let output: ShellOutput
             do {
-                let output = try await GitCLI(context: context.shell).revList("HEAD", count: true).run()
-                return output.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
-            } catch {
-                logger.warning("git rev-list failed, keeping current build number: \(error.localizedDescription)")
-                return current
+                output = try await GitCLI(context: context.shell).revList("HEAD", count: true).run()
+            } catch let error as ShellError {
+                throw ShipItError.invalidConfiguration(
+                    reason: "The commitCount strategy could not count Git commits: \(error.localizedDescription)")
             }
+            guard let count = Self.wholeNumber(output.stdout.trimmingCharacters(in: .whitespacesAndNewlines)) else {
+                throw ShipItError.invalidConfiguration(reason: "The commitCount strategy got no commit count from Git.")
+            }
+            return String(count)
         }
+    }
+
+    /// The highest build number uploaded to App Store Connect for the app, or 0 when it has no builds.
+    private func latestStoreBuild() async throws -> Int {
+        #if os(macOS)
+        guard let bundleID = context.config.bundleID else {
+            throw ShipItError.invalidConfiguration(
+                reason: "versioning.source 'asc' needs app.bundle_id to find the app in App Store Connect.")
+        }
+        guard context.ascCredentials != nil else {
+            throw ShipItError.invalidConfiguration(
+                reason: "versioning.source 'asc' needs App Store Connect credentials. "
+                    + "Set ASC_KEY_ID, ASC_ISSUER_ID, and ASC_PRIVATE_KEY (or ASC_PRIVATE_KEY_PATH).")
+        }
+        let numbers = try await mappingASCErrors {
+            let apps = try await context.appStoreConnect.apps(bundleID: bundleID)
+            guard let app = apps.data.first(where: { $0.attributes?.bundleId == bundleID }) else {
+                throw ShipItError.apiError(statusCode: 404, body: "App with bundle ID '\(bundleID)' not found in App Store Connect")
+            }
+            // The newest upload is not always the highest number: an older version can get a late build.
+            return try await context.appStoreConnect.builds(appID: app.id, limit: 200).data.compactMap { $0.attributes?.version }
+        }
+        guard let highest = numbers.max(by: { $0.compare($1, options: .numeric) == .orderedAscending }) else { return 0 }
+        guard let latest = Self.wholeNumber(highest) else {
+            throw ShipItError.invalidConfiguration(
+                reason: "The highest build number in App Store Connect is '\(highest)', which is not a whole number. "
+                    + "Upload a higher whole number with bump: set first, or use another versioning.source.")
+        }
+        logger.info("Highest build in App Store Connect: \(latest)")
+        return latest
+        #else
+        throw ShipItError.invalidConfiguration(reason: "versioning.source 'asc' requires macOS.")
+        #endif
     }
 
     private enum SemverComponent {
         case major, minor, patch
     }
 
-    private func bumpSemver(_ version: String, component: SemverComponent) -> String {
-        let parts = version.components(separatedBy: ".")
-        var major = Int(parts.count > 0 ? parts[0] : "0") ?? 0
-        var minor = Int(parts.count > 1 ? parts[1] : "0") ?? 0
-        var patch = Int(parts.count > 2 ? parts[2] : "0") ?? 0
-
+    private func bumpSemver(_ version: String, component: SemverComponent) throws -> String {
+        let parts = version.components(separatedBy: ".").map(Self.wholeNumber)
+        let numbers = parts.compactMap { $0 }
+        guard numbers.count == parts.count, (1...3).contains(numbers.count) else {
+            throw ShipItError.invalidConfiguration(
+                reason: "Version '\(version)' is not MAJOR.MINOR.PATCH, so it cannot be bumped. "
+                    + "Use a version step with bump: set to give the next version.")
+        }
+        let padded = numbers + Array(repeating: 0, count: 3 - numbers.count)
         switch component {
-        case .major:
-            major += 1
-            minor = 0
-            patch = 0
-        case .minor:
-            minor += 1
-            patch = 0
-        case .patch:
-            patch += 1
-        }
-
-        return "\(major).\(minor).\(patch)"
-    }
-
-    // MARK: - Xcode Build Settings Helpers
-
-    #if os(macOS)
-    /// Read a single build setting value using `xcodebuild -showBuildSettings`.
-    ///
-    /// Returns `nil` (rather than throwing) when the setting is absent **or** when
-    /// `xcodebuild` exits with a non-zero status (e.g. exit 74 during package
-    /// resolution or when a custom toolchain is active). Callers fall through to
-    /// the agvtool / plutil strategy chain in that case.
-    private func readBuildSetting(_ setting: String) async throws -> String? {
-        var xcodeBuild = XcodeBuild(context: context.shell)
-        if let workspace = context.config.appWorkspace {
-            xcodeBuild = xcodeBuild.workspace(workspace)
-        } else if let project = context.config.appProject {
-            xcodeBuild = xcodeBuild.project(project)
-        }
-        if let scheme = context.config.appScheme {
-            xcodeBuild = xcodeBuild.option(.scheme(scheme))
-        }
-
-        let output: ShellOutput
-        do {
-            output =
-                try await xcodeBuild
-                .showBuildSettings()
-                .run()
-        } catch let ShellError.exitFailure(command, shellOutput) {
-            // xcodebuild can exit non-zero (e.g. 74) when packages haven't been
-            // resolved yet, when a custom TOOLCHAINS env var interferes, or when
-            // the project needs a destination hint.  These are not fatal for the
-            // version-reading step — log the failure and let callers fall back to
-            // agvtool / plutil.
-            let stderr = shellOutput.stderr.trimmingCharacters(in: .whitespacesAndNewlines)
-            let detail = stderr.isEmpty ? "(no stderr)" : stderr
-            logger.warning(
-                "xcodebuild -showBuildSettings exited with status \(shellOutput.exitCode) for '\(command)'; falling back to agvtool/plutil")
-            logger.warning("xcodebuild -showBuildSettings stderr: \(detail)")
-            return nil
-        } catch {
-            logger.warning(
-                "xcodebuild -showBuildSettings failed unexpectedly: \(error.localizedDescription); falling back to agvtool/plutil")
-            return nil
-        }
-
-        // Output is one "    KEY = VALUE" pair per line.
-        let prefix = "\(setting) = "
-        for line in output.stdout.components(separatedBy: "\n") {
-            let trimmed = line.trimmingCharacters(in: CharacterSet.whitespaces)
-            if trimmed.hasPrefix(prefix) {
-                let value = String(trimmed.dropFirst(prefix.count))
-                    .trimmingCharacters(in: .whitespacesAndNewlines)
-                return value.isEmpty ? nil : value
-            }
-        }
-        return nil
-    }
-
-    /// Write a build setting into the .xcodeproj using `xcodebuild` xcconfig
-    /// override, then commit with `plutil` on the project.pbxproj.
-    ///
-    /// Strategy: use `xcodebuild` with `-xcconfig` isn't viable for persistent
-    /// writes. Instead we use `agvtool` for settings it understands
-    /// (MARKETING_VERSION, CURRENT_PROJECT_VERSION) and let the caller fall
-    /// back to agvtool/plutil when this fails.
-    private func writeBuildSetting(_ setting: String, value: String) async throws {
-        // Map the canonical build-setting name to the agvtool subcommand.
-        switch setting {
-        case "MARKETING_VERSION":
-            _ = try await Agvtool(context: context.shell).newMarketingVersion(value).run()
-        case "CURRENT_PROJECT_VERSION":
-            _ = try await Agvtool(context: context.shell).newVersion(value, all: true).run()
-        default:
-            throw ShipItError.invalidConfiguration(reason: "No write strategy for build setting '\(setting)'")
+        case .major: return "\(padded[0] + 1).0.0"
+        case .minor: return "\(padded[0]).\(padded[1] + 1).0"
+        case .patch: return "\(padded[0]).\(padded[1]).\(padded[2] + 1)"
         }
     }
 
-    // MARK: - Plist Helpers
-
-    private func readPlistValue(key: String) async throws -> String {
-        let plistPath = findInfoPlist()
-        guard let plistPath else {
-            throw ShipItError.invalidConfiguration(reason: "Could not find Info.plist")
-        }
-
-        // plutil exits 0 on success; fall through to NSDictionary on failure.
-        do {
-            let output = try await Plutil(context: context.shell)
-                .extractRaw(key, expectedType: .string, path: plistPath)
-                .run()
-            return output.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
-        } catch {
-            logger.debug("plutil -extract failed, falling back to NSDictionary: \(error.localizedDescription)")
-        }
-
-        // Fall back to NSDictionary parsing
-        guard let dict = NSDictionary(contentsOfFile: plistPath),
-            let value = dict[key] as? String
-        else {
-            throw ShipItError.invalidConfiguration(reason: "Key '\(key)' not found in Info.plist")
-        }
-        return value
+    private static func wholeNumber(_ text: String) -> Int? {
+        guard text.allSatisfy({ $0.isASCII && $0.isNumber }), let number = Int(text), number < .max else { return nil }
+        return number
     }
-
-    private func writePlistValue(key: String, value: String) async throws {
-        let plistPath = findInfoPlist()
-        guard let plistPath else {
-            throw ShipItError.invalidConfiguration(reason: "Could not find Info.plist")
-        }
-
-        // Command.run() throws on non-zero exit; propagate plutil failures directly.
-        _ = try await Plutil(context: context.shell)
-            .replace(.string(value), at: key, path: plistPath)
-            .run()
-    }
-
-    private func findInfoPlist() -> String? {
-        // Common locations for Info.plist
-        let candidates = [
-            "./\(context.config.appScheme ?? "App")/Info.plist",
-            "./Sources/Info.plist",
-            "./Info.plist",
-        ]
-
-        for candidate in candidates {
-            if FileManager.default.fileExists(atPath: candidate) {
-                return candidate
-            }
-        }
-
-        // Search in current directory
-        let fm = FileManager.default
-        if let enumerator = fm.enumerator(atPath: ".") {
-            while let path = enumerator.nextObject() as? String {
-                if path.hasSuffix("Info.plist") && !path.contains("DerivedData") {
-                    return path
-                }
-            }
-        }
-
-        return nil
-    }
-    #endif
 }

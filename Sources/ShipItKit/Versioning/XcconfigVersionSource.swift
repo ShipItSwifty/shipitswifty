@@ -32,7 +32,7 @@ import Logging
 /// Line-based replacement preserves surrounding lines and indentation. xcconfig values are
 /// unquoted; trailing `//` comments are ignored when reading. This source performs pure file I/O
 /// (no shell), so it is Linux-compatible.
-struct XcconfigVersionSource: Sendable {
+struct XcconfigVersionSource: VersionFileSource {
     private let context: ActionContext
     private let logger = Logger.forType(subsystem: "ShipItSwifty", XcconfigVersionSource.self)
 
@@ -44,22 +44,20 @@ struct XcconfigVersionSource: Sendable {
     private var buildKey: String { context.config.versioningBuildKey }
 
     /// Path to the `.xcconfig` file. Required — there is no conventional default location.
-    private var xcconfigPath: String {
-        get throws {
-            guard let path = context.config.versioningSpecPath else {
-                throw ShipItError.invalidConfiguration(
-                    reason: "versioning.source is 'xcconfig' but versioning.spec_path is not set. "
-                        + "Set versioning.spec_path in Shipfile.yml to the .xcconfig file holding the version."
-                )
-            }
-            guard FileManager.default.fileExists(atPath: path) else {
-                throw ShipItError.invalidConfiguration(
-                    reason: "xcconfig file not found at '\(path)'. "
-                        + "Check versioning.spec_path in Shipfile.yml."
-                )
-            }
-            return path
+    func filePath() throws -> String {
+        guard let path = context.config.versioningSpecPath else {
+            throw ShipItError.invalidConfiguration(
+                reason: "versioning.source is 'xcconfig' but versioning.spec_path is not set. "
+                    + "Set versioning.spec_path in Shipfile.yml to the .xcconfig file holding the version."
+            )
         }
+        guard FileManager.default.fileExists(atPath: path) else {
+            throw ShipItError.invalidConfiguration(
+                reason: "xcconfig file not found at '\(path)'. "
+                    + "Check versioning.spec_path in Shipfile.yml."
+            )
+        }
+        return path
     }
 
     // MARK: - Read
@@ -73,8 +71,8 @@ struct XcconfigVersionSource: Sendable {
     }
 
     private func read(key: String) throws -> String {
-        let path = try xcconfigPath
-        let content = try String(contentsOfFile: path, encoding: .utf8)
+        let path = try filePath()
+        let content = try VersionFileText(contentsOfFile: path)
         guard let value = extractValue(key: key, from: content) else {
             throw ShipItError.invalidConfiguration(
                 reason: "Could not find '\(key)' in '\(path)'. "
@@ -95,10 +93,10 @@ struct XcconfigVersionSource: Sendable {
     }
 
     private func write(key: String, value: String) throws {
-        let path = try xcconfigPath
-        let content = try String(contentsOfFile: path, encoding: .utf8)
+        let path = try filePath()
+        let content = try VersionFileText(contentsOfFile: path)
         let updated = try replaceValue(key: key, with: value, in: content, path: path)
-        try updated.write(toFile: path, atomically: true, encoding: .utf8)
+        try updated.write(toFile: path)
         logger.info("Set \(key) to '\(value)' in '\(path)'")
     }
 
@@ -107,8 +105,8 @@ struct XcconfigVersionSource: Sendable {
     /// Returns the value assigned to `key` on a `KEY = VALUE` line, or `nil` if absent.
     /// Skips `//` comment lines and `#include`/`#import` directives. Trailing `//` comments
     /// on the value are stripped.
-    private func extractValue(key: String, from content: String) -> String? {
-        for line in content.components(separatedBy: "\n") {
+    private func extractValue(key: String, from content: VersionFileText) -> String? {
+        for line in content.lines {
             let trimmed = line.trimmingCharacters(in: .whitespaces)
             if trimmed.hasPrefix("//") || trimmed.hasPrefix("#") { continue }
             guard let value = assignedValue(key: key, in: trimmed) else { continue }
@@ -142,19 +140,17 @@ struct XcconfigVersionSource: Sendable {
     /// Replaces the value of `key`, preserving the line's leading indentation. Throws if the key
     /// is not present.
     private func replaceValue(
-        key: String, with newValue: String, in content: String, path: String
-    )
-        throws -> String
-    {
-        var lines = content.components(separatedBy: "\n")
-        for (index, line) in lines.enumerated() {
+        key: String, with newValue: String, in content: VersionFileText, path: String
+    ) throws -> VersionFileText {
+        var updated = content
+        for (index, line) in content.lines.enumerated() {
             let trimmed = line.trimmingCharacters(in: .whitespaces)
             if trimmed.hasPrefix("//") || trimmed.hasPrefix("#") { continue }
             guard assignedValue(key: key, in: trimmed) != nil else { continue }
 
             let indent = String(line.prefix(while: { $0 == " " || $0 == "\t" }))
-            lines[index] = "\(indent)\(key) = \(newValue)"
-            return lines.joined(separator: "\n")
+            updated.lines[index] = "\(indent)\(key) = \(newValue)"
+            return updated
         }
 
         throw ShipItError.invalidConfiguration(

@@ -683,7 +683,7 @@ public struct ShipfileSuggester: Sendable {
                     "      when: \"{{version_changed}}\"",
                     "      options: { operation: tag, tag_name: \"v{{version}}\" }",
                     "    - action: git",
-                    "      options: { operation: push, push_tags: true }",
+                    "      options: { operation: push, push_tags: true }   # add `branch: main` when CI checks out a detached HEAD",
                 ].compactMap { $0 })
         }
 
@@ -773,7 +773,7 @@ public struct ShipfileSuggester: Sendable {
                 "      when: \"{{version_changed}}\"",
                 "      options: { operation: tag, tag_name: \"v{{version}}\" }",
                 "    - action: git",
-                "      options: { operation: push, push_tags: true }",
+                "      options: { operation: push, push_tags: true }   # add `branch: main` when CI checks out a detached HEAD",
             ])
         }
 

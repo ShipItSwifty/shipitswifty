@@ -67,7 +67,15 @@ public struct WorkflowArtifactLedger: Sendable, Equatable {
     /// The label of the step that is running, used by custom actions to number their substeps.
     public internal(set) var currentStep: String?
 
-    /// Creates an empty ledger.
+    /// Files that `version` steps wrote, which a later `git` commit step takes by default.
+    private(set) var versionFiles: [String] = []
+
+    /// Tags that `git` steps created, which a later `git` push step sends.
+    private(set) var tags: [String] = []
+
+    /// Whether a `git` step was skipped or failed.
+    private(set) var hasIncompleteGitStep = false
+
     private var ipaPaths: [String] = []
     private var incompleteIPA = false
 
@@ -78,6 +86,7 @@ public struct WorkflowArtifactLedger: Sendable, Equatable {
     /// Whether any step in this workflow tried to produce an IPA, successfully or not.
     var attemptedIPA: Bool { incompleteIPA || !ipaPaths.isEmpty }
 
+    /// Creates an empty ledger.
     public init() {}
 
     // MARK: - Recording
@@ -105,6 +114,9 @@ public struct WorkflowArtifactLedger: Sendable, Equatable {
     ) {
         if Self.isProducer(action: action, customActions: customActions, producers: ["archive", "export"]) {
             incompleteIPA = true
+        }
+        if Self.isProducer(action: action, customActions: customActions, producers: [GitAction.name]) {
+            hasIncompleteGitStep = true
         }
         guard Self.isProducer(action: action, customActions: customActions) else { return }
         missingOutputs.append(.init(producer: .init(action: action, step: step), reason: reason))
@@ -134,6 +146,13 @@ public struct WorkflowArtifactLedger: Sendable, Equatable {
             return
         }
 
+        if status == "success", action == VersionAction.name {
+            let files = object["files"]?.arrayValue?.compactMap(\.stringValue) ?? []
+            versionFiles += files.filter { !versionFiles.contains($0) }
+        }
+        if status == "success", action == GitAction.name, let tag = object["tagName"]?.stringValue {
+            tags.append(tag)
+        }
         if action == "export" || action == "archive" {
             if status == "success", let path = object["ipaPath"]?.stringValue, path.hasSuffix(".ipa") {
                 let absolute = CrossPlatformArtifactPaths.absolute(path, relativeTo: workingDirectory)

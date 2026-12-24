@@ -112,6 +112,7 @@ let package = Package(
                 .product(name: "MobileCore", package: "mobile-kits"),
                 .product(name: "MobileTesting", package: "mobile-kits"),
                 "ShipItKit",
+                .product(name: "GitCLIKit", package: "cli-wrappers"),
                 .product(name: "SwiftPMKit", package: "cli-wrappers"),
                 .product(name: "XcodeBuildKit", package: "cli-wrappers"),
                 .product(name: "SwiftyShell", package: "SwiftyShell"),

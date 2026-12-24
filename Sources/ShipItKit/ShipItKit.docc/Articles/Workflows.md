@@ -53,11 +53,11 @@ A step's string `options` values and its `when` condition may reference reserved
 |---|---|
 | `{{version}}` | The marketing version, from a prior `version` step (or the current versioning source). |
 | `{{build_number}}` | The build number. |
-| `{{version_changed}}` | `true`/`false` — whether the marketing version changed (`false` for a build-only bump). |
+| `{{version_changed}}` | `true`/`false` — whether any step so far changed the marketing version (`false` after only build bumps). |
 
-These resolve at run time and are **distinct** from composite `{{param.NAME}}` references (<doc:CompositeActions>) and from Shipfile `${ENV_VAR}` expansion. An unknown or not-yet-resolved token is left literal. Resolution is scoped to top-level workflow steps.
+These resolve at run time and are **distinct** from composite `{{param.NAME}}` references (<doc:CompositeActions>) and from Shipfile `${ENV_VAR}` expansion. A step whose options still hold one of these tokens fails. Resolution is scoped to top-level workflow steps; validation rejects these tokens inside a custom action.
 
-A `when:` string runs after token substitution and gates the step on a single truthy token — there are no operators. A falsy or unresolved condition skips the step (recorded with status `skipped`) and the workflow continues. This is the one exception to strict fail-fast: skips are not failures.
+A `when:` string runs after token substitution and gates the step on a single truthy token — there are no operators. A falsy condition skips the step (recorded with status `skipped`) and the workflow continues. This is the one exception to strict fail-fast: skips are not failures.
 
 ```yaml
 workflows:
@@ -168,6 +168,8 @@ workflows:
     - action: git
       options: { operation: push, push_tags: true }
 ```
+
+The commit holds only the files the `version` step wrote, unless you set `paths`. The push sends only the tag created here. On a detached HEAD, as in many CI jobs, add `branch: main` to the push.
 
 `shipit generate --goal release` scaffolds this tail (commit/tag/push) for you, for both iOS and Android.
 

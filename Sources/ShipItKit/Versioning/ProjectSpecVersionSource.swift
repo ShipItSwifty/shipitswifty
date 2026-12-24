@@ -20,9 +20,13 @@ import SwiftyShell
 ///   MARKETING_VERSION: "1.2.0"
 /// ```
 ///
+/// A key may appear in several `settings:` blocks. A write updates all of them, so an app and its
+/// extensions stay in step. Blocks that hold different values throw, because the spec does not say
+/// which one the app uses. Values that refer to another setting, such as `$(APP_VERSION)`, are skipped.
+///
 /// The key names are configurable via `versioning.build_key` and
 /// `versioning.marketing_key` in the Shipfile.
-struct ProjectSpecVersionSource: Sendable {
+struct ProjectSpecVersionSource: VersionFileSource {
     private let context: ActionContext
     private let logger = Logger.forType(subsystem: "ShipItSwifty", ProjectSpecVersionSource.self)
 
@@ -51,8 +55,7 @@ struct ProjectSpecVersionSource: Sendable {
 
     /// Read the current marketing version from the project spec.
     func readVersion() throws -> String {
-        let content = try loadSpec()
-        guard let value = extractSettingValue(key: marketingKey, from: content) else {
+        guard let value = try settings(marketingKey, in: loadSpec()).first?.value else {
             throw ShipItError.invalidConfiguration(
                 reason: "Could not find '\(marketingKey)' in project spec at '\(specPath)'. "
                     + "Ensure the setting exists under a `settings:` block."
@@ -63,8 +66,7 @@ struct ProjectSpecVersionSource: Sendable {
 
     /// Read the current build number from the project spec.
     func readBuildNumber() throws -> String {
-        let content = try loadSpec()
-        guard let value = extractSettingValue(key: buildKey, from: content) else {
+        guard let value = try settings(buildKey, in: loadSpec()).first?.value else {
             throw ShipItError.invalidConfiguration(
                 reason: "Could not find '\(buildKey)' in project spec at '\(specPath)'. "
                     + "Ensure the setting exists under a `settings:` block."
@@ -89,82 +91,71 @@ struct ProjectSpecVersionSource: Sendable {
 
     // MARK: - Private Helpers
 
-    /// Load the spec file contents.
-    private func loadSpec() throws -> String {
-        let url = URL(fileURLWithPath: specPath)
-        guard FileManager.default.fileExists(atPath: url.path) else {
+    func filePath() throws -> String {
+        guard FileManager.default.fileExists(atPath: specPath) else {
             throw ShipItError.invalidConfiguration(
                 reason: "Project spec file not found at '\(specPath)'. "
                     + "Set versioning.spec_path or project_generation.spec_path in Shipfile.yml."
             )
         }
-        return try String(contentsOf: url, encoding: .utf8)
+        return specPath
     }
 
-    /// Extract a build setting value from YAML content.
+    private func loadSpec() throws -> VersionFileText {
+        try VersionFileText(contentsOfFile: try filePath())
+    }
+
+    private struct Setting {
+        let index: Int
+        let before: String
+        let quote: String
+        let value: String
+        let after: String
+    }
+
+    /// Every line that sets `key` to a literal, quoted or not, with an optional trailing comment.
     ///
-    /// Searches for lines matching patterns like:
-    /// - `CURRENT_PROJECT_VERSION: "42"` (quoted)
-    /// - `CURRENT_PROJECT_VERSION: 42` (unquoted)
-    /// - `  CURRENT_PROJECT_VERSION: "42"` (indented, under settings:)
-    private func extractSettingValue(key: String, from content: String) -> String? {
-        let lines = content.components(separatedBy: "\n")
-        // Pattern: optional whitespace, key, colon, optional space, value
-        for line in lines {
-            let trimmed = line.trimmingCharacters(in: .whitespaces)
-            guard trimmed.hasPrefix("\(key):") else { continue }
-            let afterColon = String(trimmed.dropFirst(key.count + 1)).trimmingCharacters(in: .whitespaces)
-            // Strip quotes if present
-            let unquoted =
-                afterColon
-                .trimmingCharacters(in: .init(charactersIn: "\"'"))
-            if !unquoted.isEmpty {
-                return unquoted
+    /// Throws when the lines disagree on the value.
+    private func settings(_ key: String, in text: VersionFileText) throws -> [Setting] {
+        let pattern =
+            #"^(\s*"# + NSRegularExpression.escapedPattern(for: key) + #":\s+)(["']?)([^"'#]*[^"'#\s])\2(\s*(?:\s#.*)?)$"#
+        let expression = try NSRegularExpression(pattern: pattern)
+        let found = text.lines.enumerated().compactMap { index, line -> Setting? in
+            guard let match = expression.firstMatch(in: line, range: NSRange(line.startIndex..., in: line)) else { return nil }
+            let groups = (1...4).map { group in
+                Range(match.range(at: group), in: line).map { String(line[$0]) } ?? ""
             }
+            guard !groups[2].contains("$") else { return nil }
+            return Setting(index: index, before: groups[0], quote: groups[1], value: groups[2], after: groups[3])
         }
-        return nil
+        let values = Set(found.map(\.value))
+        guard values.count <= 1 else {
+            throw ShipItError.invalidConfiguration(
+                reason: "'\(key)' has different values in '\(specPath)': \(values.sorted().joined(separator: ", ")). "
+                    + "ShipIt cannot tell which one the app uses. Give them the same value, set the key once, "
+                    + "or name a key that only the app uses in versioning.marketing_key or versioning.build_key."
+            )
+        }
+        return found
     }
 
-    /// Update a build setting value in the YAML file using line-by-line replacement.
-    ///
-    /// This approach preserves the file's formatting, comments, and structure
-    /// rather than round-tripping through a full YAML parser which could
-    /// reorder keys or strip comments.
+    /// Updates every line that sets `key`, keeping formatting, comments and quoting.
     private func updateSetting(key: String, value: String) throws {
-        let url = URL(fileURLWithPath: specPath)
-        let content = try String(contentsOf: url, encoding: .utf8)
-        var lines = content.components(separatedBy: "\n")
-        var found = false
-
-        for (index, line) in lines.enumerated() {
-            let trimmed = line.trimmingCharacters(in: .whitespaces)
-            guard trimmed.hasPrefix("\(key):") else { continue }
-
-            // Preserve the indentation of the original line
-            let indent = String(line.prefix(while: { $0 == " " || $0 == "\t" }))
-
-            // Determine quoting style: if the original was quoted, keep quotes
-            let afterColon = String(trimmed.dropFirst(key.count + 1)).trimmingCharacters(in: .whitespaces)
-            let useQuotes = afterColon.hasPrefix("\"") || afterColon.hasPrefix("'")
-
-            if useQuotes {
-                lines[index] = "\(indent)\(key): \"\(value)\""
-            } else {
-                lines[index] = "\(indent)\(key): \(value)"
-            }
-            found = true
-            break
-        }
-
-        guard found else {
+        var text = try loadSpec()
+        let targets = try settings(key, in: text)
+        guard !targets.isEmpty else {
             throw ShipItError.invalidConfiguration(
                 reason: "Could not find '\(key)' in project spec at '\(specPath)' to update. "
                     + "Ensure the setting exists in your spec file."
             )
         }
-
-        let updated = lines.joined(separator: "\n")
-        try updated.write(to: url, atomically: true, encoding: .utf8)
+        // YAML reads an unquoted 1.10 as the number 1.1.
+        let readsAsNumber = value.range(of: #"^\d+\.\d+$"#, options: .regularExpression) != nil
+        for target in targets {
+            let quote = target.quote.isEmpty && readsAsNumber ? "\"" : target.quote
+            text.lines[target.index] = target.before + quote + value + quote + target.after
+        }
+        try text.write(toFile: specPath)
     }
 }
 #endif

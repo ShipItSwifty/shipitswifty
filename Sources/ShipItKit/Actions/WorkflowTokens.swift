@@ -20,10 +20,11 @@ import MobileCore
 /// Recognized tokens:
 /// - `{{version}}` — the marketing version (e.g. `1.2.3`).
 /// - `{{build_number}}` — the build number (e.g. `42`).
-/// - `{{version_changed}}` — `true`/`false`: whether the marketing version changed.
+/// - `{{version_changed}}` — `true`/`false`: whether any step so far changed the marketing version.
 ///
-/// Resolution is scoped to **top-level workflow steps**. Tokens are recognized by an
-/// allowlist of names; any other `{{…}}` reference (including composite `{{param.X}}`) is
+/// Resolution is scoped to **top-level workflow steps**; validation rejects these tokens inside a
+/// custom action. A step that still holds a reserved token when it is about to run fails. Tokens are
+/// recognized by an allowlist of names; any other `{{…}}` reference (including composite `{{param.X}}`) is
 /// left untouched so it can be handled by its own mechanism or surface downstream.
 struct WorkflowTokenResolver: Sendable {
     /// Reserved token names this resolver substitutes.
@@ -40,24 +41,53 @@ struct WorkflowTokenResolver: Sendable {
         self.values = values
     }
 
-    /// Token names that are reserved but have no value yet (referenced too early).
-    /// Used by callers to emit a single deterministic warning.
-    func unresolvedReferences(in string: String) -> Set<String> {
-        var out: Set<String> = []
-        forEachToken(in: string) { name in
-            if Self.reservedTokens.contains(name), values[name] == nil {
-                out.insert(name)
+    /// Reserved tokens anywhere in `value` that have no value yet.
+    func unresolvedReferences(in value: JSONValue?) -> Set<String> {
+        switch value {
+        case .string(let string):
+            var out: Set<String> = []
+            forEachToken(in: string) { name in
+                if Self.reservedTokens.contains(name), values[name] == nil {
+                    out.insert(name)
+                }
             }
+            return out
+        case .array(let items): return items.reduce(into: []) { $0.formUnion(unresolvedReferences(in: $1)) }
+        case .object(let fields): return fields.values.reduce(into: []) { $0.formUnion(unresolvedReferences(in: $1)) }
+        case .null, .bool, .int, .double, nil: return []
         }
-        return out
+    }
+
+    /// Fails when `options` still hold a reserved token, which the action would take as literal text.
+    func requireResolved(_ options: JSONValue?, step: String) throws {
+        let missing = unresolvedReferences(in: options).sorted().map { "{{\($0)}}" }
+        guard missing.isEmpty else {
+            throw ShipItError.invalidConfiguration(
+                reason: "Step \(step) uses \(missing.joined(separator: ", ")), which has no value. "
+                    + "Add the step that provides it earlier in the workflow, or check that versioning.source can be read.")
+        }
+    }
+
+    /// Forgets the version values after a step that may have changed the version failed.
+    mutating func invalidateVersion() {
+        for name in ["version", "build_number", "version_changed"] { values[name] = nil }
     }
 
     /// Updates the token map from a completed step's result envelope.
     ///
     /// Captures `version`, `buildNumber`, and `versionChanged` from a `version` step's
-    /// payload (encoded camelCase by `runJSON`).
+    /// payload (encoded camelCase by `runJSON`), including steps nested in a custom action.
     mutating func update(from envelope: ActionResultEnvelope) {
         guard case .object(let payload)? = envelope.payload else { return }
+        if payload["composite"] != nil, let steps = payload["steps"]?.arrayValue {
+            for step in steps {
+                guard let step = step.objectValue, let action = step["action"]?.stringValue else { continue }
+                update(
+                    from: ActionResultEnvelope(
+                        action: action, status: step["status"]?.stringValue ?? "success", payload: step["payload"]))
+            }
+            return
+        }
         if envelope.action == SwiftTestAction.name || envelope.action == TestAction.name {
             if let path = payload["coveragePath"].flatMap(Self.scalarString) { values["coverage_path"] = path }
             if let path = payload["resultBundlePath"].flatMap(Self.scalarString) { values["test_result_bundle"] = path }
@@ -69,7 +99,10 @@ struct WorkflowTokenResolver: Sendable {
         guard envelope.action == VersionAction.name else { return }
         if let v = payload["version"].flatMap(Self.scalarString) { values["version"] = v }
         if let b = payload["buildNumber"].flatMap(Self.scalarString) { values["build_number"] = b }
-        if let c = payload["versionChanged"].flatMap(Self.scalarString) { values["version_changed"] = c }
+        // A build bump after a marketing bump must not hide that the version changed.
+        if values["version_changed"] != "true", let c = payload["versionChanged"].flatMap(Self.scalarString) {
+            values["version_changed"] = c
+        }
     }
 
     mutating func setRunID(_ id: String) { values["run_id"] = id }
@@ -93,8 +126,7 @@ struct WorkflowTokenResolver: Sendable {
     }
 
     /// Replaces reserved `{{token}}` references within a single string. Unknown or
-    /// not-yet-resolved tokens are left literal so the reference surfaces rather than
-    /// silently expanding to empty.
+    /// not-yet-resolved tokens are left literal; ``requireResolved(_:step:)`` rejects the latter.
     func substitute(in input: String) -> String {
         var result = ""
         var cursor = input.startIndex

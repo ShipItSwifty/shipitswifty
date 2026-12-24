@@ -341,8 +341,24 @@ public struct ShipfileValidator: Sendable {
                     ))
             }
 
+            // Workflow tokens are filled in for top-level steps only.
+            func tokenIssue(in value: JSONValue?, path: String) -> ValidationIssue? {
+                let tokens = WorkflowTokenResolver().unresolvedReferences(in: value).sorted().map { "{{\($0)}}" }
+                guard !tokens.isEmpty else { return nil }
+                return .init(
+                    severity: .error, path: path,
+                    message: "\(tokens.joined(separator: ", ")) is not available inside a custom action. "
+                        + "Declare a parameter and pass the token from the workflow step that calls '\(compositeName)'.")
+            }
+            for (name, parameter) in (config.parameters ?? [:]).sorted(by: { $0.key < $1.key }) {
+                if let issue = tokenIssue(in: parameter.defaultValue, path: pathPrefix + ".parameters.\(name).default") {
+                    issues.append(issue)
+                }
+            }
+
             for (index, step) in config.steps.enumerated() {
                 let stepPath = pathPrefix + ".steps[\(index)]"
+                if let issue = tokenIssue(in: step.options, path: stepPath + ".options") { issues.append(issue) }
 
                 if step.when != nil || step.id != nil {
                     issues.append(

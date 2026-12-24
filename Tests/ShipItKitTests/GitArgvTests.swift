@@ -40,12 +40,14 @@ struct GitArgvTests {
             try await gitCommands(.init(operation: .tag, tagName: "1.2.3", tagMessage: "Release 1.2.3"))
                 == [["git", "tag", "-a", "1.2.3", "-m", "Release 1.2.3"]])
         #expect(
-            try await gitCommands(.init(operation: .commit, commitMessage: "Bump version"))
-                == [["git", "add", "-A"], ["git", "commit", "-m", "Bump version"]])
-        #expect(try await gitCommands(.init(operation: .push)) == [["git", "push", "origin"]])
+            try await gitCommands(.init(operation: .commit, commitMessage: "Bump version", paths: ["project.yml"]))
+                == [["git", "add", "--", "project.yml"], ["git", "commit", "-m", "Bump version", "--", "project.yml"]])
         #expect(
-            try await gitCommands(.init(operation: .push, remote: "upstream", pushTags: true))
-                == [["git", "push", "upstream"], ["git", "push", "upstream", "--tags"]])
+            try await gitCommands(.init(operation: .push))
+                == [["git", "rev-parse", "--abbrev-ref", "HEAD"], ["git", "push", "origin"]])
+        #expect(
+            try await gitCommands(.init(operation: .push, tagName: "1.2.3", remote: "upstream", branch: "main", pushTags: true))
+                == [["git", "push", "upstream", "HEAD:refs/heads/main"], ["git", "push", "upstream", "refs/tags/1.2.3"]])
         #expect(try await gitCommands(.init(operation: .log)) == [["git", "log", "--oneline", "-20"]])
         #expect(try await gitCommands(.init(operation: .hash)) == [["git", "rev-parse", "HEAD"]])
     }
@@ -57,19 +59,19 @@ struct GitArgvTests {
         let pubspec = scratch.url.appendingPathComponent("pubspec.yaml")
         try "name: demo_app\nversion: 1.2.3+4\n".write(to: pubspec, atomically: true, encoding: .utf8)
 
-        let (executor, commands) = makeExecutor()
+        let (executor, commands) = makeCaptureExecutor { _, _ in ShellOutput(stdout: "128\n", stderr: "", exitCode: 0) }
         let config = ResolvedConfig(versioningSource: "pubspec", versioningSpecPath: pubspec.path)
         let bumper = VersionBumper(context: .mock(executor: executor, config: config))
         _ = try await bumper.preview(options: .init(bump: .build, strategy: .commitCount))
 
-        #expect(commands() == [["git", "rev-list", "--count", "HEAD"]])
+        #expect(commands() == ["git rev-list --count HEAD"])
     }
 
     @Test("A remote or tag name that starts with a dash stays an operand")
     func leadingDashOperands() async throws {
         #expect(
-            try await gitCommands(.init(operation: .push, remote: "--mirror", pushTags: true))
-                == [["git", "push", "--", "--mirror"], ["git", "push", "--tags", "--", "--mirror"]])
+            try await gitCommands(.init(operation: .push, tagName: "-d", remote: "--mirror", branch: "main", pushTags: true))
+                == [["git", "push", "--", "--mirror", "HEAD:refs/heads/main"], ["git", "push", "--", "--mirror", "refs/tags/-d"]])
         #expect(
             try await gitCommands(.init(operation: .tag, tagName: "-d", tagMessage: "Release"))
                 == [["git", "tag", "-a", "-m", "Release", "--", "-d"]])

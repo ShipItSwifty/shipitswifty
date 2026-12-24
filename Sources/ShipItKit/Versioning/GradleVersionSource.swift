@@ -20,9 +20,10 @@ import Logging
 /// versionName "1.2.3"
 /// ```
 ///
-/// Line-based replacement preserves surrounding code structure. If a key is missing the
-/// source throws so callers can surface a clear error.
-struct GradleVersionSource: Sendable {
+/// Only the literal is replaced; the rest of the line, comments included, stays as it is. The
+/// first line that sets a key must set it to a literal. A missing key, or a value that comes from
+/// a variable, a version catalog or an expression, throws instead of being overwritten.
+struct GradleVersionSource: VersionFileSource {
     private let context: ActionContext
     private let logger = Logger.forType(subsystem: "ShipItSwifty", GradleVersionSource.self)
 
@@ -32,179 +33,115 @@ struct GradleVersionSource: Sendable {
 
     /// Path to the Gradle build file. Falls back to `app/build.gradle.kts` when
     /// `versioning.spec_path` is unset. Also tries `app/build.gradle` as a fallback.
-    private var gradleFilePath: String {
-        get throws {
-            if let explicit = context.config.versioningSpecPath {
-                guard FileManager.default.fileExists(atPath: explicit) else {
-                    throw ShipItError.invalidConfiguration(
-                        reason: "Gradle build file not found at '\(explicit)'. "
-                            + "Check versioning.spec_path in Shipfile.yml."
-                    )
-                }
-                return explicit
+    func filePath() throws -> String {
+        if let explicit = context.config.versioningSpecPath {
+            guard FileManager.default.fileExists(atPath: explicit) else {
+                throw ShipItError.invalidConfiguration(
+                    reason: "Gradle build file not found at '\(explicit)'. "
+                        + "Check versioning.spec_path in Shipfile.yml."
+                )
             }
-
-            let candidates = [
-                "app/build.gradle.kts",
-                "app/build.gradle",
-            ]
-            for candidate in candidates {
-                if FileManager.default.fileExists(atPath: candidate) {
-                    return candidate
-                }
-            }
-            throw ShipItError.invalidConfiguration(
-                reason: "Could not find Gradle build file. Tried: \(candidates.joined(separator: ", ")). "
-                    + "Set versioning.spec_path in Shipfile.yml to specify the file."
-            )
+            return explicit
         }
+
+        let candidates = [
+            "app/build.gradle.kts",
+            "app/build.gradle",
+        ]
+        for candidate in candidates {
+            if FileManager.default.fileExists(atPath: candidate) {
+                return candidate
+            }
+        }
+        throw ShipItError.invalidConfiguration(
+            reason: "Could not find Gradle build file. Tried: \(candidates.joined(separator: ", ")). "
+                + "Set versioning.spec_path in Shipfile.yml to specify the file."
+        )
     }
 
     // MARK: - Read
 
     func readVersion() throws -> String {
-        let path = try gradleFilePath
-        let content = try String(contentsOfFile: path, encoding: .utf8)
-        guard let value = extractVersionName(from: content) else {
-            throw ShipItError.invalidConfiguration(
-                reason: "Could not find 'versionName' in '\(path)'. "
-                    + "Ensure versionName is set directly (not via a variable reference)."
-            )
-        }
-        return value
+        try read(.versionName)
     }
 
     func readBuildNumber() throws -> String {
-        let path = try gradleFilePath
-        let content = try String(contentsOfFile: path, encoding: .utf8)
-        guard let value = extractVersionCode(from: content) else {
-            throw ShipItError.invalidConfiguration(
-                reason: "Could not find 'versionCode' in '\(path)'. "
-                    + "Ensure versionCode is set directly (not via a variable reference)."
-            )
-        }
-        return value
+        try read(.versionCode)
     }
 
     // MARK: - Write
 
     func writeVersion(_ version: String) throws {
-        let path = try gradleFilePath
-        let content = try String(contentsOfFile: path, encoding: .utf8)
-        let updated = try replaceVersionName(in: content, with: version, path: path)
-        try updated.write(toFile: path, atomically: true, encoding: .utf8)
-        logger.info("Set versionName to '\(version)' in '\(path)'")
+        guard version.range(of: #"^[^"'\\$\r\n]+$"#, options: .regularExpression) != nil else {
+            throw ShipItError.invalidConfiguration(
+                reason: "'\(version)' cannot be written as a Gradle versionName. Remove quotes, backslashes, '$' and line breaks.")
+        }
+        try write(.versionName, value: version)
     }
 
     func writeBuildNumber(_ build: String) throws {
-        let path = try gradleFilePath
-        let content = try String(contentsOfFile: path, encoding: .utf8)
-        let updated = try replaceVersionCode(in: content, with: build, path: path)
-        try updated.write(toFile: path, atomically: true, encoding: .utf8)
-        logger.info("Set versionCode to '\(build)' in '\(path)'")
-    }
-
-    // MARK: - Private: extraction
-
-    /// Matches `versionName = "X.Y.Z"` (Kotlin DSL) or `versionName "X.Y.Z"` (Groovy DSL).
-    private func extractVersionName(from content: String) -> String? {
-        for line in content.components(separatedBy: "\n") {
-            let trimmed = line.trimmingCharacters(in: .whitespaces)
-            if trimmed.hasPrefix("//") || trimmed.hasPrefix("/*") { continue }
-
-            if let value = extractAssignment(key: "versionName", line: trimmed, quoted: true) {
-                return value
-            }
+        guard !build.isEmpty, build.allSatisfy({ $0.isASCII && $0.isNumber }) else {
+            throw ShipItError.invalidConfiguration(reason: "Android versionCode must be a whole number, got '\(build)'.")
         }
-        return nil
+        try write(.versionCode, value: build)
     }
 
-    /// Matches `versionCode = 42` (Kotlin DSL) or `versionCode 42` (Groovy DSL).
-    private func extractVersionCode(from content: String) -> String? {
-        for line in content.components(separatedBy: "\n") {
-            let trimmed = line.trimmingCharacters(in: .whitespaces)
-            if trimmed.hasPrefix("//") || trimmed.hasPrefix("/*") { continue }
+    // MARK: - Private
 
-            if let value = extractAssignment(key: "versionCode", line: trimmed, quoted: false) {
-                return value
-            }
-        }
-        return nil
-    }
+    private enum Key: String {
+        case versionName, versionCode
 
-    /// Generic extractor for `key = value` or `key value` patterns.
-    /// When `quoted` is true, expects the value to be in double quotes.
-    private func extractAssignment(key: String, line: String, quoted: Bool) -> String? {
-        guard line.hasPrefix(key) else { return nil }
-        let rest = line.dropFirst(key.count).trimmingCharacters(in: .whitespaces)
-
-        let valueStr: String
-        if rest.hasPrefix("=") {
-            // Kotlin DSL: `key = value` or `key= value`
-            valueStr = String(rest.dropFirst()).trimmingCharacters(in: .whitespaces)
-        } else if !rest.isEmpty && !rest.hasPrefix("{") && !rest.hasPrefix("(") {
-            // Groovy DSL: `key value`
-            valueStr = rest
-        } else {
-            return nil
+        /// Three groups: everything before the literal, the literal, and everything after it.
+        var literalPattern: String {
+            let literal = self == .versionCode ? #"()(\d+)()"# : #"(["'])([^"'\\$]+)(\2)"#
+            return #"^(\s*"# + rawValue + #"(?:\s*=\s*|\s+|\s*\(\s*))"# + literal
+                + #"(\s*\)?\s*;?\s*(?://.*|/\*.*\*/\s*)?)$"#
         }
 
-        if quoted {
-            // Strip quotes
-            let unquoted = valueStr.trimmingCharacters(in: CharacterSet(charactersIn: "\""))
-            return unquoted.isEmpty ? nil : unquoted
-        } else {
-            // Numeric — strip any trailing comments
-            let clean =
-                valueStr.components(separatedBy: "//").first?
-                .trimmingCharacters(in: .whitespaces) ?? valueStr
-            return clean.isEmpty ? nil : clean
-        }
+        /// A line that sets this key, whatever the value. `versionNameSuffix` does not set `versionName`.
+        var assignmentPattern: String { #"^\s*"# + rawValue + #"(?:\s*=(?!=)|\s*\(|\s+[^\s=])"# }
     }
 
-    // MARK: - Private: replacement
-
-    private func replaceVersionName(in content: String, with version: String, path: String) throws -> String {
-        try replaceLine(in: content, key: "versionName", newValue: "\"\(version)\"", quoted: true, path: path)
-    }
-
-    private func replaceVersionCode(in content: String, with build: String, path: String) throws -> String {
-        try replaceLine(in: content, key: "versionCode", newValue: build, quoted: false, path: path)
-    }
-
-    private func replaceLine(in content: String, key: String, newValue: String, quoted: Bool, path: String) throws -> String {
-        var lines = content.components(separatedBy: "\n")
-        var found = false
-
-        for (index, line) in lines.enumerated() {
-            let trimmed = line.trimmingCharacters(in: .whitespaces)
-            if trimmed.hasPrefix("//") || trimmed.hasPrefix("/*") { continue }
-            guard trimmed.hasPrefix(key) else { continue }
-
-            let rest = trimmed.dropFirst(key.count).trimmingCharacters(in: .whitespaces)
-            let isAssignment = rest.hasPrefix("=")
-            let isGroovyCall = !rest.isEmpty && !rest.hasPrefix("{") && !rest.hasPrefix("(") && !isAssignment
-
-            guard isAssignment || isGroovyCall else { continue }
-
-            // Preserve indentation
-            let indent = String(line.prefix(while: { $0 == " " || $0 == "\t" }))
-            if isAssignment {
-                lines[index] = "\(indent)\(key) = \(newValue)"
-            } else {
-                lines[index] = "\(indent)\(key) \(newValue)"
-            }
-            found = true
-            break
-        }
-
-        guard found else {
+    /// The first line that sets `key`, split around its literal value.
+    private func locate(
+        _ key: Key, in text: VersionFileText, path: String
+    ) throws -> (index: Int, before: String, value: String, after: String) {
+        guard
+            let index = text.lines.firstIndex(where: {
+                $0.range(of: key.assignmentPattern, options: .regularExpression) != nil
+            })
+        else {
             throw ShipItError.invalidConfiguration(
-                reason: "Could not find '\(key)' in '\(path)' to update. "
-                    + "Ensure \(key) is set directly in the defaultConfig block."
+                reason: "Could not find '\(key.rawValue)' in '\(path)'. "
+                    + "Ensure \(key.rawValue) is set directly in the defaultConfig block."
             )
         }
+        let line = text.lines[index]
+        let expression = try NSRegularExpression(pattern: key.literalPattern)
+        guard let match = expression.firstMatch(in: line, range: NSRange(line.startIndex..., in: line)) else {
+            throw ShipItError.invalidConfiguration(
+                reason: "'\(key.rawValue)' at \(path):\(index + 1) is not a literal value, so ShipIt cannot read or change it: "
+                    + "'\(line.trimmingCharacters(in: .whitespaces))'. Set a literal there, or point versioning.source and "
+                    + "versioning.spec_path at the file that holds the value."
+            )
+        }
+        let groups = (1...5).map { group in
+            Range(match.range(at: group), in: line).map { String(line[$0]) } ?? ""
+        }
+        return (index, groups[0] + groups[1], groups[2], groups[3] + groups[4])
+    }
 
-        return lines.joined(separator: "\n")
+    private func read(_ key: Key) throws -> String {
+        let path = try filePath()
+        return try locate(key, in: VersionFileText(contentsOfFile: path), path: path).value
+    }
+
+    private func write(_ key: Key, value: String) throws {
+        let path = try filePath()
+        var text = try VersionFileText(contentsOfFile: path)
+        let target = try locate(key, in: text, path: path)
+        text.lines[target.index] = target.before + value + target.after
+        try text.write(toFile: path)
+        logger.info("Set \(key.rawValue) to '\(value)' in '\(path)'")
     }
 }

@@ -150,6 +150,7 @@ public enum ActionOutputs {
         "git": [
             "output": "String",
             "isClean": "Bool?",
+            "tagName": "String?",
         ],
         "lint": [
             "warningCount": "Int",
@@ -254,6 +255,7 @@ public enum ActionOutputs {
             "version": "String",
             "buildNumber": "String",
             "versionChanged": "Bool",
+            "files": "[String]",
         ],
     ]
 }
