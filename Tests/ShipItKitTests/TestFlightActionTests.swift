@@ -344,8 +344,9 @@ struct TestFlightActionTests {
 
     @Test("An app whose bundle ID only starts the same is not the app, and nothing is uploaded")
     func otherAppIsNotMatched() async throws {
-        let result = try await distribute(state: "VALID", groups: ["Internal QA"], listedBundleID: "com.example.app.beta")
+        let result = try await distribute(state: "VALID", groups: ["Typo"], listedBundleID: "com.example.app.beta")
         #expect(result.error?.exitCode == 2)
+        #expect(result.error?.localizedDescription.contains("Internal QA") == false, "the other app's groups were read")
         #expect(!result.uploaded)
         #expect(result.attached.isEmpty)
     }
