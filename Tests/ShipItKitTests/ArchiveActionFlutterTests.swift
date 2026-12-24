@@ -44,27 +44,34 @@ struct ArchiveActionFlutterTests {
             context: context
         )
 
-        #expect(result.aabPath == absoluteInCurrentDirectory("build/app/outputs/bundle/freeRelease/app-free-release.aab"))
+        #expect(result.aabPath == absoluteInCurrentDirectory("app-free-release.aab"))
     }
 
-    @Test("Flutter iOS archive runs flutter build ipa and returns IPA directory path")
+    @Test("Flutter iOS archive runs flutter build ipa and returns the generated IPA")
     func flutterIOSArchive() async throws {
         #if os(macOS)
+        let scratch = try TemporaryDirectory()
+        defer { try? scratch.remove() }
+        let directory = scratch.url.appendingPathComponent("build/ios/ipa")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let ipa = directory.appendingPathComponent("Runner.ipa")
         let (executor, commands) = makeCaptureExecutor { _, _ in
-            ShellOutput(stdout: "✓ Built build/ios/ipa/Runner.ipa\n", stderr: "", exitCode: 0)
+            try Data("test".utf8).write(to: ipa)
+            return ShellOutput(stdout: "✓ Built build/ios/ipa/Runner.ipa\n", stderr: "", exitCode: 0)
         }
         let config = ResolvedConfig(
             appScheme: "Runner",
             platform: .ios,
             iosBuildSystem: .flutter
         )
-        let context = makeTestActionContext(executor: executor, config: config, platform: .ios)
+        let context = makeTestActionContext(
+            shell: ShellContext(executor: executor, workingDirectory: scratch.url.path), config: config, platform: .ios)
 
         let result = try await ArchiveAction().run(with: ArchiveAction.Options(), context: context)
 
         let captured = commands()
         #expect(captured.contains { $0.contains("flutter") && $0.contains("ipa") })
-        #expect(result.ipaPath == "build/ios/ipa")
+        #expect(result.ipaPath == ipa.path)
         #expect(result.archivePath == nil)
         #expect(result.aabPath == nil)
         #else

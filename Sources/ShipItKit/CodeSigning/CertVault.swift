@@ -37,28 +37,15 @@ public struct CertVault: Sendable {
     ///
     /// - Parameter context: Shell execution context.
     public func initialize(context: ActionContext) async throws {
-        let tmpDir = NSTemporaryDirectory() + "shipit-certs-init-\(Int(Date().timeIntervalSince1970))"
+        let tmpDir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
         defer { try? FileManager.default.removeItem(atPath: tmpDir) }
 
-        logger.info("Initializing certificate repository at: \(gitUrl)")
-
-        // Clone if the repo exists; otherwise init a new one.
-        // Command.run() throws ShellError.exitFailure on non-zero exit, so
-        // catch to implement the "repo doesn't exist yet" fallback.
         do {
-            _ = try await GitCLI(context: context.shell)
-                .clone(url: gitUrl, path: tmpDir)
-                .run()
+            _ = try await GitCLI(context: context.shell).clone(url: gitUrl, path: tmpDir).run()
         } catch {
-            // Repo doesn't exist yet — create a new one
-            try FileManager.default.createDirectory(atPath: tmpDir, withIntermediateDirectories: true, attributes: nil)
-            do {
-                _ = try await GitCLI(context: context.shell)
-                    .initialize(path: tmpDir)
-                    .run()
-            } catch let initError {
-                throw ShipItError.invalidConfiguration(reason: "git init failed: \(initError.localizedDescription)")
-            }
+            try Task.checkCancellation()
+            if error is CancellationError { throw error }
+            throw ShipItError.invalidConfiguration(reason: "Cannot clone certificate repository. Check the remote and Git access.")
         }
 
         // Create directory structure
@@ -99,18 +86,18 @@ public struct CertVault: Sendable {
 
         try readme.write(toFile: "\(tmpDir)/README.md", atomically: true, encoding: .utf8)
 
-        // Stage and commit; push is best-effort — the repo may have no remote yet.
+        let git = GitCLI(context: context.shell).repository(tmpDir)
+        var operation = "stage"
         do {
-            let git = GitCLI(context: context.shell).repository(tmpDir)
             _ = try await git.add(all: true).run()
+            operation = "commit"
             _ = try await git.commit(message: "chore: initialize ShipItSwifty certificate repository").run()
-            do {
-                _ = try await git.push(remote: "origin", branch: "main", setUpstream: true).run()
-            } catch {
-                logger.warning("Failed to push to remote: \(error.localizedDescription)")
-            }
+            operation = "push"
+            _ = try await git.push(remote: "origin", branch: "HEAD", setUpstream: true).run()
         } catch {
-            logger.debug("Nothing to commit during cert repo initialization: \(error.localizedDescription)")
+            try Task.checkCancellation()
+            if error is CancellationError { throw error }
+            throw ShipItError.invalidConfiguration(reason: "Failed to \(operation) certificate repository changes.")
         }
 
         logger.info("Certificate repository initialized")
@@ -133,7 +120,7 @@ public struct CertVault: Sendable {
         let tmpDir = NSTemporaryDirectory() + "shipit-certs-\(Int(Date().timeIntervalSince1970))"
         defer { try? FileManager.default.removeItem(atPath: tmpDir) }
 
-        logger.info("Syncing \(profileType) certs from \(url)")
+        logger.info("Syncing \(profileType) certs")
 
         // Command.run() throws ShellError.exitFailure on non-zero exit.
         do {
@@ -141,17 +128,18 @@ public struct CertVault: Sendable {
                 .clone(url: url, path: tmpDir, depth: 1)
                 .run()
         } catch {
-            throw ShipItError.signingResourceNotFound(description: "Failed to clone certificate repository: \(error.localizedDescription)")
+            if error is CancellationError { throw error }
+            throw ShipItError.signingResourceNotFound(
+                description: "Failed to clone certificate repository. Check the repository URL and your Git credentials.")
         }
 
         let keychain = KeychainHelper()
-        if ciMode {
-            try await keychain.createTemporaryKeychain(context: context)
-        }
+        let keychainPassword = ciMode ? try await keychain.createTemporaryKeychain(context: context) : nil
 
         // Decrypt and install certificates
         let certsDir = profileType == "development" ? "\(tmpDir)/certs/development" : "\(tmpDir)/certs/distribution"
-        try await installEncryptedCerts(from: certsDir, keychain: keychain, context: context)
+        try await installEncryptedCerts(
+            from: certsDir, keychain: keychain, keychainPassword: keychainPassword, context: context)
 
         // Decrypt and install profiles
         let profilesDir = "\(tmpDir)/profiles/\(profileType)"
@@ -171,10 +159,8 @@ public struct CertVault: Sendable {
         provisioningProfilePath: String,
         context: ActionContext
     ) async throws {
-        logger.info("Importing certificate into encrypted storage")
-        // Encrypt the p12 and add it to the repository
-        // This is a placeholder implementation
-        logger.warning("Certificate import is a placeholder in this version")
+        throw ShipItError.invalidConfiguration(
+            reason: "sign import is not implemented yet. Add the encrypted certificate and profile to the repository yourself.")
     }
 
     // MARK: - Private
@@ -182,6 +168,7 @@ public struct CertVault: Sendable {
     private func installEncryptedCerts(
         from directory: String,
         keychain: KeychainHelper,
+        keychainPassword: String?,
         context: ActionContext
     ) async throws {
         guard FileManager.default.fileExists(atPath: directory),
@@ -210,6 +197,8 @@ public struct CertVault: Sendable {
                 try await keychain.installCertificate(
                     p12Path: decPath,
                     password: vaultPassword,
+                    keychainName: keychainPassword == nil ? "login.keychain-db" : KeychainHelper.temporaryKeychainName,
+                    keychainPassword: keychainPassword,
                     context: context
                 )
             }

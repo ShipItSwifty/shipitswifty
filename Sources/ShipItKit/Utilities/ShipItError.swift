@@ -139,3 +139,44 @@ extension ShipItError: LocalizedError {
         }
     }
 }
+
+extension ShipItError {
+    public var diagnosticCode: String {
+        switch self {
+        case .buildFailed: return "BUILD_FAILED"
+        case .testFailed: return "TEST_FAILED"
+        case .archiveFailed: return "ARCHIVE_FAILED"
+        case .lintFailed: return "LINT_FAILED"
+        case .signingResourceNotFound: return "SIGNING_RESOURCE_NOT_FOUND"
+        case .keychainError: return "KEYCHAIN_ERROR"
+        case .apiError: return "API_ERROR"
+        case .apiDecodingFailed: return "API_DECODING_FAILED"
+        case .jwtGenerationFailed: return "JWT_GENERATION_FAILED"
+        case .uploadFailed: return "UPLOAD_FAILED"
+        case .screenshotCaptureFailed: return "SCREENSHOT_CAPTURE_FAILED"
+        case .precheckFailed: return "PRECHECK_FAILED"
+        case .validateArchiveFailed: return "VALIDATE_ARCHIVE_FAILED"
+        case .invalidConfiguration: return "INVALID_CONFIGURATION"
+        case .unfinishedPlayRelease: return "UNFINISHED_PLAY_RELEASE"
+        case .duplicateAction: return "DUPLICATE_ACTION"
+        case .missingTool: return "MISSING_TOOL"
+        }
+    }
+}
+
+extension ShipItError {
+    /// What a caller can safely do after this failure.
+    ///
+    /// - `fix_then_retry`: the failed operation published nothing. Fix the cause and run again. Earlier steps, or earlier
+    ///   parts of a multi-part push, may already have been applied.
+    /// - `verify_remote_state_first`: a remote service may already have applied the change. Check it before retrying.
+    public var retryPolicy: String {
+        switch self {
+        case .apiError, .apiDecodingFailed, .uploadFailed: return "verify_remote_state_first"
+        case .buildFailed, .testFailed, .archiveFailed, .lintFailed, .signingResourceNotFound, .keychainError, .jwtGenerationFailed,
+            .screenshotCaptureFailed, .precheckFailed, .validateArchiveFailed, .invalidConfiguration, .unfinishedPlayRelease,
+            .duplicateAction, .missingTool:
+            return "fix_then_retry"
+        }
+    }
+}

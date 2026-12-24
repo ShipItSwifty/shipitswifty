@@ -1,11 +1,11 @@
 import Foundation
 import MobileCore
 
-/// The Android artifacts one workflow run has produced so far, and the producer steps that ended without one.
+/// The mobile artifacts one workflow run has produced so far, and the producer steps that ended without one.
 ///
-/// `Workflow.run` keeps a ledger for Android workflow runs and hands each step a snapshot of it through
+/// `Workflow.run` keeps a ledger for workflow runs and hands each step a snapshot of it through
 /// ``ActionContext/artifactLedger``; outside a workflow the context carries none. After every step the
-/// runner records the step's result: an `archive` result's `aabPath`, a `build` result's `apkPath`, and the
+/// runner records the step's result: an `archive` result's `aabPath`, a build's APK, an export or Flutter archive's IPA, and the
 /// same keys inside a custom action's nested `steps`. An `archive` or `build` step, or a custom action that
 /// contains one, that failed, was skipped by `when:`, or reported no path is recorded as having produced
 /// nothing. Custom actions record their own substeps the same way, so a later substep sees an earlier one.
@@ -68,6 +68,16 @@ public struct WorkflowArtifactLedger: Sendable, Equatable {
     public internal(set) var currentStep: String?
 
     /// Creates an empty ledger.
+    private var ipaPaths: [String] = []
+    private var incompleteIPA = false
+
+    var singleIPA: String? {
+        !incompleteIPA && ipaPaths.count == 1 ? ipaPaths.first : nil
+    }
+
+    /// Whether any step in this workflow tried to produce an IPA, successfully or not.
+    var attemptedIPA: Bool { incompleteIPA || !ipaPaths.isEmpty }
+
     public init() {}
 
     // MARK: - Recording
@@ -93,6 +103,9 @@ public struct WorkflowArtifactLedger: Sendable, Equatable {
         reason: MissingReason,
         customActions: [String: CustomActionConfig]
     ) {
+        if Self.isProducer(action: action, customActions: customActions, producers: ["archive", "export"]) {
+            incompleteIPA = true
+        }
         guard Self.isProducer(action: action, customActions: customActions) else { return }
         missingOutputs.append(.init(producer: .init(action: action, step: step), reason: reason))
     }
@@ -121,6 +134,14 @@ public struct WorkflowArtifactLedger: Sendable, Equatable {
             return
         }
 
+        if action == "export" || action == "archive" {
+            if status == "success", let path = object["ipaPath"]?.stringValue, path.hasSuffix(".ipa") {
+                let absolute = CrossPlatformArtifactPaths.absolute(path, relativeTo: workingDirectory)
+                if !ipaPaths.contains(absolute) { ipaPaths.append(absolute) }
+            } else if action == "export" || status != "success" {
+                incompleteIPA = true
+            }
+        }
         guard Self.producerActions.contains(action) else { return }
         let producer = AndroidArtifactProducer(action: action, step: step)
         guard status == "success" else {
@@ -145,12 +166,13 @@ public struct WorkflowArtifactLedger: Sendable, Equatable {
     static func isProducer(
         action: String,
         customActions: [String: CustomActionConfig],
+        producers: Set<String> = producerActions,
         visited: Set<String> = []
     ) -> Bool {
-        if producerActions.contains(action) { return true }
+        if producers.contains(action) { return true }
         guard let custom = customActions[action], !visited.contains(action) else { return false }
         return custom.steps.contains {
-            isProducer(action: $0.action, customActions: customActions, visited: visited.union([action]))
+            isProducer(action: $0.action, customActions: customActions, producers: producers, visited: visited.union([action]))
         }
     }
 

@@ -83,7 +83,6 @@ struct ArchiveExportActionTests {
         let scratch = try TemporaryDirectory()
         defer { try? scratch.remove() }
         let exportDirectory = scratch.url
-        try Data().write(to: exportDirectory.appendingPathComponent("MockApp.ipa"))
 
         let archiveDirectoryScratch = try TemporaryDirectory()
         defer { try? archiveDirectoryScratch.remove() }
@@ -92,6 +91,7 @@ struct ArchiveExportActionTests {
         FileManager.default.createFile(atPath: archivePath, contents: Data())
 
         let executor = MockExecutor { command, _ in
+            try Data("test".utf8).write(to: exportDirectory.appendingPathComponent("MockApp.ipa"))
             capturedCommand = command
             if let plistIndex = command.arguments.firstIndex(of: "-exportOptionsPlist"),
                 plistIndex + 1 < command.arguments.count
@@ -141,7 +141,6 @@ struct ArchiveExportActionTests {
         let scratch = try TemporaryDirectory()
         defer { try? scratch.remove() }
         let exportDirectory = scratch.url
-        try Data().write(to: exportDirectory.appendingPathComponent("MockApp.ipa"))
 
         let archiveDirectoryScratch = try TemporaryDirectory()
         defer { try? archiveDirectoryScratch.remove() }
@@ -150,6 +149,7 @@ struct ArchiveExportActionTests {
         FileManager.default.createFile(atPath: archivePath, contents: Data())
 
         let executor = MockExecutor { command, _ in
+            try Data("test".utf8).write(to: exportDirectory.appendingPathComponent("MockApp.ipa"))
             capturedCommand = command
             return ShellOutput(stdout: "Export Succeeded\n", stderr: "", exitCode: 0)
         }
@@ -192,7 +192,6 @@ struct ArchiveExportActionTests {
         let scratch = try TemporaryDirectory()
         defer { try? scratch.remove() }
         let exportDirectory = scratch.url
-        try Data().write(to: exportDirectory.appendingPathComponent("MockApp.ipa"))
 
         let archiveDirectoryScratch = try TemporaryDirectory()
         defer { try? archiveDirectoryScratch.remove() }
@@ -201,6 +200,7 @@ struct ArchiveExportActionTests {
         FileManager.default.createFile(atPath: archivePath, contents: Data())
 
         let executor = MockExecutor { command, _ in
+            try Data("test".utf8).write(to: exportDirectory.appendingPathComponent("MockApp.ipa"))
             capturedCommand = command
             return ShellOutput(stdout: "Export Succeeded\n", stderr: "", exitCode: 0)
         }
@@ -234,7 +234,6 @@ struct ArchiveExportActionTests {
         let scratch = try TemporaryDirectory()
         defer { try? scratch.remove() }
         let exportDirectory = scratch.url
-        try Data().write(to: exportDirectory.appendingPathComponent("MockApp.ipa"))
 
         let archiveDirectoryScratch = try TemporaryDirectory()
         defer { try? archiveDirectoryScratch.remove() }
@@ -243,6 +242,7 @@ struct ArchiveExportActionTests {
         FileManager.default.createFile(atPath: archivePath, contents: Data())
 
         let executor = MockExecutor { command, _ in
+            try Data("test".utf8).write(to: exportDirectory.appendingPathComponent("MockApp.ipa"))
             if let plistIndex = command.arguments.firstIndex(of: "-exportOptionsPlist"),
                 plistIndex + 1 < command.arguments.count
             {
@@ -285,7 +285,6 @@ struct ArchiveExportActionTests {
         let scratch = try TemporaryDirectory()
         defer { try? scratch.remove() }
         let exportDirectory = scratch.url
-        try Data().write(to: exportDirectory.appendingPathComponent("MockApp.ipa"))
 
         let archiveDirectoryScratch = try TemporaryDirectory()
         defer { try? archiveDirectoryScratch.remove() }
@@ -294,6 +293,7 @@ struct ArchiveExportActionTests {
         FileManager.default.createFile(atPath: archivePath, contents: Data())
 
         let executor = MockExecutor { command, _ in
+            try Data("test".utf8).write(to: exportDirectory.appendingPathComponent("MockApp.ipa"))
             if let plistIndex = command.arguments.firstIndex(of: "-exportOptionsPlist"),
                 plistIndex + 1 < command.arguments.count
             {

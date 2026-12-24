@@ -9,6 +9,7 @@ import MobileCore
 public struct WorkflowStep: Codable, Sendable {
     /// The registered action name to execute (e.g. `"build"`, `"testflight"`).
     public let artifacts: [ArtifactDeclaration]?
+    public let id: String?
     public let action: String
 
     /// Options to forward to the action, decoded from YAML or JSON.
@@ -29,8 +30,10 @@ public struct WorkflowStep: Codable, Sendable {
     ///   - options: Optional JSON options forwarded to the action.
     ///   - when: Optional truthy-token condition; when falsy the step is skipped.
     ///   - artifacts: Evidence to collect after the step, even when it fails.
-    public init(action: String, options: JSONValue? = nil, when: String? = nil, artifacts: [ArtifactDeclaration]? = nil) {
+    public init(action: String, id: String? = nil, options: JSONValue? = nil, when: String? = nil, artifacts: [ArtifactDeclaration]? = nil)
+    {
         self.artifacts = artifacts
+        self.id = id
         self.action = action
         self.options = options
         self.when = when
@@ -236,10 +239,18 @@ public struct Workflow: Sendable {
     /// - Throws: The first error unless collect-all is enabled; cancellation always stops execution.
     public func run(
         context: ActionContext,
-        registry: ActionRegistry
+        registry: ActionRegistry,
+        onEvent: (@Sendable (WorkflowEvent) -> Void)? = nil
+    ) async throws -> WorkflowResult {
+        try await execute(context: context, registry: registry, history: nil, onEvent: onEvent)
+    }
+
+    func execute(
+        context: ActionContext, registry: ActionRegistry, history: WorkflowRun?, onEvent: (@Sendable (WorkflowEvent) -> Void)?
     ) async throws -> WorkflowResult {
         logger.info("Starting workflow '\(name)' with \(steps.count) step(s)")
-        var stepResults: [ActionResultEnvelope] = []
+        var record = history
+        var stepResults: [ActionResultEnvelope] = history?.steps ?? []
         let startTime = Date()
 
         // Apply workflow-level overrides to the context config. This derives a new config
@@ -262,7 +273,24 @@ public struct Workflow: Sendable {
             effectiveContext = context
         }
 
-        let runID = UUID().uuidString
+        let runID = history?.id ?? UUID().uuidString
+        func emit(_ event: String, index: Int? = nil, status: String? = nil, payload: JSONValue? = nil, message: String? = nil) {
+            let redactor = ArgumentRedactor(config: effectiveContext.config)
+            onEvent?(
+                .init(
+                    runID: runID, event: event, workflow: name, index: index.map { $0 + 1 },
+                    action: index.map { steps[$0].action }, status: status,
+                    result: payload.map(redactor.sanitize), message: message.map(redactor.sanitize)))
+        }
+        emit("workflow_started")
+        var outcome = "failure"
+        defer {
+            let status = Task.isCancelled ? "cancelled" : outcome
+            record?.status = status
+            try? record?.save()
+            emit("workflow_finished", status: status)
+        }
+        try record?.save()
         let artifactRoot = "build/workflow-artifacts/" + runID
         effectiveContext.evidenceRoot = artifactRoot
         // Auto-generate project before running any Xcode-dependent steps
@@ -278,26 +306,43 @@ public struct Workflow: Sendable {
         var tokens = await Self.seededTokenResolver(steps: steps, context: effectiveContext)
         tokens.setRunID(runID)
 
-        // Android runs track the artifacts each step reports, so an upload uses the file this run built.
-        var ledger: WorkflowArtifactLedger? = effectiveContext.platform == .android ? WorkflowArtifactLedger() : nil
+        var outputs = StepOutputs()
+        var ledger = WorkflowArtifactLedger()
         let workingDirectory = CrossPlatformArtifactPaths.shellDirectory(effectiveContext)
         let customActions = effectiveContext.config.customActions
 
-        for (index, step) in steps.enumerated() {
+        for (index, step) in steps.enumerated().dropFirst(stepResults.count) {
+            try Task.checkCancellation()
+            emit("step_started", index: index)
+            let previousCount = stepResults.count
+            var failure: String?
+            defer {
+                let status = Task.isCancelled ? "cancelled" : stepResults.count > previousCount ? stepResults[index].status : "failure"
+                record?.steps.append(
+                    ActionResultEnvelope(
+                        action: step.action, status: status, payload: nil,
+                        durationSeconds: stepResults.count > previousCount ? stepResults[index].durationSeconds : nil))
+                try? record?.save()
+                let finished = stepResults.count > previousCount ? stepResults[index].payload : nil
+                emit("step_finished", index: index, status: status, payload: finished, message: failure)
+            }
             logger.info("Workflow '\(name)' step \(index + 1)/\(steps.count): \(step.action)")
             let stepLabel = "\(index + 1)"
-            ledger?.currentStep = stepLabel
+            ledger.currentStep = stepLabel
             effectiveContext.artifactLedger = ledger
 
             // Evaluate an optional `when:` condition after token substitution.
             if let condition = step.when {
                 let resolved = tokens.substitute(in: condition)
+                guard WorkflowTokenResolver.validCondition(resolved, allowPending: false) else {
+                    throw ShipItError.invalidConfiguration(reason: "Invalid or unresolved condition at step \(stepLabel).")
+                }
                 if !WorkflowTokenResolver.isTruthy(resolved) {
                     logger.info(
                         "Workflow '\(name)' step '\(step.action)' skipped (when: '\(condition)' → '\(resolved)')")
                     stepResults.append(
                         ActionResultEnvelope(action: step.action, status: "skipped", payload: nil))
-                    ledger?.recordIncomplete(
+                    ledger.recordIncomplete(
                         action: step.action, step: stepLabel, reason: .skipped, customActions: customActions)
                     continue
                 }
@@ -309,32 +354,37 @@ public struct Workflow: Sendable {
                 )
             }
 
-            let substitutedOptions = step.options.map { tokens.substitute($0) }
             let declarations = (step.artifacts ?? []).map {
                 ArtifactDeclaration(name: $0.name, paths: $0.paths.map { tokens.substitute(in: $0) }, retentionDays: $0.retentionDays)
             }
             let result: ActionResultEnvelope
             do {
+                let substitutedOptions = try step.options.map { try outputs.resolve(tokens.substitute($0)) }
                 result = try await descriptor.runJSON(substitutedOptions, effectiveContext)
             } catch {
+                failure = ArgumentRedactor(config: effectiveContext.config).describe(error)
                 try? collectWorkflowArtifacts(
                     step: "step-\(index + 1)", action: step.action, declarations: declarations,
                     payload: nil, status: "failure", root: artifactRoot)
                 try? writeJSON(
                     WorkflowResult(
                         workflowName: name,
-                        stepResults: stepResults + [
+                        stepResults: stepResults.map(\.summary) + [
                             ActionResultEnvelope(
-                                action: step.action, status: "failure", payload: .object(["error": .string(String(describing: error))]))
+                                action: step.action, status: "failure",
+                                payload: .object(["error": .string((error as? ShipItError)?.diagnosticCode ?? "ACTION_FAILED")]))
                         ], duration: Date().timeIntervalSince(startTime), artifactDirectory: artifactRoot),
                     to: URL(fileURLWithPath: artifactRoot).appendingPathComponent("workflow.json"))
                 if error is CancellationError || Task.isCancelled { throw error }
                 guard continueOnFailure else { throw error }
-                ledger?.recordIncomplete(
+                ledger.recordIncomplete(
                     action: step.action, step: stepLabel, reason: .failed, customActions: customActions)
                 stepResults.append(
                     ActionResultEnvelope(
-                        action: step.action, status: "failure", payload: .object(["error": .string(String(describing: error))])))
+                        action: step.action, status: "failure",
+                        payload: .object([
+                            "error": .string(ArgumentRedactor(config: effectiveContext.config).describe(error))
+                        ])))
                 continue
             }
             do {
@@ -343,8 +393,9 @@ public struct Workflow: Sendable {
                     payload: result.payload, status: result.status, root: artifactRoot)
             } catch { logger.warning("Artifact collection failed: \(error)") }
             stepResults.append(result)
+            outputs.record(step.id, result: result)
             tokens.update(from: result)
-            ledger?.record(result, step: stepLabel, workingDirectory: workingDirectory)
+            ledger.record(result, step: stepLabel, workingDirectory: workingDirectory)
             if let stepDuration = result.durationSeconds {
                 logger.info(
                     "Workflow '\(name)' step '\(step.action)' succeeded in \(formatDurationSeconds(stepDuration))")
@@ -356,7 +407,11 @@ public struct Workflow: Sendable {
         let duration = Date().timeIntervalSince(startTime)
         logger.info("Workflow '\(name)' completed in \(formatDurationSeconds(duration))")
         let result = WorkflowResult(workflowName: name, stepResults: stepResults, duration: duration, artifactDirectory: artifactRoot)
-        try writeJSON(result, to: URL(fileURLWithPath: artifactRoot).appendingPathComponent("workflow.json"))
+        try writeJSON(
+            WorkflowResult(
+                workflowName: name, stepResults: stepResults.map(\.summary), duration: duration, artifactDirectory: artifactRoot),
+            to: URL(fileURLWithPath: artifactRoot).appendingPathComponent("workflow.json"))
+        outcome = result.succeeded ? "success" : "failure"
         return result
     }
 
@@ -463,5 +518,11 @@ public struct WorkflowResult: Codable, Sendable {
         self.workflowName = workflowName
         self.stepResults = stepResults
         self.duration = duration
+    }
+}
+
+extension ActionResultEnvelope {
+    fileprivate var summary: ActionResultEnvelope {
+        .init(action: action, status: status, payload: nil, durationSeconds: durationSeconds)
     }
 }

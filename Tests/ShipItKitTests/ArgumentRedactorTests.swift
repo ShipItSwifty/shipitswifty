@@ -71,4 +71,19 @@ struct ArgumentRedactorTests {
         ])
         #expect(result == [mask, "x=\(mask)", mask, mask, mask])
     }
+
+    @Test("Error text loses secrets but keeps ordinary URLs")
+    func sanitizedText() {
+        let redactor = ArgumentRedactor()
+        let text = """
+            clone https://user:sentinel-a@example.test/repo.git failed: -PstorePassword=sentinel-b \
+            Authorization: Bearer sentinel-c123 https://hooks.slack.com/services/sentinel-d see https://example.test/help
+            -----BEGIN PRIVATE KEY-----
+            sentinel-e
+            -----END PRIVATE KEY-----
+            """
+        let result = redactor.sanitize(text)
+        #expect(!result.contains("sentinel"))
+        #expect(result.contains("https://example.test/help"))
+    }
 }

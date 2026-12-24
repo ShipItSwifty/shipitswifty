@@ -96,7 +96,7 @@ struct GitHubRESTClientTests {
 
 extension URLRequest {
     /// The body of a request a stubbed session received, which URLSession may hand over as a stream.
-    fileprivate func bodyData() throws -> Data {
+    func bodyData() throws -> Data {
         if let httpBody { return httpBody }
         guard let stream = httpBodyStream else { return Data() }
         stream.open()

@@ -68,7 +68,7 @@ struct CIReportCommandTests {
         let report = try write(failing: true, flaky: true, into: scratch)
         let summary = scratch.url.appendingPathComponent("summary.md").path
         let result = scratch.url.appendingPathComponent("out/result.json").path
-        var command =
+        let command =
             try CIReportCommand.parseAsRoot(["--report", report, "--summary-path", summary, "--result-path", result]) as! CIReportCommand
         do {
             try await command.run()
@@ -92,10 +92,10 @@ struct CIReportCommandTests {
         defer { try? scratch.remove() }
         let report = try write(flaky: true, into: scratch)
 
-        var lenient = try CIReportCommand.parseAsRoot(["--report", report]) as! CIReportCommand
+        let lenient = try CIReportCommand.parseAsRoot(["--report", report]) as! CIReportCommand
         try await lenient.run()
 
-        var strict = try CIReportCommand.parseAsRoot(["--report", report, "--fail-on-flaky"]) as! CIReportCommand
+        let strict = try CIReportCommand.parseAsRoot(["--report", report, "--fail-on-flaky"]) as! CIReportCommand
         do {
             try await strict.run()
             Issue.record("--fail-on-flaky must fail a flaky run")
@@ -111,7 +111,7 @@ struct CIReportCommandTests {
         let report = try write(into: scratch)
         let summary = scratch.url.appendingPathComponent("summary.md")
         try "earlier step\n".write(to: summary, atomically: true, encoding: .utf8)
-        var command = try CIReportCommand.parseAsRoot(["--report", report, "--summary-path", summary.path]) as! CIReportCommand
+        let command = try CIReportCommand.parseAsRoot(["--report", report, "--summary-path", summary.path]) as! CIReportCommand
         try await command.run()
         let text = try String(contentsOf: summary, encoding: .utf8)
         #expect(text.hasPrefix("earlier step"))
@@ -120,7 +120,7 @@ struct CIReportCommandTests {
 
     @Test("A missing report is a configuration error, never a green run")
     func missingReport() async throws {
-        var command = try CIReportCommand.parseAsRoot(["--report", "/no/such/report.json"]) as! CIReportCommand
+        let command = try CIReportCommand.parseAsRoot(["--report", "/no/such/report.json"]) as! CIReportCommand
         do {
             try await command.run()
             Issue.record("A missing report must fail")
@@ -134,7 +134,7 @@ struct CIReportCommandTests {
         let scratch = try TemporaryDirectory()
         defer { try? scratch.remove() }
         let report = try write(failing: true, into: scratch)
-        var command =
+        let command =
             try CIIssuesCommand.parseAsRoot(["--report", report, "--only-ref", "no-such-branch-for-shipit-tests"]) as! CIIssuesCommand
         try await command.run()
     }

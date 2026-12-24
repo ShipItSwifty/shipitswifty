@@ -16,6 +16,7 @@ import MobileCore
 public struct ResolvedConfig: Sendable {
 
     /// Files that were successfully read while resolving this configuration.
+    public let sources: [String: String]
     public let processedFiles: [String]
 
     // MARK: - App Identity
@@ -299,6 +300,7 @@ public struct ResolvedConfig: Sendable {
     /// Creates a `ResolvedConfig` with all configuration values.
     public init(
         processedFiles: [String] = [],
+        sources: [String: String] = [:],
         appWorkspace: String? = nil,
         appProject: String? = nil,
         appScheme: String? = nil,
@@ -382,6 +384,7 @@ public struct ResolvedConfig: Sendable {
         androidGradleProperties: [String: String] = [:],
         googlePlayServiceAccountData: Data? = nil
     ) {
+        self.sources = sources
         self.processedFiles = processedFiles
         self.appWorkspace = appWorkspace
         self.appProject = appProject
@@ -479,7 +482,7 @@ public struct ResolvedConfig: Sendable {
     /// - Returns: A new `ResolvedConfig` with the specified overrides applied.
     public func overriding(gradleProjectDir dir: String) -> ResolvedConfig {
         return ResolvedConfig(
-            processedFiles: processedFiles, appWorkspace: appWorkspace, appProject: appProject,
+            processedFiles: processedFiles, sources: sources, appWorkspace: appWorkspace, appProject: appProject,
             appScheme: appScheme, bundleID: bundleID,
             bundleIDFromTargetBuildSettings: bundleIDFromTargetBuildSettings, teamID: teamID,
             teamIDFromTargetBuildSettings: teamIDFromTargetBuildSettings, ascKeyID: ascKeyID,
@@ -559,8 +562,15 @@ public struct ResolvedConfig: Sendable {
         // build settings, otherwise the detected production ID would keep winning downstream.
         let overriddenBundleID = app?.bundleId ?? bundleID
         let overriddenTeamID = app?.teamId ?? teamID
+        var provenance = sources
+        if app?.scheme != nil { provenance["app.scheme"] = "workflow" }
+        if app?.bundleId != nil { provenance["app.bundle_id"] = "workflow" }
+        if app?.teamId != nil { provenance["app.team_id"] = "workflow" }
+        if build?.configuration != nil { provenance["build.configuration"] = "workflow" }
+        if buildVariant != nil { provenance["android.build_variant"] = "workflow" }
         return ResolvedConfig(
             processedFiles: processedFiles,
+            sources: provenance,
             appWorkspace: app?.workspace ?? appWorkspace,
             appProject: app?.project ?? appProject,
             appScheme: app?.scheme ?? appScheme,

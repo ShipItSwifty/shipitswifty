@@ -1,3 +1,4 @@
+import FlutterKit
 import Foundation
 import GradleKit
 import MobileBuild
@@ -87,5 +88,13 @@ func mappingBuildFailures<T>(
         throw failed(Int(failure.exitCode), failure.log)
     } catch MobileKitError.toolNotFound(let tool) {
         throw ShipItError.missingTool(name: tool)
+    }
+}
+
+extension ActionContext {
+    func buildFlutter(_ target: FlutterBuildTarget, failed: (Int, String) -> ShipItError) async throws -> BuildOutcome {
+        try await mappingBuildFailures(failed) {
+            try await FlutterBuilder(shell: shell, output: buildOutput).build(target, in: CrossPlatformArtifactPaths.shellDirectory(self))
+        }
     }
 }

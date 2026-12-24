@@ -7,7 +7,7 @@ Use this checklist for each public release. Replace `<version>` with the semanti
 - Confirm the `<version>` tag is correct. (`shipit --version` is stamped from the tag by the
   release workflow; the literal in `Sources/CLI/ShipItCLI.swift` is only a dev fallback.)
 - Confirm the repository is clean with `git status --short`.
-- Confirm there are no existing conflicting tags with `git tag --list`.
+- Confirm there are no conflicting tags or existing release drafts. The publish job refuses to replace an existing release.
 - Confirm `shipitswifty/shipitswifty` is public.
 - Confirm `maniramezan/SwiftyShell` is public or otherwise fetchable by SwiftPM consumers.
 - For a tagged ShipItKit release, confirm each dependency resolves from a version tag.

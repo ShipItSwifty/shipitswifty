@@ -45,7 +45,7 @@ git push origin <version>
 
 Alternatively, manually run the **Release** workflow on the desired branch or ref and enter
 the version. For a new version, the workflow builds the selected commit and creates its tag
-when publishing, after both builds succeed. For an existing tag, it rebuilds that tag's commit
+when publishing, after both builds succeed. For an existing tag without a release, it builds that tag's commit
 regardless of the selected branch. All jobs and release notes use the same resolved commit.
 
 ## Update the Tap

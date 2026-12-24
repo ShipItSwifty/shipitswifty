@@ -138,7 +138,7 @@ Set `VAULT_PASSWORD` env var for the encrypted repo passphrase.
 
 With `type: automatic`, ShipIt passes `-allowProvisioningUpdates` to Xcode build/archive/export operations and writes `signingStyle=automatic` into export options. When App Store Connect API credentials (`ASC_KEY_ID`, `ASC_ISSUER_ID`, and `ASC_PRIVATE_KEY` / `ASC_PRIVATE_KEY_PATH`) are configured, ShipIt also passes `-authenticationKeyID`, `-authenticationKeyIssuerID`, and `-authenticationKeyPath` so automatic signing can authenticate to Apple's provisioning servers in headless CI where no Apple ID is signed in to Xcode. A raw `ASC_PRIVATE_KEY` is written to a temporary owner-only `.p8` file for the duration of the command.
 
-With `type: manual`, `shipit sign sync` installs the configured `.p12` certificate and provisioning profile. Local paths are preferred when they exist; base64 values are used as a CI fallback.
+With `type: manual`, `shipit sign sync` installs the configured `.p12` certificate and provisioning profile. Without `--ci` they go into the login keychain and the key partition list is not set, so macOS may prompt before `codesign` can use the key. Local paths are preferred when they exist; base64 values are used as a CI fallback.
 
 ## `build`
 
@@ -529,6 +529,7 @@ Each step:
 | Key | Description |
 |---|---|
 | `action` | Registered action name |
+| `id` | Optional unique name, so later steps can read this step's results ([passing results between steps](#passing-results-between-steps)) |
 | `options` | Optional key-value map passed to the action |
 
 Use these AI-oriented commands to inspect the supported workflow surface:
@@ -584,7 +585,7 @@ custom_actions:
       - action: archive
       - action: export
         options:
-          method: "{{param.method}}"
+          export_method: "{{param.method}}"
 
 workflows:
   beta:
@@ -647,12 +648,14 @@ Rules:
 
 - Tokens are substituted into string leaves of a step's `options:` **and** into its `when:` value, at run time.
 - Values come from the most recent `version` step's result. Before any `version` step runs they are seeded best-effort from the current versioning source (and `{{version_changed}}` is `false`).
-- An unknown or not-yet-resolved token is left **literal** (and logged) rather than expanding to empty.
+- In options, an unknown or not-yet-resolved token is left **literal** (and logged) rather than expanding to empty.
 - These are **distinct** from composite `{{param.NAME}}` references and from Shipfile `${ENV_VAR}` expansion. Resolution is scoped to top-level workflow steps; tokens inside `custom_actions` substeps are not resolved in this release.
 
 ### `when:` conditions
 
-A step may carry `when: "<expr>"`. Reserved tokens are substituted first, then the result is evaluated for truthiness: `true`, `1`, or `yes` (case-insensitive) run the step; anything else — including an unresolved literal token — **skips** it (recorded with status `skipped`; the workflow continues). v1 supports a single truthy token, not operators or comparisons.
+Use `when: "{{version_changed}}"` or a quoted boolean. Values `true`, `1` and `yes` run the step. Values `false`, `0` and `no` skip it. Invalid conditions fail validation and unresolved conditions stop execution.
+
+Test steps can also supply `{{test_output_directory}}`, `{{test_report_path}}`, `{{test_result_bundle}}` and `{{coverage_path}}` in options and artifact paths when those outputs exist.
 
 ### Example: tag the released version
 
@@ -973,3 +976,22 @@ become diagnostics. Test runs already keep their evidence under
 is referenced in place in the step manifest instead of being copied. `{{run_id}}` resolves in top-level step options and artifact paths to keep
 attempts and exports separate. See [test workflow examples](testing.md#test-workflows-and-portable-evidence)
 and [CI export](ci-setup.md#exporting-test-workflows).
+
+## Passing results between steps
+
+Assign a unique `id` to a top-level producer. Use a complete `{{steps.id.field}}` value in a later step's options (not in `when` or artifact paths). The value retains its JSON type. Inspect `shipit schema --action build --output json` for encoded names and optional fields.
+
+```yaml
+platform: android
+workflows:
+  local:
+    - action: build
+      id: compiled
+    - action: validate_bundle
+      options:
+        apk_path: "{{steps.compiled.apkPath}}"
+```
+
+IDs start with a letter or underscore and may also contain digits and hyphens. Forward references, duplicate IDs and embedded references inside longer strings fail validation. A skipped producer or an absent optional field fails the consuming step. Use IDs only on top-level steps.
+
+See the [generated action result reference](action-results.md).

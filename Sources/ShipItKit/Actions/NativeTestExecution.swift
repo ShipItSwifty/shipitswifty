@@ -25,7 +25,10 @@ struct NativeTestExecution: Sendable {
         guard !plans.isEmpty, plans.compactMap({ $0 }).allSatisfy({ !$0.isEmpty }) else {
             throw ShipItError.invalidConfiguration(reason: "test_plans must not be empty")
         }
-        try validatePlans(plans.compactMap { $0 })
+        let namedPlans = plans.compactMap { $0 }
+        let planFiles = namedPlans.isEmpty ? [] : discoverPlanFiles()
+        try validatePlans(namedPlans, files: planFiles)
+        let settings = try plans.map { try planSettings($0, files: planFiles) }
         let destinations: [String]
         if let supplied = options.resolvedDestinations {
             destinations = supplied
@@ -156,7 +159,7 @@ struct NativeTestExecution: Sendable {
                 var destinationRanTests = false
                 for (planIndex, plan) in plans.enumerated() {
                     var retriedMissingDestination = false
-                    let planConfigurations = try planSettings(plan)
+                    let planConfigurations = settings[planIndex]
                     // One destination per plan on each Xcode destination: the environment plus the plan it ran.
                     var placed = TestDestination.xcode(specifier: destination, plan: plan)
                     var resolvedName: String?
@@ -427,19 +430,29 @@ struct NativeTestExecution: Sendable {
         let entries = log[heading.upperBound...].split(separator: "\n").filter { $0.contains("platform:") }
         return !entries.isEmpty && !entries.contains { $0.contains("Simulator,") && !$0.contains("placeholder") }
     }
-    private func planSettings(_ plan: String?) throws -> [String: [String: String]] {
-        guard let plan else { return [:] }
+    private func discoverPlanFiles() -> [URL] {
         let root =
             context.config.appProject.map {
                 URL(fileURLWithPath: $0, relativeTo: URL(fileURLWithPath: context.config.projectRoot, isDirectory: true))
                     .standardizedFileURL.deletingLastPathComponent()
             } ?? URL(fileURLWithPath: context.config.projectRoot)
-        let files =
-            FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])?.allObjects as? [URL]
-            ?? []
+        let enumerator = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])
+        var files: [URL] = []
+        while let url = enumerator?.nextObject() as? URL {
+            if ["build", "DerivedData", "node_modules", "Pods"].contains(url.lastPathComponent) {
+                enumerator?.skipDescendants()
+            } else if url.pathExtension == "xctestplan" {
+                files.append(url)
+            }
+        }
+        return files
+    }
+
+    private func planSettings(_ plan: String?, files: [URL]) throws -> [String: [String: String]] {
+        guard let plan else { return [:] }
         guard
             let file = files.first(where: {
-                $0.pathExtension == "xctestplan" && $0.deletingPathExtension().lastPathComponent == plan && !$0.path.contains("/build/")
+                $0.pathExtension == "xctestplan" && $0.deletingPathExtension().lastPathComponent == plan
             })
         else { return [:] }
         let object = try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any]
@@ -454,16 +467,8 @@ struct NativeTestExecution: Sendable {
         return configurations
     }
 
-    private func validatePlans(_ plans: [String]) throws {
+    private func validatePlans(_ plans: [String], files: [URL]) throws {
         guard plans.count > 1 else { return }
-        let root =
-            context.config.appProject.map {
-                URL(fileURLWithPath: $0, relativeTo: URL(fileURLWithPath: context.config.projectRoot, isDirectory: true))
-                    .standardizedFileURL.deletingLastPathComponent()
-            } ?? URL(fileURLWithPath: context.config.projectRoot)
-        let files =
-            (FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])?.allObjects as? [URL]
-            ?? []).filter { $0.pathExtension == "xctestplan" && !$0.path.contains("/build/") }
         var targets: Set<String>?
         for plan in plans {
             let matches = files.filter { $0.deletingPathExtension().lastPathComponent == plan }

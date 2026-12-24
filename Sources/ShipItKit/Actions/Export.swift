@@ -115,6 +115,7 @@ public struct ExportAction: Action {
             signingStyle: context.config.automaticCodeSigning ? "automatic" : "manual"
         )
 
+        let snapshot = IPASnapshot(directory: outputDirectory, context: context)
         let outcome = try await mappingBuildFailures(
             { exitCode, log in
                 logger.error("Export failed with exit code \(exitCode)")
@@ -131,8 +132,13 @@ public struct ExportAction: Action {
                             : [])
             })
 
-        guard let ipaPath = outcome.artifacts(.ipa).first else {
-            throw ShipItError.archiveFailed(exitCode: 1, log: "No IPA found in export directory: \(outputDirectory)")
+        let ipaPath = try snapshot.producedIPA()
+        guard
+            outcome.artifacts(.ipa).contains(where: {
+                CrossPlatformArtifactPaths.absolute($0, relativeTo: CrossPlatformArtifactPaths.shellDirectory(context)) == ipaPath
+            })
+        else {
+            throw ShipItError.archiveFailed(exitCode: 1, log: "Export did not report the updated IPA.")
         }
         logger.info("Export succeeded: \(ipaPath)")
 

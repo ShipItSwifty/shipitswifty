@@ -117,7 +117,7 @@ public struct NextAction: Codable, Sendable, Hashable {
     /// Stable machine identifier for the action kind.
     ///
     /// Known values: `resolve_ambiguity`, `resolve_blocker`, `create_shipfile`,
-    /// `complete_config`, `run_workflow`.
+    /// `preview_workflow`.
     public let action: String
     /// The exact CLI command to run next, if applicable.
     public let command: String?
@@ -176,6 +176,7 @@ public struct AIReadiness: Codable, Sendable, Hashable {
 /// - `"2"` — `ambiguities` can hold a `platform` entry, resolved by rerunning with `--platform` (or setting
 ///   `platform:` in the Shipfile). The platform comes from `--platform`, the Shipfile, `SHIPIT_PLATFORM` and then
 ///   the project files, where it was previously taken from `--platform` or the project files only.
+/// - `"3"` — existing workflows require validation and recommend a preview before execution.
 public struct AISessionPayload: Codable, Sendable, Hashable {
     /// Contract version. Increment on breaking payload changes.
     public let version: String

@@ -33,7 +33,7 @@ struct FirebaseAppDistributionActionTests {
         let appID = try FirebaseAppID(Self.iosAppID)
 
         let error = await #expect(throws: ShipItError.self) {
-            _ = try await client.uploadRelease(appID: appID, fileName: "App.ipa", data: Data("ipa".utf8))
+            _ = try await client.uploadRelease(appID: appID, fileURL: URL(fileURLWithPath: "ExampleApp.ipa"))
         }
 
         guard case .apiError(let status, _)? = error else {
@@ -306,6 +306,44 @@ struct FirebaseAppDistributionActionTests {
             #expect(result.testingUri == "https://appdistribution.firebase.dev/i/testing")
             #expect(result.consoleUri == "https://console.firebase.google.com/release")
             #expect(result.groups == ["qa-testers"])
+        }
+    }
+
+    @Test("A dropped upload connection says the outcome is unknown and does not retry")
+    func droppedUpload() async throws {
+        try await withArtifact(named: "App.ipa") { directory, path in
+            let stub = try StubbedURLSession { _ in throw URLError(.networkConnectionLost) }
+            defer { stub.invalidate() }
+            let action = FirebaseAppDistributionAction(client: makeClient(session: stub.session))
+            let context = makeContext(workingDirectory: directory, platform: .ios)
+
+            let error = await #expect(throws: ShipItError.self) {
+                try await action.run(
+                    with: .init(appId: Self.iosAppID, artifactPath: path, groups: ["qa-testers"]), context: context)
+            }
+
+            #expect(error?.errorDescription?.contains("Check the console before uploading") == true)
+            #expect(stub.requests.count == 1)
+        }
+    }
+
+    @Test("A failure after the upload says not to upload again")
+    func failureAfterUpload() async throws {
+        try await withArtifact(named: "App.ipa") { directory, path in
+            let responses =
+                Array(successResponses(releaseName: "projects/1/apps/x/releases/r1").prefix(2))
+                + [.error(statusCode: 403, body: "denied")]
+            let stub = try makeQueuedSession(responses)
+            defer { stub.invalidate() }
+            let action = FirebaseAppDistributionAction(client: makeClient(session: stub.session))
+            let context = makeContext(workingDirectory: directory, platform: .ios)
+
+            let error = await #expect(throws: ShipItError.self) {
+                try await action.run(
+                    with: .init(appId: Self.iosAppID, artifactPath: path, groups: ["qa-testers"]), context: context)
+            }
+
+            #expect(error?.errorDescription?.contains("is already uploaded") == true)
         }
     }
 

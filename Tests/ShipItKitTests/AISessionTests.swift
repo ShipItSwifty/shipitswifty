@@ -9,7 +9,7 @@ struct AISessionTests {
 
     @Test("Contract version is stable string")
     func contractVersionIsStable() {
-        #expect(AISessionBuilder.contractVersion == "2")
+        #expect(AISessionBuilder.contractVersion == "3")
     }
 
     // MARK: - Fully-detected project
@@ -163,17 +163,11 @@ struct AISessionTests {
         #expect(payload.nextAction.command?.contains("generate") == true)
     }
 
-    @Test("Ready, existing shipfile, no missing => run_workflow with command")
-    func readyWithShipfileProducesRunWorkflowAction() {
-        let payload = AISessionBuilder().build(
-            goal: .local, inspection: localReadyInspection(), hasExistingShipfile: true)
-        // missing values will be empty for local goal with full detection
-        // next action depends on missing — if none, run_workflow
-        let action = payload.nextAction.action
-        #expect(action == "run_workflow" || action == "complete_config")
-        if action == "run_workflow" {
-            #expect(payload.nextAction.command?.contains("shipit run local") == true)
-        }
+    @Test("An unvalidated existing Shipfile cannot authorize execution")
+    func existingShipfileRequiresValidation() {
+        let payload = AISessionBuilder().build(goal: .local, inspection: localReadyInspection(), hasExistingShipfile: true)
+        #expect(payload.nextAction.action == "resolve_blocker")
+        #expect(!payload.readiness.isReady)
     }
 
     // MARK: - Signing risk
@@ -323,9 +317,10 @@ struct AISessionTests {
         let runPayload = AISessionBuilder().build(
             goal: .beta,
             inspection: fullInspection(),
-            hasExistingShipfile: true
+            hasExistingShipfile: true,
+            configuration: ResolvedConfig(workflows: ["beta": .init(steps: [.init(action: "build")])])
         )
-        #expect(runPayload.nextAction.command == "shipit run beta --ci --output json")
+        #expect(runPayload.nextAction.command == "shipit plan beta --ci --output json")
 
         let completePayload = AISessionBuilder().build(
             goal: .local,
@@ -355,7 +350,7 @@ struct AISessionTests {
 
         #expect(completePayload.agentPrompt.contains("shipit ai session --goal local --platform android"))
         #expect(completePayload.agentPrompt.contains("shipit generate --goal local --platform android"))
-        #expect(completePayload.agentPrompt.contains("shipit run local --platform android --ci --output json"))
+        #expect(completePayload.agentPrompt.contains("shipit plan local --platform android --ci --output json"))
         #expect(completePayload.agentPrompt.contains("shipit validate bundle --aab <path> --output json"))
     }
 

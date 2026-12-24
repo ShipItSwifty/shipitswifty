@@ -20,9 +20,8 @@ public enum SchemaValidator {
     }
 
     public static func expandEnvironmentVariables(in text: String, environment: [String: String]) -> String {
-        environment.reduce(into: text) { result, pair in
-            result = result.replacingOccurrences(of: "${\(pair.key)}", with: pair.value)
-        }
+        var undefined: Set<String> = []
+        return Environment(env: environment).expanding(text, undefined: &undefined)
     }
 
     public static func jsonValue(fromYAMLObject value: Any) throws -> JSONValue {

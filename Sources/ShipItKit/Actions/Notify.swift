@@ -115,10 +115,10 @@ public struct NotifyAction: Action {
 
         // Send custom webhook
         if let webhookUrl = options.webhookUrl {
-            logger.info("Sending webhook to \(webhookUrl)")
+            logger.info("Sending webhook notification")
             let payload = options.webhookPayload ?? .object(["message": .string("Notification from ShipItSwifty")])
             try await notifier.sendWebhook(payload: payload, to: webhookUrl)
-            destinations.append(webhookUrl)
+            destinations.append("webhook")
         }
 
         if destinations.isEmpty {

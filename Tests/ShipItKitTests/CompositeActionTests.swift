@@ -279,7 +279,7 @@ struct CompositeActionTests {
                 steps:
                   - action: export
                     options:
-                      method: "{{param.method}}"
+                      export_method: "{{param.method}}"
                       track: "{{param.missing}}"
             """
         let report = await ShipfileValidator().validate(
@@ -368,7 +368,7 @@ struct CompositeActionTests {
                   - action: archive
                   - action: export
                     options:
-                      method: "{{param.method}}"
+                      export_method: "{{param.method}}"
             """
         let report = await ShipfileValidator().validate(
             shipfileContents: yml,

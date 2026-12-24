@@ -13,13 +13,12 @@ public struct ProjectInspector: Sendable {
         self.shell = shell
     }
 
-    public func inspect() async throws -> ProjectInspection {
+    public func inspect(includeXcode: Bool = true) async throws -> ProjectInspection {
         let fileManager = FileManager.default
-        let containers = discoverXcodeContainers(fileManager: fileManager)
-        let testPlans = discoverTestPlans(fileManager: fileManager)
+        let (containers, testPlans, shipfiles) = inventory(fileManager: fileManager)
         let preferredContainer = preferredContainer(from: containers)
         #if os(macOS)
-        let schemes = try await inspectSchemes(in: preferredContainer)
+        let schemes = try await inspectSchemes(in: includeXcode ? preferredContainer : nil)
         #else
         let schemes: [ProjectInspection.SchemeSummary] = []
         #endif
@@ -39,7 +38,7 @@ public struct ProjectInspector: Sendable {
         } else if containers.isEmpty && detectedPlatform == .ios && detectedBuildSystem == nil && swiftPackage == nil {
             warnings.append("No .xcworkspace or .xcodeproj files were found under the selected path.")
         }
-        if !containers.isEmpty && schemes.isEmpty {
+        if includeXcode && !containers.isEmpty && schemes.isEmpty {
             warnings.append("No shared schemes were discovered for the preferred Xcode container.")
         }
         if containers.count > 1 {
@@ -66,9 +65,7 @@ public struct ProjectInspector: Sendable {
             schemes: schemes,
             testPlans: testPlans,
             suggestedAppConfig: suggestedAppConfig,
-            existingShipfiles: discoverFiles(
-                named: ["Shipfile.yml", "Shipfile.example.yml"], suffixes: ["yml", "yaml"],
-                matcher: { $0.lastPathComponent.hasPrefix("Shipfile") }, fileManager: fileManager),
+            existingShipfiles: shipfiles,
             fastlaneFiles: discoverKnownFiles(["fastlane/Fastfile", "fastlane/Appfile"], fileManager: fileManager),
             ciFiles: discoverKnownFiles([".github/workflows", "bitrise.yml", ".gitlab-ci.yml"], fileManager: fileManager),
             warnings: warnings,
@@ -150,52 +147,36 @@ public struct ProjectInspector: Sendable {
         }
     }
 
-    private func discoverXcodeContainers(fileManager: FileManager) -> [ProjectInspection.XcodeContainer] {
+    private func inventory(fileManager: FileManager) -> ([ProjectInspection.XcodeContainer], [String], [String]) {
         let enumerator = fileManager.enumerator(
-            at: URL(fileURLWithPath: rootPath), includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles])
+            at: URL(fileURLWithPath: rootPath), includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])
         var containers: [ProjectInspection.XcodeContainer] = []
-
-        while let url = enumerator?.nextObject() as? URL {
-            if shouldSkip(url: url) {
-                enumerator?.skipDescendants()
-                continue
-            }
-
-            if url.pathExtension == "xcworkspace" {
-                containers.append(.init(kind: "workspace", path: relativePath(for: url.path)))
-                enumerator?.skipDescendants()
-            } else if url.pathExtension == "xcodeproj" {
-                containers.append(.init(kind: "project", path: relativePath(for: url.path)))
-                enumerator?.skipDescendants()
-            }
-        }
-
-        return containers.sorted {
-            if $0.kind != $1.kind {
-                return $0.kind == "workspace"
-            }
-            return $0.path < $1.path
-        }
-    }
-
-    /// Finds test plans even when they live inside an `.xcodeproj` bundle.
-    /// `discoverXcodeContainers` deliberately skips those bundles after recording them,
-    /// so this is a separate pass.
-    private func discoverTestPlans(fileManager: FileManager) -> [String] {
-        let enumerator = fileManager.enumerator(
-            at: URL(fileURLWithPath: rootPath), includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles])
         var plans: [String] = []
-
+        var shipfiles: [String] = []
+        var containerDepth: Int?
         while let url = enumerator?.nextObject() as? URL {
             if shouldSkip(url: url) {
                 enumerator?.skipDescendants()
                 continue
             }
-            if url.pathExtension.lowercased() == "xctestplan" {
+            let depth = enumerator?.level ?? 0
+            if let previous = containerDepth, depth <= previous { containerDepth = nil }
+            switch url.pathExtension.lowercased() {
+            case "xcworkspace", "xcodeproj":
+                if containerDepth == nil {
+                    containerDepth = depth
+                    containers.append(
+                        .init(kind: url.pathExtension == "xcworkspace" ? "workspace" : "project", path: relativePath(for: url.path)))
+                }
+            case "xctestplan":
                 plans.append(relativePath(for: url.path))
+            case "yml", "yaml":
+                if url.lastPathComponent.hasPrefix("Shipfile") { shipfiles.append(relativePath(for: url.path)) }
+            default: break
             }
         }
-        return plans.sorted()
+        containers.sort { $0.kind == $1.kind ? $0.path < $1.path : $0.kind == "workspace" }
+        return (containers, plans.sorted(), shipfiles.sorted())
     }
 
     private func preferredContainer(from containers: [ProjectInspection.XcodeContainer]) -> ProjectInspection.XcodeContainer? {
@@ -221,7 +202,10 @@ public struct ProjectInspector: Sendable {
         let schemes = parseSchemes(from: output.stdout)
 
         return try await withThrowingTaskGroup(of: ProjectInspection.SchemeSummary.self) { group in
-            for scheme in schemes {
+            var summaries: [ProjectInspection.SchemeSummary] = []
+            for (index, scheme) in schemes.enumerated() {
+                try Task.checkCancellation()
+                if index >= 3, let completed = try await group.next() { summaries.append(completed) }
                 group.addTask {
                     let buildSettings = await buildSettings(for: scheme, in: container)
                     return ProjectInspection.SchemeSummary(
@@ -234,7 +218,6 @@ public struct ProjectInspector: Sendable {
                 }
             }
 
-            var summaries: [ProjectInspection.SchemeSummary] = []
             for try await summary in group {
                 summaries.append(summary)
             }
@@ -443,29 +426,6 @@ public struct ProjectInspector: Sendable {
         return String(contents[valueRange])
     }
 
-    private func discoverFiles(
-        named names: [String],
-        suffixes: [String],
-        matcher: (URL) -> Bool,
-        fileManager: FileManager
-    ) -> [String] {
-        let enumerator = fileManager.enumerator(
-            at: URL(fileURLWithPath: rootPath), includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles])
-        var matches: [String] = []
-
-        while let url = enumerator?.nextObject() as? URL {
-            if shouldSkip(url: url) {
-                enumerator?.skipDescendants()
-                continue
-            }
-            if names.contains(url.lastPathComponent) || suffixes.contains(url.pathExtension.lowercased()) && matcher(url) {
-                matches.append(relativePath(for: url.path))
-            }
-        }
-
-        return matches.sorted()
-    }
-
     private func relativePath(for absolutePath: String) -> String {
         let normalizedRootPath = URL(fileURLWithPath: rootPath).resolvingSymlinksInPath().standardizedFileURL.path
         let normalizedFilePath = URL(fileURLWithPath: absolutePath).resolvingSymlinksInPath().standardizedFileURL.path
@@ -478,7 +438,7 @@ public struct ProjectInspector: Sendable {
     }
 
     private func shouldSkip(url: URL) -> Bool {
-        let skippedNames: Set<String> = [".git", ".build", "DerivedData", "node_modules"]
+        let skippedNames: Set<String> = [".git", ".build", "DerivedData", "node_modules", "build", "Pods", "Carthage"]
         return skippedNames.contains(url.lastPathComponent)
     }
 

@@ -25,7 +25,7 @@ action's `Options` type, so an action change is incomplete until every surface b
 
 ## 2. Register and expose
 
-- Register it in `builtInActionDescriptors()` (`Sources/CLI/Commands/RunCommand.swift`) with
+- Register it in `builtInActionDescriptors()` (`Sources/ShipItKit/Actions/BuiltInActions.swift`) with
   `optionSchema: BuiltInSchemaCatalog.optionSchema(for: <Name>.name)` and, if it has cross-field
   rules, `validationRules:` (see `Sources/ShipItKit/Actions/ActionValidationRules.swift`).
   Unregistered actions are invisible to `shipit run` workflows and `shipit validate yml`.
@@ -39,6 +39,9 @@ action's `Options` type, so an action change is incomplete until every surface b
 | `Sources/ShipItKit/Introspection/BuiltInSchemaCatalog.swift` | The action's `actionSchemas()` entry and its `*Options()` helper — every option, with description, default, and example |
 | `Sources/ShipItKit/Introspection/AISessionBuilder.swift` | `buildAgentPrompt` / `buildNextAction` / `buildNextQuestion` if agents should use or configure it |
 | Generated workflows | `ShipfileSuggester` and `GenerateCommand` if `shipit generate` should emit it |
+| `python3 scripts/generate-action-contracts.py` | Run after adding an action or changing a `Result`. It rewrites `Introspection/ActionOutputs.swift` and `docs/action-results.md`; CI fails if they differ |
+| `Sources/ShipItKit/Introspection/ActionCapabilities.swift` | The action's possible effects and credential families; an unlisted action reports `unknown` |
+| `platformRestrictions` in `BuiltInActions.swift` | A single-platform action, matching its descriptor's `platforms` |
 | `docs/features.md` | Feature table row(s) |
 | `docs/configuration-reference.md` | Option table if it is Shipfile-configurable |
 | Website CLI reference (`ShipItSwifty/website`, `reference/cli-commands.mdx`) | New or renamed CLI surface |

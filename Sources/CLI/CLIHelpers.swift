@@ -232,12 +232,43 @@ func outputError(action: String, error: ShipItError, format: OutputFormat, color
     switch format {
     case .human:
         let formatter = HumanFormatter(colorMode: colorMode)
-        formatter.printError(error.errorDescription ?? error.localizedDescription)
+        formatter.printError(ArgumentRedactor().sanitize(error.errorDescription ?? error.localizedDescription))
         for suggestion in suggestions {
             formatter.print("  Hint: \(suggestion)")
         }
     case .json:
         JSONFormatter().printError(action: action, error: error, suggestions: suggestions)
+    }
+}
+
+/// Reports a failure that is not a `ShipItError`, such as a tool that failed inside an action. The command line
+/// is never printed, because it can hold credentials.
+func outputUnexpectedError(action: String, error: any Error, format: OutputFormat, colorMode: ColorMode = .auto) {
+    let description = ArgumentRedactor().describe(error)
+    switch format {
+    case .human:
+        HumanFormatter(colorMode: colorMode).printError(description)
+    case .json:
+        let envelope = ActionResultEnvelope(
+            action: action,
+            status: "failure",
+            payload: .object([
+                "code": .string(diagnosticCode(forUnexpected: error)),
+                "retryPolicy": .string("review_before_retry"),
+                "error": .string(description),
+                "exitCode": .int(1),
+                "suggestions": .array([]),
+            ]))
+        if let json = try? JSONReporter().encode(envelope) { print(json) }
+    }
+}
+
+func diagnosticCode(forUnexpected error: any Error) -> String {
+    switch error {
+    case is CancellationError, ShellError.canceled: return "CANCELLED"
+    case ShellError.timeout: return "COMMAND_TIMED_OUT"
+    case is ShellError: return "COMMAND_FAILED"
+    default: return "UNEXPECTED_ERROR"
     }
 }
 
@@ -271,6 +302,8 @@ func actionSchemaJSON(_ schema: ActionSchema) -> JSONValue {
         "name": .string(schema.name),
         "description": .string(schema.description),
         "options": .array(schema.options.map(schemaFieldJSON)),
+        "results": .object((ActionOutputs.fields[schema.name] ?? [:]).mapValues(JSONValue.string)),
+        "capabilities": ActionCapabilities(schema.name).json,
         "example": schema.example ?? .null,
     ])
 }
@@ -406,8 +439,8 @@ func aiReadinessJSON(_ readiness: AIReadiness) -> JSONValue {
     ])
 }
 
-func aiSessionPayloadJSON(_ payload: AISessionPayload) -> JSONValue {
-    .object([
+func aiSessionPayloadJSON(_ payload: AISessionPayload, compact: Bool = false) -> JSONValue {
+    var fields: [String: JSONValue] = [
         "version": .string(payload.version),
         "goal": .string(payload.goal),
         "appConfig": .array(payload.appConfig.map(inferredConfigEntryJSON)),
@@ -425,7 +458,12 @@ func aiSessionPayloadJSON(_ payload: AISessionPayload) -> JSONValue {
         "nextAction": nextActionJSON(payload.nextAction),
         "agentPrompt": .string(payload.agentPrompt),
         "nextQuestion": payload.nextQuestion.map(JSONValue.string) ?? .null,
-    ])
+    ]
+    if compact {
+        fields.removeValue(forKey: "agentPrompt")
+        fields.removeValue(forKey: "suggestedShipfile")
+    }
+    return .object(fields)
 }
 
 func validationReportJSON(_ report: ValidationReport) -> JSONValue {

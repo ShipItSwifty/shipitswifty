@@ -445,9 +445,10 @@ struct IntrospectionTests {
         #expect(suggestion.yaml.contains("infrastructure_retry"))
         #expect(!suggestion.yaml.contains("artifacts:"), "evidence is staged under the artifact root without a declaration")
         #expect(suggestion.missingValues.isEmpty)
-        let session = AISessionBuilder().build(goal: .local, inspection: inspection, hasExistingShipfile: true)
+        let config = ResolvedConfig(testWorkflow: "tests", workflows: ["tests": .init(steps: [.init(action: "swift-test")])])
+        let session = AISessionBuilder().build(goal: .local, inspection: inspection, hasExistingShipfile: true, configuration: config)
         #expect(session.readiness.isReady)
-        #expect(session.nextAction.command == "shipit test")
+        #expect(session.nextAction.command == "shipit plan tests --ci --output json")
         #expect(session.nextQuestion == nil)
     }
 
@@ -480,8 +481,9 @@ struct IntrospectionTests {
         #expect(suggestion.yaml.contains("scheme: UIThing-Package"))
         #expect(!suggestion.yaml.contains("swift-test"))
         #expect(suggestion.missingValues.isEmpty)
-        let session = AISessionBuilder().build(goal: .local, inspection: inspection, hasExistingShipfile: true)
-        #expect(session.nextAction.command == "shipit test")
+        let config = ResolvedConfig(testWorkflow: "tests", workflows: ["tests": .init(steps: [.init(action: "swift-test")])])
+        let session = AISessionBuilder().build(goal: .local, inspection: inspection, hasExistingShipfile: true, configuration: config)
+        #expect(session.nextAction.command == "shipit plan tests --ci --output json")
         #expect(session.agentPrompt.contains("cannot build"))
         #expect(session.agentPrompt.contains("UIThing-Package"))
         #expect(

@@ -238,8 +238,11 @@ public struct ActionContext: Sendable {
 
 ```swift
 public struct WorkflowStep: Codable, Sendable {
-    public let action: String       // registered action name
-    public let options: JSONValue?  // forwarded to the action's Options
+    public let artifacts: [ArtifactDeclaration]?
+    public let id: String?
+    public let action: String
+    public let options: JSONValue?
+    public let when: String?
 }
 
 public struct Workflow: Sendable {
@@ -311,7 +314,7 @@ COMMANDS:
   inspect       Inspect project facts for AI-assisted config generation
   suggest-config Generate a suggested Shipfile for local, beta, or release goals
   ai            AI-agent oriented command group
-    session       Stable, versioned JSON contract for AI agents (v2)
+    session       Stable, versioned JSON contract for AI agents (v3)
                     Returns: inferred config with confidence + provenance, secret descriptors,
                     ambiguity flags, readiness diagnosis, next action, agent prompt, next question
                     (the default subcommand: `shipit ai` == `shipit ai session`)
@@ -342,7 +345,10 @@ COMMANDS:
     validate archive   Validate .xcarchive / .ipa bundle readiness (iOS only)
     validate bundle    Validate .aab / .apk bundle readiness via bundletool (Android only)
     validate all       Run all applicable stages
-  run <workflow>    Execute a named workflow from Shipfile.yml
+  capabilities      List the actions on this host, their possible effects, credential families and result fields
+  plan <workflow>   Validate a workflow and preview its steps without running them (same as run --dry-run)
+  run <workflow>    Execute a named workflow from Shipfile.yml (--output also accepts ndjson)
+  runs              Local run history: list | show <id> | resume <id> --workflow <name>
   coverage      Read and summarize native code coverage artifacts (iOS: xcresult, Android: JaCoCo)
   test-results  Inspect and export saved test results across supported runners
   ci            Export CI jobs and report test results to CI
@@ -354,7 +360,7 @@ COMMANDS:
 
 GLOBAL OPTIONS:
   --shipfile <path>     Path to Shipfile.yml (default: ./Shipfile.yml, required for config-backed commands)
-  --output <format>     human | json (default: human)
+  --output <format>     human | json (default: human); `run` also accepts ndjson
   --color <mode>        auto | always | never (default: auto, human output only)
   --no-color            Disable color in human output
   --verbose             Debug logging
@@ -433,13 +439,15 @@ swift run shipit validate all --output json
 # Non-interactive generation (agents/CI)
 swift run shipit generate --goal beta --non-interactive
 
-# Simulate a workflow without executing it (returns structured JSON)
-swift run shipit run beta --dry-run --output json
+# Validate and preview a workflow without executing it
+swift run shipit plan beta --output json
 ```
 
-#### `ai session` JSON contract (v2)
+#### `ai session` JSON contract (v3)
 
-Version 2 can report `platform` in `ambiguities` (`options: ["ios", "android"]`) when the project targets both
+Version 3 validates existing Shipfiles before recommending `shipit plan`. The compact response omits `agentPrompt` and `suggestedShipfile`. A successful preview does not authenticate to stores.
+
+The session can report `platform` in `ambiguities` (`options: ["ios", "android"]`) when the project targets both
 platforms or cannot be identified. The rest of that payload assumes `appConfig` and the Shipfile for one of them, so
 rerun with `--platform`. The platform is taken from `--platform`, the Shipfile, `SHIPIT_PLATFORM`, then
 [detection](configuration-reference.md#platform-detection).
@@ -449,7 +457,7 @@ rerun with `--platform`. The platform is taken from `--platform`, the Shipfile, 
   "action": "ai session",
   "status": "success | failure",
   "payload": {
-    "version": "2",
+    "version": "3",
     "goal": "local",
     "appConfig": [
       {
@@ -483,7 +491,7 @@ rerun with `--platform`. The platform is taken from `--platform`, the Shipfile, 
       "unblockSteps": []
     },
     "nextAction": {
-      "action": "resolve_blocker | resolve_ambiguity | create_shipfile | complete_config | run_workflow",
+      "action": "resolve_blocker | resolve_ambiguity | create_shipfile | complete_config | preview_workflow",
       "command": "shipit generate --goal local",
       "reason": "No Shipfile.yml exists. Generate a starter config..."
     },
@@ -497,25 +505,63 @@ rerun with `--platform`. The platform is taken from `--platform`, the Shipfile, 
 
 Exit code `2` when `isReady: false`. Check this to gate further steps.
 
-#### `run --dry-run --output json` contract
+#### `plan --output json` contract
+
+`shipit plan <workflow>` and `shipit run <workflow> --dry-run` produce the same payload; `action` is `plan` or `run`.
+Supplied options are replaced with `[REDACTED]`. `sources` names where selected settings came from: `cli`, `shipfile`,
+`environment`, `detected`, `workflow`, `default` or `unset`. The `platform` entry instead reads `--platform`, `Shipfile`,
+`SHIPIT_PLATFORM`, `detected Gradle project`, `detected Xcode project` or `default`. `env --output json` and
+`doctor --output json` carry the same map, without workflow overrides.
 
 ```json
 {
-  "action": "run",
+  "action": "plan",
   "status": "dry_run",
   "payload": {
     "workflow": "beta",
     "mode": "dry_run",
-    "stepCount": 4,
+    "stepCount": 1,
+    "sources": { "platform": "Shipfile", "build.configuration": "default" },
     "steps": [
-      { "index": 1, "action": "version", "options": { "bump": "build" } },
-      { "index": 2, "action": "test", "options": { "retry_on_failure": true } },
-      { "index": 3, "action": "archive", "options": null },
-      { "index": 4, "action": "export", "options": null }
+      {
+        "index": 1,
+        "action": "archive",
+        "id": null,
+        "options": null,
+        "when": null,
+        "capabilities": {
+          "possibleEffects": ["developer_portal_write", "filesystem", "network", "process", "signing"],
+          "credentialFamilies": ["app_store_connect"],
+          "reviewBeforeExecution": true
+        }
+      }
     ]
   }
 }
 ```
+
+`shipit capabilities --output json` returns `payload.version` (1), `payload.sessionVersion` and `payload.actions`, each
+with `name`, `platforms`, `capabilities` (as above) and `results` (field name to Swift type name). `possibleEffects`
+covers every configuration of an action: `arbitrary_command`, `developer_portal_write`, `device`, `distribution`,
+`external_write`, `filesystem`, `git_write`, `keychain`, `network`, `process`, `signing`, `store_write` or `unknown`.
+Credential families are `app_store_connect`, `google_auth`, `google_play` and `signing`.
+
+#### `run --output ndjson` events
+
+One JSON object per line on stdout; logs go to stderr. `--events` is the same switch. It cannot be combined with
+`--dry-run`, and `runs resume` and `test` do not stream.
+
+| `event` | Fields |
+|---|---|
+| `workflow_started` | `runID`, `workflow` |
+| `step_started` | `runID`, `workflow`, `index` (one-based), `action` |
+| `step_finished` | the `step_started` fields, `status` (`success`, `failure`, `skipped`, `cancelled`), `result` when the action returned a payload, `message` when the step threw |
+| `workflow_finished` | `runID`, `workflow`, `status` (`success`, `failure`, `cancelled`) |
+| `error` | `code`, `exitCode`, `retryPolicy`, `message` (no `runID`) |
+
+`result` and `message` have secrets masked. With `continue_on_failure`, a failed step's `result` is `{"error": …}` and the
+command exits 1 without an `error` event. Arguments that cannot be parsed produce only
+`{"event":"error","code":"INVALID_CONFIGURATION"}` and exit 2.
 
 ---
 
@@ -760,3 +806,33 @@ stages outputs after success/failure and records manifests before propagating er
 checks can opt into continuation while preserving a failed final status. `CIProvider` translates
 these workflow contracts into provider jobs; `GitHubActionsProvider` is built in, while consumers may
 statically register additional providers with `CIProviderRegistry`.
+
+## Planning and execution contracts
+
+`WorkflowPlan` validates a named workflow with the available action descriptors. The CLI shares that plan between previews, execution and recovery. The capabilities payload has its own version (1). The results dictionary (`ActionOutputs`) uses encoded field names and Swift type names. Regenerate it and the [result reference](action-results.md) with `python3 scripts/generate-action-contracts.py` after changing an action result. CI checks both outputs. `ActionCapabilities` is maintained by hand; an action it does not name reports `unknown`.
+
+Each run through `shipit run`, `shipit runs resume` or a `shipit test` workflow writes `build/workflow-artifacts/<UUID>/run.json` under the current directory. A run still marked `running` whose process is gone reads as `interrupted`. See [events and recovery](features.md#inspecting-and-recovering-workflows).
+
+## Diagnostic codes and retry policy
+
+With `--output json`, a failed command reports `payload.code`, `payload.retryPolicy`, `payload.error`, `payload.exitCode` and `payload.suggestions`. A workflow that finishes with failed steps under `continue_on_failure` reports step statuses instead.
+
+| `code` | Exit | `retryPolicy` |
+|---|---|---|
+| `BUILD_FAILED` | 10 | `fix_then_retry` |
+| `TEST_FAILED` | 11 | `fix_then_retry` |
+| `ARCHIVE_FAILED` | 12 | `fix_then_retry` |
+| `LINT_FAILED` | 13 | `fix_then_retry` |
+| `SIGNING_RESOURCE_NOT_FOUND`, `KEYCHAIN_ERROR` | 20 | `fix_then_retry` |
+| `JWT_GENERATION_FAILED` | 30 | `fix_then_retry` |
+| `API_ERROR`, `API_DECODING_FAILED`, `UPLOAD_FAILED` | 30 | `verify_remote_state_first` |
+| `SCREENSHOT_CAPTURE_FAILED` | 40 | `fix_then_retry` |
+| `PRECHECK_FAILED`, `VALIDATE_ARCHIVE_FAILED` | 50 | `fix_then_retry` |
+| `INVALID_CONFIGURATION`, `UNFINISHED_PLAY_RELEASE`, `DUPLICATE_ACTION`, `MISSING_TOOL` | 2 | `fix_then_retry` |
+| `COMMAND_FAILED`, `COMMAND_TIMED_OUT`, `CANCELLED`, `UNEXPECTED_ERROR` | 1 | `review_before_retry` |
+
+- `fix_then_retry`: fix the cause and run again.
+- `verify_remote_state_first`: a remote service may already have applied the change. Check it before retrying.
+- `review_before_retry`: the failure is unclassified. Review external state first.
+
+The policy describes the operation that failed. Earlier workflow steps, or earlier parts of one operation (a metadata sync before a failed submission), may already have published; read the error message.

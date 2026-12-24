@@ -144,10 +144,10 @@ public enum AISkillsCatalog {
             3. Generate one Shipfile per platform: `shipit generate --goal local --platform android
                --non-interactive`, move `Shipfile.yml` to `Shipfile.android.yml`, then repeat with
                `--platform ios` for `Shipfile.ios.yml`. Each run targets one platform.
-            4. Check it: `shipit validate yml --shipfile Shipfile.android.yml`. On macOS, also run
+            4. Check it: `shipit validate yml --shipfile Shipfile.android.yml`, then
                `shipit doctor --shipfile Shipfile.android.yml`.
-            5. Preview, then run: `shipit run local --shipfile Shipfile.android.yml --dry-run`, then the
-               same without `--dry-run`. It runs `flutter analyze`, `flutter test` and a release build.
+            5. Preview, then run: `shipit plan local --shipfile Shipfile.android.yml`, then
+               `shipit run local --shipfile Shipfile.android.yml`. It runs `flutter analyze`, `flutter test` and a release build.
             6. The version comes from `version: X.Y.Z+B` in `pubspec.yaml`
                (`versioning.source: pubspec`). Do not version the native projects directly.
             7. Release signing and uploads need the user's credentials. Stop and report before any
@@ -228,7 +228,7 @@ public enum AISkillsCatalog {
             3. Move `Fastfile` secrets (API keys, keystore passwords) to the documented
                `${ENV_VAR}` names — do not hardcode them into `Shipfile.yml`.
             4. Validate before deleting the Fastfile: `shipit validate yml`, then
-               `shipit run <workflow> --dry-run --output json` to compare the resolved step
+               `shipit plan <workflow> --output json` to compare the resolved step
                list against what the old lane did.
 
             Full detail: docs/walkthrough.md, ShipItKit.docc "MigratingFromFastlane"

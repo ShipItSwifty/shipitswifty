@@ -15,7 +15,7 @@ struct GitArgvTests {
         let storage = TestValueBox<[[String]]>([])
         let executor = MockExecutor { command, _ in
             storage.withValue { $0.append([command.executableName] + command.arguments) }
-            if let first = command.arguments.first, failing.contains(first) {
+            if command.arguments.contains(where: failing.contains) {
                 throw ShellError.exitFailure(
                     command: command.description, output: ShellOutput(stdout: "", stderr: "failed", exitCode: 128))
             }
@@ -79,7 +79,7 @@ struct GitArgvTests {
     @Test("Certificate repository setup clones, then stages, commits and sets the upstream")
     func certVaultInitialize() async throws {
         let url = "git@example.test:team/certs.git"
-        let (executor, commands) = makeExecutor(failing: ["clone"])
+        let (executor, commands) = makeExecutor()
         try await CertVault(gitUrl: url).initialize(context: .mock(executor: executor))
 
         let issued = commands()
@@ -87,11 +87,31 @@ struct GitArgvTests {
         #expect(
             issued == [
                 ["git", "clone", url, directory],
-                ["git", "init", directory],
                 ["git", "-C", directory, "add", "-A"],
                 ["git", "-C", directory, "commit", "-m", "chore: initialize ShipItSwifty certificate repository"],
-                ["git", "-C", directory, "push", "-u", "origin", "main"],
+                ["git", "-C", directory, "push", "-u", "origin", "HEAD"],
             ])
+    }
+
+    @Test("Certificate initialization stops at the failed Git operation", arguments: ["clone", "add", "commit", "push"])
+    func initializationFailure(operation: String) async {
+        let (executor, commands) = makeExecutor(failing: [operation])
+        await #expect(throws: ShipItError.self) {
+            try await CertVault(gitUrl: "git@example.test:team/certs.git").initialize(context: .mock(executor: executor))
+        }
+        #expect(commands().last?.contains(operation) == true)
+    }
+
+    @Test("Certificate sync without a remote fails before running Git")
+    func missingRemote() async {
+        let (executor, commands) = makeExecutor()
+        await #expect {
+            _ = try await SignAction().run(with: .init(operation: .sync), context: .mock(executor: executor))
+        } throws: { error in
+            guard case ShipItError.invalidConfiguration(let reason) = error else { return false }
+            return reason.contains("git_url")
+        }
+        #expect(commands().isEmpty)
     }
 
     @Test("Certificate sync makes a shallow clone")

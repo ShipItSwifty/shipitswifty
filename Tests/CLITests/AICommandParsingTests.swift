@@ -199,16 +199,44 @@ struct AICommandParsingTests {
         let commands = skill.content.split(separator: "`").map { $0.split(whereSeparator: \.isWhitespace).map(String.init) }
             .filter { $0.first == "shipit" && $0.count > 1 }
 
-        #expect(commands.count == 4)
-        #if os(macOS)
-        let parseable = commands
-        #else
-        // `doctor` is macOS-only, so only the cross-platform commands parse on Linux.
-        let parseable = commands.filter { $0[1] != "doctor" }
-        #endif
-        for command in parseable {
+        #expect(commands.count == 5)
+        for command in commands {
             _ = try ShipItCLI.parseAsRoot(Array(command.dropFirst()))
         }
+    }
+
+    @Test(
+        "Invalid and missing workflows never produce an execution recommendation",
+        arguments: [
+            "workflows: [", "workflows: {other: [{action: notify}]}", "workflows: {local: [{action: nonexistent}]}",
+            "workflows: {local: [{action: notify, when: '{{version_chagned}}'}]}",
+        ])
+    func blockedSession(yaml: String) async throws {
+        let scratch = try TemporaryDirectory()
+        defer { try? scratch.remove() }
+        try yaml.write(to: scratch.url.appendingPathComponent("Shipfile.yml"), atomically: true, encoding: .utf8)
+        let payload = try await buildAISessionPayload(
+            goal: .local, path: scratch.url.path, options: try AISessionOptions.parse(["--platform", "android"]))
+        #expect(!payload.readiness.isReady)
+        #expect(payload.nextAction.action == "resolve_blocker")
+        #expect(payload.nextAction.command?.contains("validate yml") == true)
+    }
+
+    @Test("A valid workflow previews the selected Shipfile and compact JSON omits long text")
+    func previewSession() async throws {
+        let scratch = try TemporaryDirectory()
+        defer { try? scratch.remove() }
+        let file = scratch.url.appendingPathComponent("Example config.yml")
+        try "workflows: {local: [{action: notify}]}".write(to: file, atomically: true, encoding: .utf8)
+        let payload = try await buildAISessionPayload(
+            goal: .local, path: scratch.url.path, options: try AISessionOptions.parse(["--platform", "android", "--shipfile", file.path]))
+        #expect(payload.readiness.isReady)
+        let command = try #require(payload.nextAction.command)
+        #expect(command.contains(file.path))
+        #expect(command.contains("shipit plan local "))
+        let fields = try #require(aiSessionPayloadJSON(payload, compact: true).objectValue)
+        #expect(fields["agentPrompt"] == nil)
+        #expect(fields["suggestedShipfile"] == nil)
     }
 
     @Test("An AI session takes the platform from the Shipfile")

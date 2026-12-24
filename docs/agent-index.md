@@ -154,3 +154,5 @@ How ShipIt resolves build systems and versioning, and what agents should suggest
   `service_account_email`, `permissions: { id-token: write }`, `roles/iam.workloadIdentityUser` on the service account).
   Otherwise `service_account_path`, `FIREBASE_SERVICE_ACCOUNT_JSON` or `GOOGLE_APPLICATION_CREDENTIALS`. Never inline key JSON in a Shipfile.
 - When test workflow behavior or options change, update `AISessionBuilder` and the `generate` questionnaire/templates together.
+
+For workflow inputs from prior steps, see [passing results between steps](configuration-reference.md#passing-results-between-steps). For machine output, side effects and retry decisions, see [inspecting and recovering workflows](features.md#inspecting-and-recovering-workflows). After changing result fields run `python3 scripts/generate-action-contracts.py` and check the generated reference against the encoded payload.

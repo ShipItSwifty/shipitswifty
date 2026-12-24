@@ -37,14 +37,18 @@ struct GoldenArgvAppleToolingTests {
         let config = ResolvedConfig(appScheme: "Runner", platform: .ios, iosBuildSystem: .flutter)
 
         let plain = GoldenArgvRecorder { _ in Self.success }
-        _ = try await ArchiveAction().run(
-            with: .init(), context: makeTestActionContext(executor: plain.executor, config: config, platform: .ios))
+        await #expect(throws: ShipItError.self) {
+            _ = try await ArchiveAction().run(
+                with: .init(), context: makeTestActionContext(executor: plain.executor, config: config, platform: .ios))
+        }
         #expect(plain.commands == [["flutter", "build", "ipa", "--release"]])
 
         let flavor = GoldenArgvRecorder { _ in Self.success }
-        _ = try await ArchiveAction().run(
-            with: .init(flavor: "free"),
-            context: makeTestActionContext(executor: flavor.executor, config: config, platform: .ios))
+        await #expect(throws: ShipItError.self) {
+            _ = try await ArchiveAction().run(
+                with: .init(flavor: "free"),
+                context: makeTestActionContext(executor: flavor.executor, config: config, platform: .ios))
+        }
         #expect(flavor.commands == [["flutter", "build", "ipa", "--release", "--flavor", "free"]])
     }
 
@@ -91,6 +95,7 @@ struct GoldenArgvAppleToolingTests {
             recorder.commands == [
                 ["security", "create-keychain", "-p", "example-keychain-password", "--", "example.keychain"],
                 ["security", "set-keychain-settings", "-l", "-u", "-t", "21600", "--", "example.keychain"],
+                ["security", "list-keychains", "-d", "user"],
                 ["security", "list-keychains", "-d", "user", "-s", "--", "example.keychain", "login.keychain-db"],
                 ["security", "unlock-keychain", "-p", "example-keychain-password", "--", "example.keychain"],
             ])
@@ -102,7 +107,7 @@ struct GoldenArgvAppleToolingTests {
 
         try await KeychainHelper().installCertificate(
             p12Path: "/tmp/example.p12", password: "example-p12-password", keychainName: "example.keychain",
-            context: .mock(executor: recorder.executor))
+            keychainPassword: "example-keychain-password", context: .mock(executor: recorder.executor))
 
         #expect(
             recorder.commands == [
@@ -111,7 +116,7 @@ struct GoldenArgvAppleToolingTests {
                     "-T", "/usr/bin/codesign", "-T", "/usr/bin/security",
                 ],
                 [
-                    "security", "set-key-partition-list", "-S", "apple-tool:,apple:", "-k", "example-p12-password", "-s",
+                    "security", "set-key-partition-list", "-S", "apple-tool:,apple:", "-k", "example-keychain-password", "-s",
                     "--", "example.keychain",
                 ],
             ])
@@ -126,6 +131,7 @@ struct GoldenArgvAppleToolingTests {
         #expect(
             recorder.commands == [
                 ["security", "delete-keychain", "--", "shipit-ci.keychain"],
+                ["security", "list-keychains", "-d", "user"],
                 ["security", "list-keychains", "-d", "user", "-s", "--", "login.keychain-db"],
             ])
     }

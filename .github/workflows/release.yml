@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: Version to publish (existing tags are rebuilt; new versions use the selected ref)
+        description: Unpublished version to build from its tag or the selected ref
         required: true
         type: string
 
@@ -90,6 +90,11 @@ jobs:
       - name: Test
         run: swift test --skip IntegrationTests
 
+      - name: Verify workflow and signing previews
+        run: |
+          swift build --product shipit
+          swift test --skip-build --filter 'WorkflowPreviewTests|SigningTests'
+
       - name: Build arm64
         run: |
           swift build \
@@ -112,6 +117,7 @@ jobs:
             .build/arm64-apple-macosx/release/shipit \
             .build/x86_64-apple-macosx/release/shipit
           lipo -info shipit
+          lipo shipit -verify_arch arm64 x86_64
 
       - name: Smoke test stamped binary
         run: |
@@ -123,6 +129,15 @@ jobs:
           VERSION="${RELEASE_VERSION}"
           tar -czf "shipit-${VERSION}-macos-universal.tar.gz" shipit
           echo "TARBALL=shipit-${VERSION}-macos-universal.tar.gz" >> "$GITHUB_ENV"
+
+      - name: Verify packaged CLI and action schema
+        run: |
+          directory=$(mktemp -d)
+          tar -xzf "$TARBALL" -C "$directory" shipit
+          test "$("$directory/shipit" --version)" = "$RELEASE_VERSION"
+          "$directory/shipit" schema --action archive --output json > "$directory/schema.json"
+          "$directory/shipit" validate yml --shipfile Shipfile.example.yml --output json
+          "$directory/shipit" capabilities --output json > "$directory/capabilities.json"
 
       - name: Upload artifact
         uses: actions/upload-artifact@v7
@@ -165,6 +180,9 @@ jobs:
           restore-keys: |
             linux-spm-
 
+      - name: Test Linux library and CLI
+        run: swift test --skip IntegrationTests
+
       - name: Build static binary
         run: |
           swift build \
@@ -183,6 +201,15 @@ jobs:
           cp .build/release/shipit shipit
           tar -czf "shipit-${VERSION}-linux-static.tar.gz" shipit
           echo "TARBALL=shipit-${VERSION}-linux-static.tar.gz" >> "$GITHUB_ENV"
+
+      - name: Verify packaged CLI and action schema
+        run: |
+          directory=$(mktemp -d)
+          tar -xzf "$TARBALL" -C "$directory" shipit
+          test "$("$directory/shipit" --version)" = "$RELEASE_VERSION"
+          "$directory/shipit" schema --action archive --output json > "$directory/schema.json"
+          "$directory/shipit" validate yml --shipfile Shipfile.example.yml --output json
+          "$directory/shipit" capabilities --output json > "$directory/capabilities.json"
 
       - name: Upload artifact
         uses: actions/upload-artifact@v7
@@ -208,6 +235,17 @@ jobs:
           persist-credentials: false
           ref: ${{ needs.prepare.outputs.commit }}
 
+      - name: Refuse to replace release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tags=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].tag_name')
+          if grep -Fxq "$RELEASE_VERSION" <<< "$tags"; then
+            echo "::error::A release already exists for $RELEASE_VERSION. Choose a new version."
+            exit 1
+          fi
+
       - name: Download macOS artifact
         uses: actions/download-artifact@v8
         with:
@@ -222,6 +260,7 @@ jobs:
         run: |
           sha256sum shipit-*-macos-universal.tar.gz shipit-*-linux-static.tar.gz \
             > "shipit-${RELEASE_VERSION}-checksums.txt"
+          sha256sum --check --strict "shipit-${RELEASE_VERSION}-checksums.txt"
 
       - name: Attest release archives
         uses: actions/attest@v4

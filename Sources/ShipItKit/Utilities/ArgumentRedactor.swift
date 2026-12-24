@@ -1,4 +1,6 @@
 import Foundation
+import MobileCore
+import SwiftyShell
 
 /// Masks secret values in a recorded copy of a command's arguments.
 ///
@@ -28,11 +30,13 @@ public struct ArgumentRedactor: Sendable {
 
     /// Collects the secret values a resolved configuration holds.
     public init(config: ResolvedConfig) {
+        let keys = [config.ascPrivateKeyData, config.googlePlayServiceAccountData]
+            .compactMap { $0.flatMap { String(data: $0, encoding: .utf8) } }
         self.init(
             secrets: [
                 config.codeSigningP12Password, config.vaultPassword, config.androidKeystorePassword,
                 config.androidKeyPassword, config.slackWebhookUrl,
-            ].compactMap { $0 })
+            ].compactMap { $0 } + keys)
     }
 
     /// Returns `arguments` with sensitive values replaced, preserving count and order.
@@ -59,6 +63,60 @@ public struct ArgumentRedactor: Sendable {
         return result
     }
 
+    /// Masks everything ``sanitize(_:)`` does and every remaining URL.
+    public func message(_ text: String) -> String {
+        let masked = sanitize(text)
+        return masked.replacingOccurrences(of: #"https?://[^\s"']+"#, with: Self.placeholder, options: .regularExpression)
+    }
+
+    /// Masks known secrets, URL credentials, webhook URLs, private keys, bearer tokens and `name=value` pairs with a
+    /// sensitive name. Other URLs are kept so that an error still says what failed.
+    public func sanitize(_ text: String) -> String {
+        var masked = Self.redactURLUserInfo(redactKnownSecrets(text))
+        for (pattern, template) in Self.textPatterns {
+            masked = masked.replacingOccurrences(of: pattern, with: template, options: [.regularExpression, .caseInsensitive])
+        }
+        return masked
+    }
+
+    /// `value` with ``sanitize(_:)`` applied to every string in it.
+    public func sanitize(_ value: JSONValue) -> JSONValue {
+        switch value {
+        case .string(let text): return .string(sanitize(text))
+        case .array(let items): return .array(items.map { sanitize($0) })
+        case .object(let fields): return .object(fields.mapValues { sanitize($0) })
+        default: return value
+        }
+    }
+
+    /// A description of `error` that is safe to print or store. A shell failure names the tool and how it ended,
+    /// never the command line.
+    public func describe(_ error: any Error) -> String {
+        guard let shellError = error as? ShellError else { return sanitize(error.localizedDescription) }
+        switch shellError {
+        case .exitFailure(let command, let output):
+            return "\(Self.tool(command.description)) exited with status \(output.exitCode)"
+        case .timeout(let command, let duration, _):
+            return "\(Self.tool(command.description)) timed out after \(duration)"
+        case .canceled(let command, _):
+            return "\(Self.tool(command.description)) was canceled"
+        default:
+            return "A shell command could not be run"
+        }
+    }
+
+    private static func tool(_ commandLine: String) -> String {
+        let first = commandLine.split(separator: " ").first.map(String.init) ?? "command"
+        return (first as NSString).lastPathComponent
+    }
+
+    private static let textPatterns = [
+        (#"-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(-----END [A-Z ]*PRIVATE KEY-----|$)"#, placeholder),
+        (#"https://(hooks\.slack\.com|discord(app)?\.com/api/webhooks|[a-z0-9.-]*webhook\.office\.com)[^\s"']*"#, placeholder),
+        (#"(bearer\s+)[a-z0-9._~+/=-]{8,}"#, "$1\(placeholder)"),
+        (#"((password|passwd|secret|token|apikey|api[_-]key|private[_-]?key|credential)[a-z0-9_.-]*=)[^\s"'&]+"#, "$1\(placeholder)"),
+    ]
+
     private func redactKnownSecrets(_ argument: String) -> String {
         secrets.reduce(argument) { $0.replacingOccurrences(of: $1, with: Self.placeholder) }
     }
@@ -77,8 +135,9 @@ public struct ArgumentRedactor: Sendable {
     }
 
     private static func redactURLUserInfo(_ argument: String) -> String {
+        // `user:password@` in any URL, and a bare `token@` in a web URL.
         guard argument.contains("://"),
-            let expression = try? NSRegularExpression(pattern: "(://)[^/\\s@]*:[^/\\s@]*@")
+            let expression = try? NSRegularExpression(pattern: "(://)[^/\\s@]*:[^/\\s@]*@|(?<=https://)[^/\\s@]+@|(?<=http://)[^/\\s@]+@")
         else { return argument }
         let range = NSRange(argument.startIndex..., in: argument)
         return expression.stringByReplacingMatches(in: argument, range: range, withTemplate: "$1")

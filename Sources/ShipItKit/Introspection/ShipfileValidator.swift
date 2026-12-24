@@ -9,7 +9,9 @@ public struct ShipfileValidator: Sendable {
         self.environment = environment
     }
 
-    public func validate(shipfilePath: String, actionDescriptors: [ActionDescriptor]) async -> ValidationReport {
+    public func validate(
+        shipfilePath: String, actionDescriptors: [ActionDescriptor], cliOptions: CLIOptions = .init()
+    ) async -> ValidationReport {
         let absolutePath = URL(fileURLWithPath: shipfilePath).path
 
         guard FileManager.default.fileExists(atPath: absolutePath) else {
@@ -29,13 +31,15 @@ public struct ShipfileValidator: Sendable {
             )
         }
 
-        return await validate(shipfileContents: contents, shipfilePath: absolutePath, actionDescriptors: actionDescriptors)
+        return await validate(
+            shipfileContents: contents, shipfilePath: absolutePath, actionDescriptors: actionDescriptors, cliOptions: cliOptions)
     }
 
     /// Validates Shipfile text. The directory of `shipfilePath` is where the project is looked for, as it is when the
     /// workflows run; a placeholder such as the default stands for the current directory.
     public func validate(
-        shipfileContents: String, shipfilePath: String = "<generated>", actionDescriptors: [ActionDescriptor]
+        shipfileContents: String, shipfilePath: String = "<generated>", actionDescriptors: [ActionDescriptor],
+        cliOptions: CLIOptions = .init()
     ) async -> ValidationReport {
         var issues: [ValidationIssue] = []
         let normalizedPath = shipfilePath
@@ -51,7 +55,7 @@ public struct ShipfileValidator: Sendable {
             )
         }
 
-        let resolvedConfig = await resolvedConfig(from: shipfileContents, shipfilePath: shipfilePath)
+        let resolvedConfig = await resolvedConfig(from: shipfileContents, shipfilePath: shipfilePath, cliOptions: cliOptions)
         switch resolvedConfig {
         case .failure(let error):
             issues.append(.init(severity: .error, path: "$", message: "Failed to resolve config: \(error.localizedDescription)"))
@@ -62,22 +66,45 @@ public struct ShipfileValidator: Sendable {
         }
     }
 
-    private func resolvedConfig(from shipfileContents: String, shipfilePath: String) async -> Result<ResolvedConfig, Error> {
+    public func validatedConfiguration(shipfilePath: String, cliOptions: CLIOptions) async throws -> ResolvedConfig {
+        guard let contents = try? String(contentsOfFile: shipfilePath, encoding: .utf8) else {
+            throw ShipItError.invalidConfiguration(reason: "Cannot read Shipfile at \(shipfilePath).")
+        }
+        guard let document = try? SchemaValidator.jsonValue(fromYAML: contents, environment: environment) else {
+            throw ShipItError.invalidConfiguration(reason: "Cannot parse Shipfile YAML.")
+        }
+        let fields = SchemaValidator.validate(value: document, against: BuiltInSchemaCatalog.shipfileFields())
+        if let error = fields.first(where: { $0.severity == .error }) {
+            throw ShipItError.invalidConfiguration(reason: "Invalid Shipfile field at \(error.path).")
+        }
+        let resolver = ConfigResolver(environment: Environment(env: environment))
+        return try await resolver.resolve(shipfileContents: contents, shipfilePath: shipfilePath, cliOptions: cliOptions)
+    }
+
+    private func resolvedConfig(
+        from shipfileContents: String, shipfilePath: String, cliOptions: CLIOptions
+    ) async -> Result<ResolvedConfig, Error> {
         do {
             let resolver = ConfigResolver(environment: Environment(env: environment))
-            return .success(try await resolver.resolve(shipfileContents: shipfileContents, shipfilePath: shipfilePath))
+            return .success(
+                try await resolver.resolve(shipfileContents: shipfileContents, shipfilePath: shipfilePath, cliOptions: cliOptions))
         } catch {
             return .failure(error)
         }
     }
 
-    private func validationIssues(for resolvedConfig: ResolvedConfig, actionDescriptors: [ActionDescriptor]) -> [ValidationIssue] {
+    public func validationIssues(
+        for resolvedConfig: ResolvedConfig, actionDescriptors: [ActionDescriptor], workflow: String? = nil
+    ) -> [ValidationIssue] {
         var issues: [ValidationIssue] = []
 
         if let workflow = resolvedConfig.testWorkflow, resolvedConfig.workflows[workflow] == nil {
             issues.append(.init(severity: .error, path: "$.test_workflow", message: "Unknown workflow '\(workflow)'."))
         }
         let builtInNames = Set(actionDescriptors.map(\.name))
+        guard builtInNames.count == actionDescriptors.count else {
+            return [.init(severity: .error, path: "$", message: "Duplicate action descriptors.")]
+        }
         var descriptorsByName = Dictionary(uniqueKeysWithValues: actionDescriptors.map { ($0.name, $0) })
 
         // Validate custom actions themselves, then inject pseudo-descriptors so
@@ -101,55 +128,123 @@ public struct ShipfileValidator: Sendable {
         }
 
         for (workflowName, workflowConfig) in resolvedConfig.workflows.sorted(by: { $0.key < $1.key }) {
-            for (index, step) in workflowConfig.steps.enumerated() {
-                let stepPath = "$.workflows.\(workflowName)[\(index)]"
-                for artifact in step.artifacts ?? [] {
-                    if artifact.name.range(of: "^[A-Za-z0-9_-]+$", options: .regularExpression) == nil || artifact.paths.isEmpty
-                        || artifact.retentionDays.map({ !(1...90).contains($0) }) == true
+            if let workflow, workflow != workflowName { continue }
+            let effective = resolvedConfig.overriding(
+                buildVariant: workflowConfig.buildVariant, flavor: workflowConfig.flavor, app: workflowConfig.app,
+                build: workflowConfig.build, archive: workflowConfig.archive, export: workflowConfig.export,
+                codeSigning: workflowConfig.codeSigning)
+            func check(_ steps: [WorkflowStepConfig], prefix: String, parents: Set<String>, preceding: [WorkflowStepConfig]) {
+                var outputs = StepOutputs()
+                for (index, step) in steps.enumerated() {
+                    let stepPath = "\(prefix)[\(index)]"
+                    if let condition = step.when, !WorkflowTokenResolver.validCondition(condition, allowPending: true) {
+                        issues.append(
+                            .init(severity: .error, path: stepPath + ".when", message: "Expected a boolean or {{version_changed}}."))
+                    }
+                    for artifact in step.artifacts ?? [] {
+                        if artifact.name.range(of: "^[A-Za-z0-9_-]+$", options: .regularExpression) == nil || artifact.paths.isEmpty
+                            || artifact.retentionDays.map({ !(1...90).contains($0) }) == true
+                        {
+                            issues.append(
+                                .init(
+                                    severity: .error, path: stepPath + ".artifacts",
+                                    message: "Artifact requires a safe name, nonempty paths, and retention_days between 1 and 90."))
+                        }
+                    }
+
+                    guard let descriptor = descriptorsByName[step.action] else {
+                        issues.append(.init(severity: .error, path: stepPath + ".action", message: "Unknown action '\(step.action)'."))
+                        continue
+                    }
+
+                    if let platforms = descriptor.platforms, !platforms.contains(effective.platform) {
+                        issues.append(
+                            .init(severity: .error, path: stepPath + ".action", message: "Action unavailable on the selected platform."))
+                    }
+                    let optionValue: JSONValue
+                    do {
+                        optionValue = try outputs.resolve(step.options ?? .object([:]))
+                        if let id = step.id {
+                            try outputs.declare(id, action: step.action)
+                        }
+                    } catch {
+                        issues.append(.init(severity: .error, path: stepPath, message: error.localizedDescription))
+                        continue
+                    }
+                    let referenced = Set(
+                        (step.options?.objectValue ?? [:]).filter { StepOutputs.containsReference($0.value) }.keys)
+                    func concernsReference(_ path: String) -> Bool {
+                        referenced.contains { key in
+                            guard let range = path.range(of: ".options.\(key)") else { return false }
+                            let rest = path[range.upperBound...]
+                            return rest.isEmpty || rest.hasPrefix(".") || rest.hasPrefix("[")
+                        }
+                    }
+                    if let custom = resolvedConfig.customActions[step.action], !parents.contains(step.action),
+                        let parameters = try? CompositeAction.resolveParameters(
+                            compositeName: step.action, declared: custom.parameters ?? [:], provided: optionValue.objectValue ?? [:])
                     {
-                        issues.append(
-                            .init(
-                                severity: .error, path: stepPath + ".artifacts",
-                                message: "Artifact requires a safe name, nonempty paths, and retention_days between 1 and 90."))
+                        let children = custom.steps.enumerated().map { childIndex, child in
+                            WorkflowStepConfig(
+                                action: child.action,
+                                options: child.options.map {
+                                    CompositeAction.substitute(
+                                        value: $0, params: parameters, compositeName: step.action, stepIndex: childIndex)
+                                }, artifacts: child.artifacts)
+                        }
+                        check(
+                            children, prefix: stepPath + ".steps", parents: parents.union([step.action]),
+                            preceding: preceding + steps.prefix(index))
                     }
-                }
-
-                guard let descriptor = descriptorsByName[step.action] else {
-                    issues.append(.init(severity: .error, path: stepPath + ".action", message: "Unknown action '\(step.action)'."))
-                    continue
-                }
-
-                let optionValue = step.options ?? .object([:])
-                if !descriptor.optionSchema.isEmpty {
-                    if optionValue.objectValue == nil {
-                        issues.append(
-                            .init(severity: .error, path: stepPath + ".options", message: "Expected an object of workflow options."))
-                    } else {
-                        issues.append(
-                            contentsOf: SchemaValidator.validate(
-                                value: .object(["options": optionValue]),
-                                against: [
-                                    .object("options", description: "Action options.", properties: descriptor.optionSchema)
-                                ]
-                            ).map {
-                                ValidationIssue(
-                                    severity: $0.severity, path: $0.path.replacingOccurrences(of: "$.options", with: stepPath + ".options"),
-                                    message: $0.message)
-                            })
+                    if !descriptor.optionSchema.isEmpty {
+                        if optionValue.objectValue == nil {
+                            issues.append(
+                                .init(severity: .error, path: stepPath + ".options", message: "Expected an object of workflow options."))
+                        } else {
+                            issues.append(
+                                contentsOf: SchemaValidator.validate(
+                                    value: .object(["options": optionValue]),
+                                    against: [
+                                        .object("options", description: "Action options.", properties: descriptor.optionSchema)
+                                    ]
+                                ).filter { !($0.message.contains("Allowed values") && concernsReference($0.path)) }.map {
+                                    ValidationIssue(
+                                        severity: $0.severity,
+                                        path: $0.path.replacingOccurrences(of: "$.options", with: stepPath + ".options"),
+                                        message: $0.message)
+                                })
+                        }
                     }
-                }
 
-                issues.append(
-                    contentsOf: semanticIssues(
-                        workflowName: workflowName,
-                        stepIndex: index,
-                        step: step,
-                        allSteps: workflowConfig.steps,
-                        descriptor: descriptor,
-                        config: resolvedConfig
-                    ).map {
-                        ValidationIssue(severity: $0.severity, path: stepPath + ($0.path == "$" ? "" : $0.path), message: $0.message)
-                    })
+                    issues.append(
+                        contentsOf: semanticIssues(
+                            workflowName: workflowName,
+                            stepIndex: preceding.count + index,
+                            step: step,
+                            allSteps: preceding + steps,
+                            descriptor: descriptor,
+                            config: effective
+                        ).filter { !concernsReference($0.path) }.map {
+                            ValidationIssue(severity: $0.severity, path: stepPath + ($0.path == "$" ? "" : $0.path), message: $0.message)
+                        })
+                }
+            }
+            check(workflowConfig.steps, prefix: "$.workflows.\(workflowName)", parents: [], preceding: [])
+        }
+
+        // A custom action no workflow runs is not expanded above, so its option names are checked here.
+        for (name, custom) in resolvedConfig.customActions.sorted(by: { $0.key < $1.key }) {
+            for (index, step) in custom.steps.enumerated() {
+                guard let schema = descriptorsByName[step.action]?.optionSchema, !schema.isEmpty,
+                    let options = step.options?.objectValue
+                else { continue }
+                let known = Set(schema.map(\.name))
+                for key in options.keys.sorted() where !known.contains(key) {
+                    issues.append(
+                        .init(
+                            severity: .error, path: "$.custom_actions.\(name).steps[\(index)].options.\(key)",
+                            message: "Unknown option '\(key)' for action '\(step.action)'."))
+                }
             }
         }
 
@@ -249,7 +344,11 @@ public struct ShipfileValidator: Sendable {
             for (index, step) in config.steps.enumerated() {
                 let stepPath = pathPrefix + ".steps[\(index)]"
 
-                // Referenced action must be a built-in or another composite.
+                if step.when != nil || step.id != nil {
+                    issues.append(
+                        .init(severity: .error, path: stepPath, message: "Conditions and IDs belong on top-level workflow steps."))
+                }
+
                 if !builtInNames.contains(step.action), !compositeNames.contains(step.action) {
                     issues.append(
                         .init(

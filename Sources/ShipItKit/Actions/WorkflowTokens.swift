@@ -127,11 +127,14 @@ struct WorkflowTokenResolver: Sendable {
 
     // MARK: - Conditions
 
-    /// Evaluates a `when:` expression: truthy when it equals `true`, `1`, or `yes`
-    /// (case-insensitive) after token substitution. Everything else — including an
-    /// unresolved literal token — is falsy.
+    static func validCondition(_ condition: String, allowPending: Bool) -> Bool {
+        let value = condition.trimmingCharacters(in: .whitespacesAndNewlines)
+        return ["true", "false", "1", "0", "yes", "no"].contains(value.lowercased())
+            || (allowPending && value == "{{version_changed}}")
+    }
+
     static func isTruthy(_ value: String) -> Bool {
-        switch value.trimmingCharacters(in: .whitespaces).lowercased() {
+        switch value.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
         case "true", "1", "yes": return true
         default: return false
         }
