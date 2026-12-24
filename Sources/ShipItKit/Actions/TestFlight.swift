@@ -151,7 +151,17 @@ public struct TestFlightAction: Action {
 
         var processingComplete = false
         if !skipWaiting, let buildID {
-            processingComplete = try await processingWait(buildID: buildID, client: context.appStoreConnect, logger: logger)
+            do {
+                processingComplete = try await processingWait(buildID: buildID, client: context.appStoreConnect, logger: logger)
+            } catch ShipItError.uploadFailed(let asset, let reason) {
+                // Apple rejected the build, which the error already says.
+                throw ShipItError.uploadFailed(asset: asset, reason: reason)
+            } catch let error as ShipItError {
+                let pending = groups.isEmpty ? "" : " It was not distributed to: \(groups.joined(separator: ", "))."
+                throw unfinished(
+                    buildID, "its processing state could not be read: \(error.localizedDescription)\(pending) Check it in App Store Connect"
+                )
+            }
         }
 
         if !betaGroups.isEmpty {
@@ -209,13 +219,27 @@ public struct TestFlightAction: Action {
     }
 
     private func distribute(buildID: String, to groups: [BetaGroup], context: ActionContext) async throws {
-        for group in groups {
+        for (index, group) in groups.enumerated() {
             logger.info("Distributing build \(buildID) to group '\(group.name)'")
             let body = BetaGroupDistributionRequest(data: [.init(type: "builds", id: buildID)])
-            let _: NoContentResponse = try await mappingASCErrors {
-                try await context.appStoreConnect.post("/v1/betaGroups/\(group.id)/relationships/builds", body: body)
+            do {
+                let _: NoContentResponse = try await mappingASCErrors {
+                    try await context.appStoreConnect.post("/v1/betaGroups/\(group.id)/relationships/builds", body: body)
+                }
+            } catch let error as ShipItError {
+                let remaining = groups[index...].map(\.name).joined(separator: ", ")
+                throw unfinished(
+                    buildID,
+                    "distributing it failed: \(error.localizedDescription) Groups left: \(remaining). Distribute it in App Store Connect")
             }
         }
+    }
+
+    /// The error for a step that failed after the upload. The build number is used up by then, so running the step again
+    /// cannot help, whatever the cause.
+    private func unfinished(_ buildID: String, _ reason: String) -> ShipItError {
+        logger.error("Build \(buildID) was uploaded, but \(reason)")
+        return .uploadFailed(asset: buildID, reason: "the build was uploaded, but \(reason); do not upload it again.")
     }
 }
 

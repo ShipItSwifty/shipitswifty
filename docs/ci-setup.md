@@ -157,6 +157,8 @@ shipit run release --ci --output json | tee result.json
 test "$(jq -r '.status' result.json)" = "success"
 ```
 
+Give the job time for the submission: `upload` with `submit_for_review: true` waits up to 30 minutes for Apple to process the build, on top of the build itself, and so does `testflight` unless it skips the wait. On GitHub Actions, set `timeout-minutes` accordingly. A job that is stopped during the wait has uploaded the build but not submitted it: submit it in App Store Connect, because the same build number cannot be uploaded again.
+
 A non-zero exit from `shipit run` already fails the job; the `jq` status check is a belt-and-suspenders guard for pipelines that swallow exit codes.
 
 > **Tagging:** the `tag` step derives its name from the version you just bumped via the `{{version}}` token — no shell parsing or `${ENV_VAR}` round-trip needed. `{{build_number}}` is also available (e.g. `tag_name: "v{{version}}+{{build_number}}"`), and `{{version_changed}}` lets you skip the tag on build-only bumps with `when: "{{version_changed}}"`. See the "Workflow tokens & step conditions" section of `docs/configuration-reference.md`. `shipit generate --goal release` scaffolds this whole tail for you.

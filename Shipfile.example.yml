@@ -53,7 +53,9 @@ screenshots:
 metadata:
   directory: ./metadata
   submit_for_review: false
+  # After approval someone releases the version by hand. Set automatic_release to true to release it then.
   automatic_release: false
+  # Set phased_release to true to roll the version out in phases once it is released.
   phased_release: false
 
 versioning:
@@ -113,7 +115,8 @@ workflows:
     - action: export
       options: { output_directory: ./build/export }
     - action: upload
-      options: { submit_for_review: true, phased_release: true }
+      # Waits up to 30 minutes for Apple to process the build, then submits it.
+      options: { submit_for_review: true }
     # Commit the version bump, then tag the released version and push.
     # `{{version}}` / `{{build_number}}` resolve from the version step above;
     # the tag step is skipped on build-only bumps (when version_changed is false).

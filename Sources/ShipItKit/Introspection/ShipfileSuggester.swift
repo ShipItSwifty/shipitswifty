@@ -602,8 +602,10 @@ public struct ShipfileSuggester: Sendable {
                 "",
                 "metadata:",
                 "  directory: ./metadata",
+                "  # After approval someone releases the version by hand. Set automatic_release to true to release it then.",
                 "  automatic_release: false",
-                "  phased_release: true",
+                "  # Set phased_release to true to roll the version out in phases once it is released.",
+                "  phased_release: false",
             ])
         }
 
@@ -673,7 +675,8 @@ public struct ShipfileSuggester: Sendable {
                     "    - action: metadata",
                     "      options: { push: true }",
                     "    - action: upload",
-                    "      options: { submit_for_review: true, phased_release: true }",
+                    "      # Waits up to 30 minutes for Apple to process the build, then submits it.",
+                    "      options: { submit_for_review: true }",
                     "    # Commit the version bump, then tag the released marketing version and push.",
                     "    # The tag step is skipped on build-only bumps (when version_changed is false).",
                     "    - action: git",

@@ -116,6 +116,7 @@ extension UploadAction {
                         : "Upload needs `ipa_path`, a previous export step, or an IPA already present in the export output directory.")
             },
             .submissionFollowsUpload,
+            .phasedReleaseNeedsRelease(inheritsSubmission: true),
         ]
     }
 }
@@ -193,6 +194,8 @@ extension MetadataAction {
                 else { return nil }
                 return ValidationIssue(severity: .error, path: ".options", message: reason)
             },
+            .submissionUsesAttachedBuild,
+            .phasedReleaseNeedsRelease(inheritsSubmission: false),
         ]
     }
 }
@@ -578,8 +581,49 @@ extension ActionValidationRule {
             severity: .error,
             path: "$",
             message:
-                "An earlier metadata step submits for App Review before this step uploads the build. Set submit_for_review on the upload step instead, or move the metadata step after it."
+                "An earlier metadata step submits for App Review before this step uploads the build. Set submit_for_review on an upload step instead: it submits the build it uploads."
         )
+    }
+
+    /// Warns about a `metadata` step that submits after this run uploaded a build: it submits the build that is attached
+    /// to the version already, which is not the new one.
+    static let submissionUsesAttachedBuild = ActionValidationRule(platforms: [.ios]) { ctx in
+        guard
+            ctx.options["submit_for_review"] == .bool(true),
+            let uploader = ctx.precedingSteps.last(where: { ["upload", "testflight"].contains($0.action) })?.action
+        else { return nil }
+        return ValidationIssue(
+            severity: .warning,
+            path: ".options.submit_for_review",
+            message:
+                "This submits the build already attached to the version in App Store Connect, not the one the earlier \(uploader) step uploads. To submit the new build, set submit_for_review on an upload step and remove it here."
+        )
+    }
+
+    /// Warns about a phased release that starts only once someone releases the approved version.
+    ///
+    /// - Parameter inheritsSubmission: Whether `metadata.submit_for_review` applies to the step.
+    static func phasedReleaseNeedsRelease(inheritsSubmission: Bool) -> ActionValidationRule {
+        ActionValidationRule(platforms: [.ios]) { ctx in
+            func isOn(_ key: String, default fallback: Bool) -> Bool {
+                switch ctx.options[key] {
+                case nil, .null?: fallback
+                case .bool(let value)?: value
+                default: false
+                }
+            }
+            guard
+                isOn("submit_for_review", default: inheritsSubmission && ctx.config.submitForReview),
+                isOn("phased_release", default: ctx.config.phasedRelease),
+                !isOn("automatic_release", default: ctx.config.automaticRelease)
+            else { return nil }
+            return ValidationIssue(
+                severity: .warning,
+                path: ".options",
+                message:
+                    "phased_release does not release the version. After approval someone has to release it by hand, and the phased rollout starts then. To release it after approval, set metadata.automatic_release: true."
+            )
+        }
     }
 
     /// Requires an explicit `.xcresult`, or an earlier `test` step whose bundle the action can read.

@@ -95,7 +95,7 @@ public enum AISkillsCatalog {
                install) is explicit: pass `--setup-command`.
             6. Gate coverage with `minimum_coverage` and `source_roots`.
 
-            Evidence for every attempt (logs, command.json with durations, results) lands under
+            Evidence for every attempt (logs, command.json with durations and secrets redacted, results) lands under
             `build/test-runs/<run>/`. Full reference: docs/testing.md and docs/configuration-reference.md.
             """
     )
@@ -111,8 +111,9 @@ public enum AISkillsCatalog {
                saved artifacts without a Shipfile: `shipit test-results --input <path> --output json`
                (add `--runner swift-test` for JUnit from `swift test`, `--build-system kmp` for Kotlin
                Multiplatform).
-            2. Read `summary` first. `errored` above zero means the run failed without producing
-               results (compile error, crash, no tests found): fix that before looking at tests.
+            2. Read `summary` first. `errored` above zero means something failed without a named failing
+               test: a compile error, a crash, no tests found, a Jest file that did not load, or failures
+               the runner only counted. Read the logs and native results and fix that first.
             3. `persistentFailedTests` are real failures: use `message` and `stackTrace`, and
                `destinationID` to see where (`destinations` lists platform, kind, device name and the
                Gradle task or Xcode plan).
@@ -122,7 +123,7 @@ public enum AISkillsCatalog {
                infrastructure, serial_fallback), `durationSeconds`, `metadata.overhead_seconds`. A
                `serial_fallback` means a simulator clone failure, not a test failure. `buildSeconds`
                is the shared native build.
-            6. Each `attempt-N/` keeps its own stdout.log, stderr.log, command.json and native results
+            6. Each `attempt-N/` keeps its own stdout.log, stderr.log, command.json (secrets redacted) and native results
                (xcresult, events.jsonl, JUnit XML, Jest JSON), so an earlier attempt is never lost.
             7. To share evidence, `shipit test-results --input <path> --export-directory <new dir>` writes
                a portable folder with a manifest and index.

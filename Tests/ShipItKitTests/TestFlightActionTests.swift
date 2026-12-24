@@ -265,7 +265,8 @@ struct TestFlightActionTests {
     ///
     /// Returns the error, whether `altool` ran, and the groups the build was attached to.
     private func distribute(
-        state: String, groups: [String], skipWaiting: Bool = false, listedBundleID: String = "com.example.app"
+        state: String, groups: [String], skipWaiting: Bool = false, listedBundleID: String = "com.example.app",
+        failing failingPath: String? = nil
     ) async throws -> (error: ShipItError?, uploaded: Bool, attached: [String]) {
         let scratch = try TemporaryDirectory()
         defer { try? scratch.remove() }
@@ -280,6 +281,7 @@ struct TestFlightActionTests {
         }
         let stub = try StubbedURLSession { request in
             let path = request.url?.path ?? ""
+            if path == failingPath { return .error(statusCode: 403, body: "forbidden") }
             switch path {
             case "/v1/apps":
                 return .json(["data": [["id": "app-1", "attributes": ["bundleId": listedBundleID]]]])
@@ -327,6 +329,22 @@ struct TestFlightActionTests {
         }
         #expect(result.uploaded)
         #expect(result.attached.isEmpty)
+    }
+
+    @Test(
+        "A store error after the upload says the build is uploaded and must not be uploaded again",
+        arguments: ["/v1/builds/build-1", "/v1/betaGroups/group-1/relationships/builds"])
+    func storeErrorAfterUpload(path: String) async throws {
+        let result = try await distribute(state: "VALID", groups: ["Internal QA"], failing: path)
+        #expect(result.uploaded)
+        guard case .uploadFailed(let asset, let reason)? = result.error else {
+            Issue.record("Expected uploadFailed, got \(String(describing: result.error))")
+            return
+        }
+        #expect(asset == "build-1")
+        #expect(reason.contains("the build was uploaded"))
+        #expect(reason.contains("Internal QA"))
+        #expect(reason.contains("do not upload it again"))
     }
 
     @Test("Without groups a processing timeout still succeeds")

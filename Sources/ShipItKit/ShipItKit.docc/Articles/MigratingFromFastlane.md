@@ -97,7 +97,6 @@ workflows:
     - action: upload
       options:
         submit_for_review: true
-        phased_release: true
     - action: version
       options: { bump: patch }
     # fastlane's add_git_tag with the bumped version becomes the {{version}} token —

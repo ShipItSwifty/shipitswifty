@@ -77,6 +77,17 @@ struct AndroidArchiveSelectionTests {
         #expect(error?.errorDescription?.contains("app-paid-release.aab") == true)
     }
 
+    @Test("Several flavors are an error even when this build rewrote only one of them")
+    func missingFlavorWithOneFreshBundle() async throws {
+        let error = await #expect(throws: ShipItError.self) {
+            _ = try await archive(
+                stale: ["app/build/outputs/bundle/paidRelease/app-paid-release.aab"],
+                fresh: ["app/build/outputs/bundle/freeRelease/app-free-release.aab"])
+        }
+        #expect(error?.errorDescription?.contains("set flavor") == true)
+        #expect(error?.errorDescription?.contains("app-paid-release.aab") == true)
+    }
+
     @Test("The only flavor's bundle is found without naming the flavor")
     func singleFlavor() async throws {
         let result = try await archive(fresh: ["app/build/outputs/bundle/freeRelease/app-free-release.aab"])
@@ -196,6 +207,16 @@ struct ReviewSubmissionOrderTests {
         #expect(metadata["submit_for_review"] == nil)
         let upload = try #require(steps.first { $0.action == "upload" }?.options?.objectValue)
         #expect(upload["submit_for_review"] == .bool(true))
+        #expect(!config.automaticRelease, "releasing after approval is left to the user")
+        #expect(yaml.contains("Set automatic_release to true"))
+        let uploadIndex = try #require(steps.firstIndex { $0.action == "upload" })
+        let warnings = UploadAction.validationRules.compactMap {
+            $0.evaluate(
+                context: .init(
+                    options: upload, stepIndex: uploadIndex,
+                    allSteps: steps.map { .init(action: $0.action, options: $0.options) }, config: config))
+        }
+        #expect(warnings.isEmpty)
         let plan = try MetadataPlan.resolve(
             pull: nil, push: true, directory: nil, submitForReview: nil, automaticRelease: nil, phasedRelease: nil, config: config)
         #expect(!plan.submitForReview)

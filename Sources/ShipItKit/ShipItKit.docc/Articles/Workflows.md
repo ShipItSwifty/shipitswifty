@@ -159,7 +159,6 @@ workflows:
     - action: upload
       options:
         submit_for_review: true
-        phased_release: true
     # Commit the bump, then tag the released version and push — no shell glue.
     - action: git
       options: { operation: commit, commit_message: "chore: release v{{version}}" }
@@ -169,6 +168,8 @@ workflows:
     - action: git
       options: { operation: push, push_tags: true }
 ```
+
+The `upload` step waits up to 30 minutes for Apple to process the build before it submits it. After approval someone releases the version by hand, unless you set `metadata.automatic_release: true`. `phased_release: true` rolls the version out in phases once it is released; it does not release it.
 
 The commit holds only the files the `version` step wrote, unless you set `paths`. The push sends only the tag created here. On a detached HEAD, as in many CI jobs, add `branch: main` to the push.
 

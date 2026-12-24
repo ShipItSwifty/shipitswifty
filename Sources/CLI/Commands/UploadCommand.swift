@@ -1,5 +1,6 @@
 #if os(macOS)
 import ArgumentParser
+import MobileCore
 import ShipItKit
 
 /// Upload IPA and metadata to App Store Connect.
@@ -35,7 +36,8 @@ struct UploadCommand: AsyncParsableCommand {
             )
 
             if global.dryRun {
-                try outputDryRun(action: "upload", message: "Would upload IPA '\(ipa ?? "unknown")'", global: global)
+                let preview = dryRunPreview(config: config)
+                try outputDryRun(action: "upload", message: preview.message, payload: preview.payload, global: global)
                 return
             }
 
@@ -45,6 +47,26 @@ struct UploadCommand: AsyncParsableCommand {
             outputError(action: "upload", error: error, format: global.output, colorMode: global.effectiveColorMode)
             throw ExitCode(error.exitCode)
         }
+    }
+
+    /// What this command would do, including whether and how the version is released after App Review.
+    func dryRunPreview(config: ResolvedConfig) -> (message: String, payload: [String: JSONValue]) {
+        let submits = submitForReview || config.submitForReview
+        let phased = submits && (phasedRelease || config.phasedRelease)
+        let automatic = submits && config.automaticRelease
+        var message = "Would upload IPA '\(ipa ?? "unknown")'"
+        if submits {
+            message += ", wait for Apple to process it and submit it for App Review. "
+            message += automatic ? "It is released after approval" : "After approval someone releases it by hand"
+            message += phased ? ", as a phased release" : ""
+        }
+        var payload: [String: JSONValue] = [
+            "submitForReview": .bool(submits),
+            "automaticRelease": .bool(automatic),
+            "phasedRelease": .bool(phased),
+        ]
+        if let ipa { payload["ipa"] = .string(ipa) }
+        return (message, payload)
     }
 }
 #endif

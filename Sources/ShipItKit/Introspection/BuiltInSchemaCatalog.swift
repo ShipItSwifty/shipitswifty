@@ -1342,7 +1342,7 @@ public enum BuiltInSchemaCatalog {
             .boolean(
                 "submit_for_review",
                 description:
-                    "Submit the version the push synced for review, with the build already attached to it. Off unless this step sets it; metadata.submit_for_review is not inherited. An error on a pull, and before an `upload` or `testflight` step.",
+                    "Submit the version the push synced for review, with the build already attached to it. Off unless this step sets it; metadata.submit_for_review is not inherited. An error on a pull, and before an `upload` or `testflight` step; a warning after one, because the build it uploads is not the attached one.",
                 example: .bool(true)),
             .boolean(
                 "automatic_release",
