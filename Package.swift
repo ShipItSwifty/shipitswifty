@@ -15,8 +15,8 @@ let package = Package(
         // Shell execution
         .package(url: "https://github.com/maniramezan/SwiftyShell.git", from: "0.7.0"),
         .package(url: "https://github.com/maniramezan/SwiftyTerminal.git", .upToNextMinor(from: "0.1.0")),
-        .package(url: "https://github.com/ShipItSwifty/cli-wrappers.git", .upToNextMinor(from: "0.3.2")),
-        .package(url: "https://github.com/ShipItSwifty/mobile-kits.git", .upToNextMinor(from: "0.3.0")),
+        .package(url: "https://github.com/ShipItSwifty/cli-wrappers.git", .upToNextMinor(from: "0.3.3")),
+        .package(url: "https://github.com/ShipItSwifty/mobile-kits.git", .upToNextMinor(from: "0.3.3")),
         // DocC generation command plugin
         .package(url: "https://github.com/swiftlang/swift-docc-plugin", from: "1.5.0"),
         // CLI argument parsing
@@ -24,11 +24,11 @@ let package = Package(
         // App Store Connect API client + Xcode Cloud read API (extracted from this repo).
         // Includes the 0.1.6 write-encoding fix: earlier versions sent snake_case
         // POST/PATCH keys that ASC ignored in AppStoreReleaseService writes.
-        .package(url: "https://github.com/ShipItSwifty/app-store-connect-mcp.git", from: "0.6.0"),
+        .package(url: "https://github.com/ShipItSwifty/app-store-connect-mcp.git", from: "0.7.0"),
         // Google service-account auth + Google Play Developer API client (extracted from this repo).
         // Includes the fixes through 0.1.3 for decoding draft releases in listTracks
         // and the live-verified write encoding.
-        .package(url: "https://github.com/ShipItSwifty/google-play-store-mcp.git", from: "0.5.1"),
+        .package(url: "https://github.com/ShipItSwifty/google-play-store-mcp.git", from: "0.5.2"),
         // YAML config parsing
         .package(url: "https://github.com/jpsim/Yams", from: "6.2.1"),
         // Crypto for code signing operations
@@ -59,6 +59,7 @@ let package = Package(
                 .product(name: "GradleKit", package: "cli-wrappers"),
                 .product(name: "LLVMCovKit", package: "cli-wrappers"),
                 .product(name: "LLVMProfdataKit", package: "cli-wrappers"),
+                .product(name: "NodeCLIKit", package: "cli-wrappers"),
                 .product(name: "PlutilKit", package: "cli-wrappers"),
                 .product(name: "ReactNativeKit", package: "cli-wrappers"),
                 .product(name: "SecurityKit", package: "cli-wrappers"),
@@ -110,6 +111,7 @@ let package = Package(
             name: "ShipItKitTests",
             dependencies: [
                 .product(name: "MobileCore", package: "mobile-kits"),
+                .product(name: "MobileDevices", package: "mobile-kits"),
                 .product(name: "MobileTesting", package: "mobile-kits"),
                 "ShipItKit",
                 .product(name: "GitCLIKit", package: "cli-wrappers"),

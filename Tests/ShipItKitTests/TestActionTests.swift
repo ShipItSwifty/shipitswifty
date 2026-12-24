@@ -1022,7 +1022,7 @@ struct TestActionTests {
                 return ShellOutput(stdout: "1\n", stderr: "", exitCode: 0)
             }
 
-            if description.contains("adb -s emulator-5556 uninstall com.example.app") {
+            if description.contains("uninstall com.example.app") {
                 return ShellOutput(stdout: "Success\n", stderr: "", exitCode: 0)
             }
 
@@ -1052,7 +1052,11 @@ struct TestActionTests {
             context: context
         )
 
-        #expect(commands().contains { $0.contains("adb -s emulator-5556 uninstall com.example.app") })
+        // The console port is the first free one on this machine, so read it from the start command.
+        let start = try #require(commands().first { $0.contains("Medium_Phone_API_35") && $0.contains("-port ") })
+        let port = try #require(start.components(separatedBy: "-port ").last?.split(separator: " ").first)
+        #expect(port != "5554", "a connected emulator already has that port")
+        #expect(commands().contains { $0.contains("adb -s emulator-\(port) uninstall com.example.app") })
         #expect(commands().contains { $0.contains("connectedProdDebugAndroidTest") && !$0.contains(":app:") })
     }
 

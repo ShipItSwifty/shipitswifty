@@ -8,9 +8,16 @@ import Testing
 
 @Suite("JUnit fidelity")
 struct JUnitFidelityTests {
-    private func parse(_ xml: String, runner: TestRunner = .gradle, file: String = "TEST-S.xml") async throws -> ParsedTestRun {
+    /// - Parameter retries: Whether the project's build script configures a retry plugin.
+    private func parse(
+        _ xml: String, runner: TestRunner = .gradle, file: String = "TEST-S.xml", retries: Bool = false
+    ) async throws -> ParsedTestRun {
         let scratch = try TemporaryDirectory()
         defer { try? scratch.remove() }
+        if retries {
+            try "plugins { id(\"org.gradle.test-retry\") version \"1.6.6\" }".write(
+                to: scratch.url.appendingPathComponent("build.gradle.kts"), atomically: true, encoding: .utf8)
+        }
         let url = scratch.url.appendingPathComponent(file)
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try xml.write(to: url, atomically: true, encoding: .utf8)
@@ -73,7 +80,7 @@ struct JUnitFidelityTests {
         let run = try await parse(
             """
             <testsuite name="S" tests="2" failures="1"><testcase classname="C" name="m" time="0.5"><failure message="timeout waiting for element">at C.m(C.kt:7)</failure></testcase><testcase classname="C" name="m" time="0.25"/></testsuite>
-            """)
+            """, retries: true)
         #expect(run.testCases.count == 1)
         let test = try #require(run.testCases.first)
         #expect(test.status == .passed)
@@ -95,7 +102,7 @@ struct JUnitFidelityTests {
         let run = try await parse(
             """
             <testsuite name="S" tests="3" failures="3"><testcase classname="C" name="m" time="1"><failure message="a"/></testcase><testcase classname="C" name="m" time="1"><failure message="b"/></testcase><testcase classname="C" name="m" time="1"><failure message="c"/></testcase></testsuite>
-            """)
+            """, retries: true)
         let test = try #require(run.testCases.first)
         #expect(run.testCases.count == 1)
         #expect(test.status == .failed)
@@ -113,7 +120,7 @@ struct JUnitFidelityTests {
         let run = try await parse(
             """
             <testsuite name="S" tests="3" failures="1" errors="1"><testcase classname="C" name="m"><failure message="a"/></testcase><testcase classname="C" name="m"><error message="b"/></testcase><testcase classname="C" name="m"/></testsuite>
-            """)
+            """, retries: true)
         #expect(run.testCases.first?.attempts == 3)
         #expect(run.testCases.first?.status == .passed)
         #expect(run.summary.passed == 1)
@@ -126,10 +133,21 @@ struct JUnitFidelityTests {
         let run = try await parse(
             """
             <testsuite name="S" tests="3" failures="1"><testcase classname="C" name="stable"/><testcase classname="C" name="flaky"><failure message="x"/></testcase><testcase classname="C" name="flaky"/></testsuite>
-            """)
+            """, retries: true)
         #expect(run.testCases.map(\.name) == ["stable", "flaky"])
         #expect(run.testCases.map(\.attempts) == [1, 2])
         #expect(Set(run.suites.flatMap(\.testCaseIDs)) == Set(run.testCases.map(\.stableID)))
+    }
+
+    @Test("Without a retry plugin a repeated name is a parameterized test, and a failure in it stays a failure")
+    func parameterizedFailureIsNotARetry() async throws {
+        let run = try await parse(
+            """
+            <testsuite name="S" tests="2" failures="1"><testcase classname="C" name="m"><failure message="first argument"/></testcase><testcase classname="C" name="m"/></testsuite>
+            """)
+        #expect(run.testCases.map(\.status) == [.failed, .passed])
+        #expect(run.summary.failed == 1)
+        #expect(run.summary.flaky == 0)
     }
 
     @Test("A name that repeats with every occurrence passing is a duplicate, not a retry")

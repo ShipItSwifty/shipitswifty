@@ -43,7 +43,7 @@ say where it ran (saved Flutter events, an LCOV file) has no destination rather 
 - A stable `stableID` that is the same on every machine and across attempts, so a selective rerun and its
   reconciliation line up.
 
-Retry plugins write one entry per attempt. When a repeated name includes a failure those entries are folded
+Retry plugins write one entry per attempt. When the Gradle project configures retries, those entries are folded
 into one test, and the totals the suite declares (which count every attempt) are restated for the folded view.
 
 ## Attempts, flakiness and where the time went

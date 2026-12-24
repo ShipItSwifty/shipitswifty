@@ -23,7 +23,7 @@ let package = Package(
     name: "ReleaseScripts",
     platforms: [.macOS(.v26)],
     dependencies: [
-        .package(url: "https://github.com/ShipItSwifty/cli-wrappers.git", .upToNextMinor(from: "0.3.2"))
+        .package(url: "https://github.com/ShipItSwifty/cli-wrappers.git", .upToNextMinor(from: "0.3.3"))
     ],
     targets: [
         .executableTarget(
