@@ -4,6 +4,7 @@ workflows:
       options:
         command: "swift build -c release"
     - action: archive
+    - action: export
     - action: testflight
       options:
         groups: ["Internal QA"]

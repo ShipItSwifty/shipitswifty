@@ -130,7 +130,7 @@ workflows:
       options: { bump: patch }
     - action: git
       options:
-        operation: commit          # stages all changes (git add -A) then commits
+        operation: commit          # commits the files the version step wrote
         commit_message: "chore: release v{{version}} [skip ci]"   # {{version}} from the step above
     - action: git
       when: "{{version_changed}}"   # skipped on build-only bumps
@@ -140,7 +140,8 @@ workflows:
     - action: git
       options:
         operation: push
-        push_tags: true
+        push_tags: true             # only the tag created above
+        branch: main                # needed when CI checks out a detached HEAD
 ```
 
 ```bash
@@ -185,8 +186,8 @@ new_build="$(  jq -r '.payload.buildNumber' <<<"$bump_json")"
 echo "Bumped to ${new_version} (${new_build})"
 
 # Commit and tag with plain git — there is no `shipit git` subcommand.
-# `shipit version` writes the bump to disk; `git add -A` stages it.
-git add -A
+# `shipit version` lists the files it wrote in `.payload.files`; stage only those.
+jq -r '.payload.files[]' <<<"$bump_json" | while IFS= read -r file; do git add -- "$file"; done
 git commit -m "chore: release ${new_version} [skip ci]"
 git tag -a "v${new_version}" -m "Release ${new_version}"
 git push origin HEAD --follow-tags

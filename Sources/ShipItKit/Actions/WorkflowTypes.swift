@@ -290,6 +290,7 @@ public struct Workflow: Sendable {
             try? record?.save()
             emit("workflow_finished", status: status)
         }
+        try? WorkflowRun.prepareRoot()
         try record?.save()
         let artifactRoot = "build/workflow-artifacts/" + runID
         effectiveContext.evidenceRoot = artifactRoot
@@ -305,6 +306,7 @@ public struct Workflow: Sendable {
         // referenced before a `version` step runs; updated after each step.
         var tokens = await Self.seededTokenResolver(steps: steps, context: effectiveContext)
         tokens.setRunID(runID)
+        try Self.checkVersionTokens(steps: steps, tokens: tokens, customActions: effectiveContext.config.customActions)
 
         var outputs = StepOutputs()
         var ledger = WorkflowArtifactLedger()
@@ -359,7 +361,9 @@ public struct Workflow: Sendable {
             }
             let result: ActionResultEnvelope
             do {
-                let substitutedOptions = try step.options.map { try outputs.resolve(tokens.substitute($0)) }
+                let withTokens = step.options.map(tokens.substitute)
+                try tokens.requireResolved(withTokens, step: stepLabel)
+                let substitutedOptions = try withTokens.map(outputs.resolve)
                 result = try await descriptor.runJSON(substitutedOptions, effectiveContext)
             } catch {
                 failure = ArgumentRedactor(config: effectiveContext.config).describe(error)
@@ -377,6 +381,7 @@ public struct Workflow: Sendable {
                     to: URL(fileURLWithPath: artifactRoot).appendingPathComponent("workflow.json"))
                 if error is CancellationError || Task.isCancelled { throw error }
                 guard continueOnFailure else { throw error }
+                if Self.changesVersion(step.action, customActions: customActions) { tokens.invalidateVersion() }
                 ledger.recordIncomplete(
                     action: step.action, step: stepLabel, reason: .failed, customActions: customActions)
                 stepResults.append(
@@ -419,35 +424,60 @@ public struct Workflow: Sendable {
     ///
     /// Seeding lets `{{version}}` / `{{build_number}}` resolve even when referenced before
     /// a `version` step runs. `{{version_changed}}` seeds to `false` (nothing has changed
-    /// yet). Reading is skipped entirely when no step references a token, and any read
-    /// failure is non-fatal — tokens simply remain unresolved until a `version` step
-    /// supplies them.
+    /// yet). Reading is skipped entirely when no step references a token. After a read
+    /// failure the tokens stay unresolved until a `version` step supplies them.
     private static func seededTokenResolver(
         steps: [WorkflowStep],
         context: ActionContext
     ) async -> WorkflowTokenResolver {
         guard stepsReferenceTokens(steps) else { return WorkflowTokenResolver() }
-        guard let preview = try? await VersionBumper(context: context).preview(options: .init(bump: .build))
-        else { return WorkflowTokenResolver() }
-        return WorkflowTokenResolver(values: [
-            "version": preview.currentVersion,
-            "build_number": preview.currentBuildNumber,
-            "version_changed": "false",
-        ])
+        do {
+            let current = try await VersionBumper(context: context).readCurrent()
+            return WorkflowTokenResolver(values: [
+                "version": current.version,
+                "build_number": current.buildNumber,
+                "version_changed": "false",
+            ])
+        } catch {
+            Logger.forType(subsystem: "ShipItSwifty", Workflow.self).warning(
+                "Could not read the current version for workflow tokens: \(error.localizedDescription)")
+            return WorkflowTokenResolver()
+        }
+    }
+
+    /// Fails before anything runs when a step needs a version token that no earlier step can provide. Finding out at
+    /// the tag step would be after the upload.
+    private static func checkVersionTokens(
+        steps: [WorkflowStep], tokens: WorkflowTokenResolver, customActions: [String: CustomActionConfig]
+    ) throws {
+        for (index, step) in steps.enumerated() {
+            if changesVersion(step.action, customActions: customActions) { return }
+            guard step.when == nil, let options = step.options, jsonContainsToken(options) else { continue }
+            let versionTokens = tokens.unresolvedReferences(in: options).intersection(["version", "build_number", "version_changed"])
+            if !versionTokens.isEmpty { try tokens.requireResolved(options, step: "\(index + 1)") }
+        }
+    }
+
+    private static func changesVersion(_ action: String, customActions: [String: CustomActionConfig]) -> Bool {
+        WorkflowArtifactLedger.isProducer(action: action, customActions: customActions, producers: [VersionAction.name])
     }
 
     /// Returns `true` when any step's `when` or `options` contains a `{{…}}` reference.
     private static func stepsReferenceTokens(_ steps: [WorkflowStep]) -> Bool {
         for step in steps {
-            if let condition = step.when, ["{{version", "{{build_number"].contains(where: { condition.contains($0) }) { return true }
+            if let condition = step.when, containsVersionToken(condition) { return true }
             if let options = step.options, jsonContainsToken(options) { return true }
         }
         return false
     }
 
+    private static func containsVersionToken(_ text: String) -> Bool {
+        text.range(of: #"\{\{\s*(version|build_number)"#, options: .regularExpression) != nil
+    }
+
     private static func jsonContainsToken(_ value: JSONValue) -> Bool {
         switch value {
-        case .string(let s): return s.contains("{{version") || s.contains("{{build_number")
+        case .string(let s): return containsVersionToken(s)
         case .array(let items): return items.contains(where: jsonContainsToken)
         case .object(let dict): return dict.values.contains(where: jsonContainsToken)
         case .null, .bool, .int, .double: return false

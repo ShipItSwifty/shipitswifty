@@ -6,6 +6,7 @@ workflows:
       options: { bump: build }
     - action: archive
       options: { platform: ios }
+    - action: export
     - action: testflight
       options: { groups: ["Internal QA"] }
 

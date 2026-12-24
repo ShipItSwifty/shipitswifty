@@ -77,6 +77,9 @@ public struct MetadataPlan: Codable, Sendable, Equatable {
 
     /// Resolves the plan from the action's optional flags and the resolved configuration.
     ///
+    /// A push submits for review only when `submitForReview` is `true`. `metadata.submit_for_review` in the Shipfile
+    /// applies to `upload`: a metadata push often runs before the new build exists.
+    ///
     /// - Throws: ``ShipItError/invalidConfiguration(reason:)`` when the flags are contradictory, select
     ///   nothing, or ask for submission on a pull. Nothing is sent to the network before this returns.
     public static func resolve(
@@ -104,7 +107,7 @@ public struct MetadataPlan: Codable, Sendable, Equatable {
         return MetadataPlan(
             operation: .push,
             directory: resolvedDirectory,
-            submitForReview: submitForReview ?? config.submitForReview,
+            submitForReview: submitForReview ?? false,
             automaticRelease: automaticRelease ?? config.automaticRelease,
             phasedRelease: phasedRelease ?? config.phasedRelease
         )

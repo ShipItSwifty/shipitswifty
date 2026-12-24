@@ -24,7 +24,7 @@ import Logging
 /// Line-based replacement preserves comments and ordering. If the top-level `version:`
 /// key is missing the source throws so callers can surface a clear error rather than
 /// silently inserting a value at an unpredictable location.
-struct PubspecVersionSource: Sendable {
+struct PubspecVersionSource: VersionFileSource {
     private let context: ActionContext
     private let logger = Logger.forType(subsystem: "ShipItSwifty", PubspecVersionSource.self)
 
@@ -66,15 +66,18 @@ struct PubspecVersionSource: Sendable {
 
     // MARK: - Private helpers
 
-    private func loadPubspec() throws -> String {
-        let url = URL(fileURLWithPath: pubspecPath)
-        guard FileManager.default.fileExists(atPath: url.path) else {
+    func filePath() throws -> String {
+        guard FileManager.default.fileExists(atPath: pubspecPath) else {
             throw ShipItError.invalidConfiguration(
                 reason: "pubspec.yaml not found at '\(pubspecPath)'. "
                     + "Set versioning.spec_path in Shipfile.yml to the pubspec that holds the version."
             )
         }
-        return try String(contentsOf: url, encoding: .utf8)
+        return pubspecPath
+    }
+
+    private func loadPubspec() throws -> VersionFileText {
+        try VersionFileText(contentsOfFile: try filePath())
     }
 
     /// Splits the raw `version:` value into marketing and optional build components.
@@ -97,8 +100,8 @@ struct PubspecVersionSource: Sendable {
 
     /// Extracts the top-level `version:` value, skipping comments, stripping an inline
     /// comment, and unquoting. Indented `version:` keys (dependency blocks) never match.
-    private func extractVersionValue(from content: String) -> String? {
-        for line in content.components(separatedBy: "\n") {
+    private func extractVersionValue(from content: VersionFileText) -> String? {
+        for line in content.lines {
             guard line.hasPrefix("version:") else { continue }
             var value = String(line.dropFirst("version:".count))
             if let hashIndex = value.firstIndex(of: "#") {
@@ -113,12 +116,10 @@ struct PubspecVersionSource: Sendable {
 
     /// Rewrites the top-level `version:` line in place, preserving all other content.
     private func replaceVersionLine(with newValue: String) throws {
-        let url = URL(fileURLWithPath: pubspecPath)
-        let content = try String(contentsOf: url, encoding: .utf8)
-        var lines = content.components(separatedBy: "\n")
+        var text = try loadPubspec()
         var found = false
 
-        for (index, line) in lines.enumerated() {
+        for (index, line) in text.lines.enumerated() {
             guard line.hasPrefix("version:") else { continue }
             var suffix = ""
             if let hashIndex = line.firstIndex(of: "#") {
@@ -129,7 +130,7 @@ struct PubspecVersionSource: Sendable {
                 }
                 suffix = String(line[commentStart...])
             }
-            lines[index] = "version: \(newValue)\(suffix)"
+            text.lines[index] = "version: \(newValue)\(suffix)"
             found = true
             break
         }
@@ -141,6 +142,6 @@ struct PubspecVersionSource: Sendable {
             )
         }
 
-        try lines.joined(separator: "\n").write(to: url, atomically: true, encoding: .utf8)
+        try text.write(toFile: pubspecPath)
     }
 }

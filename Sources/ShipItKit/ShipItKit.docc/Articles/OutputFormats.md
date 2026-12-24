@@ -121,7 +121,7 @@ shipit run beta --output json | jq -e '.status == "success"'
 shipit build --output json | jq -r '.payload.appPath'
 
 # Coverage gate
-shipit coverage --format json --summary \
+shipit coverage --xcresult build/Tests.xcresult --format json --summary \
   | jq -e '.payload.overallLineCoverage > 75'
 
 # Show failed step in a workflow

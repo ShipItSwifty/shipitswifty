@@ -91,7 +91,7 @@ struct IOSCoverageParser: Sendable {
         }
 
         return root.targets.map { target in
-            CoverageTarget(
+            var entry = CoverageTarget(
                 name: cleanTargetName(target.name),
                 lineCoverage: (target.lineCoverage * 100.0).rounded(toDecimalPlaces: 1),
                 coveredLines: target.coveredLines,
@@ -105,6 +105,8 @@ struct IOSCoverageParser: Sendable {
                     )
                 } ?? []
             )
+            entry.isTestBundle = target.name.hasSuffix(".xctest")
+            return entry
         }
     }
 

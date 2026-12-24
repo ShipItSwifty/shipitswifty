@@ -67,17 +67,37 @@ public struct WorkflowArtifactLedger: Sendable, Equatable {
     /// The label of the step that is running, used by custom actions to number their substeps.
     public internal(set) var currentStep: String?
 
-    /// Creates an empty ledger.
+    /// Files that `version` steps wrote, which a later `git` commit step takes by default.
+    private(set) var versionFiles: [String] = []
+
+    /// Tags that `git` steps created, which a later `git` push step sends.
+    private(set) var tags: [String] = []
+
+    /// Whether a `git` step was skipped or failed.
+    private(set) var hasIncompleteGitStep = false
+
     private var ipaPaths: [String] = []
     private var incompleteIPA = false
+    /// The latest `.xcarchive` producer that no `export` has followed yet.
+    private var unexportedArchive: AndroidArtifactProducer?
 
     var singleIPA: String? {
-        !incompleteIPA && ipaPaths.count == 1 ? ipaPaths.first : nil
+        !incompleteIPA && unexportedArchive == nil && ipaPaths.count == 1 ? ipaPaths.first : nil
     }
 
-    /// Whether any step in this workflow tried to produce an IPA, successfully or not.
-    var attemptedIPA: Bool { incompleteIPA || !ipaPaths.isEmpty }
+    /// Whether any step in this workflow tried to produce an IPA or an archive to export, successfully or not.
+    var attemptedIPA: Bool { incompleteIPA || unexportedArchive != nil || !ipaPaths.isEmpty }
 
+    /// Why ``singleIPA`` is `nil` although ``attemptedIPA`` is true.
+    var missingIPAReason: String {
+        if let unexportedArchive {
+            return "\(unexportedArchive.label) created an archive that no export step turned into an IPA. Add an export step after it."
+        }
+        if incompleteIPA { return "an archive or export step failed, was skipped or reported no IPA." }
+        return "this workflow run exported \(ipaPaths.count) IPAs: \(ipaPaths.joined(separator: ", "))."
+    }
+
+    /// Creates an empty ledger.
     public init() {}
 
     // MARK: - Recording
@@ -105,6 +125,9 @@ public struct WorkflowArtifactLedger: Sendable, Equatable {
     ) {
         if Self.isProducer(action: action, customActions: customActions, producers: ["archive", "export"]) {
             incompleteIPA = true
+        }
+        if Self.isProducer(action: action, customActions: customActions, producers: [GitAction.name]) {
+            hasIncompleteGitStep = true
         }
         guard Self.isProducer(action: action, customActions: customActions) else { return }
         missingOutputs.append(.init(producer: .init(action: action, step: step), reason: reason))
@@ -134,10 +157,20 @@ public struct WorkflowArtifactLedger: Sendable, Equatable {
             return
         }
 
+        if status == "success", action == VersionAction.name {
+            let files = object["files"]?.arrayValue?.compactMap(\.stringValue) ?? []
+            versionFiles += files.filter { !versionFiles.contains($0) }
+        }
+        if status == "success", action == GitAction.name, let tag = object["tagName"]?.stringValue {
+            tags.append(tag)
+        }
         if action == "export" || action == "archive" {
             if status == "success", let path = object["ipaPath"]?.stringValue, path.hasSuffix(".ipa") {
                 let absolute = CrossPlatformArtifactPaths.absolute(path, relativeTo: workingDirectory)
                 if !ipaPaths.contains(absolute) { ipaPaths.append(absolute) }
+                unexportedArchive = nil
+            } else if action == "archive", status == "success", object["aabPath"]?.stringValue == nil {
+                unexportedArchive = AndroidArtifactProducer(action: action, step: step)
             } else if action == "export" || status != "success" {
                 incompleteIPA = true
             }

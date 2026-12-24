@@ -11,7 +11,7 @@ import Logging
 /// ## Usage
 /// ```swift
 /// let result = try await DsymAction().run(
-///     with: .init(operation: .download, appID: "123456789"),
+///     with: .init(operation: .download, appId: "123456789"),
 ///     context: context
 /// )
 /// print("Downloaded dSYMs to: \(result.outputDirectory ?? "N/A")")
@@ -39,7 +39,7 @@ public struct DsymAction: Action {
         public var operation: DsymOperation
 
         /// App Store Connect app ID for downloading.
-        public var appID: String?
+        public var appId: String?
 
         /// Build version to download dSYMs for.
         public var buildVersion: String?
@@ -56,21 +56,21 @@ public struct DsymAction: Action {
         /// Creates `Options` for the dsym action.
         ///
         /// - Parameter operation: Whether to download or upload dSYMs.
-        /// - Parameter appID: App Store Connect app ID to download dSYMs for.
+        /// - Parameter appId: App Store Connect app ID to download dSYMs for.
         /// - Parameter buildVersion: Build version to download dSYMs for.
         /// - Parameter outputDirectory: Directory to save downloaded dSYMs.
         /// - Parameter dsymPath: Path to a dSYM file or directory to upload.
         /// - Parameter uploadUrl: Crash reporting service URL to upload to.
         public init(
             operation: DsymOperation = .download,
-            appID: String? = nil,
+            appId: String? = nil,
             buildVersion: String? = nil,
             outputDirectory: String? = nil,
             dsymPath: String? = nil,
             uploadUrl: String? = nil
         ) {
             self.operation = operation
-            self.appID = appID
+            self.appId = appId
             self.buildVersion = buildVersion
             self.outputDirectory = outputDirectory
             self.dsymPath = dsymPath
@@ -118,8 +118,8 @@ public struct DsymAction: Action {
         if let buildVersion = options.buildVersion {
             queryParams["filter[version]"] = buildVersion
         }
-        if let appID = options.appID {
-            queryParams["filter[app]"] = appID
+        if let appId = options.appId {
+            queryParams["filter[app]"] = appId
         }
 
         let builds: ASCListResponse<ASCBuild> = try await mappingASCErrors {

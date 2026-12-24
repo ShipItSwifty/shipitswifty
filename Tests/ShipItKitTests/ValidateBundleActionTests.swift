@@ -54,5 +54,50 @@ struct ValidateBundleActionTests {
         #expect(result.validatedPath == bundlePath.path)
         #expect(result.isAAB == true)
     }
+
+    /// Validates a well-formed bundle while `bundletool` ends the given way.
+    private func validate(_ bundletool: @escaping @Sendable (Command) throws -> ShellOutput) async throws -> ValidateBundleAction.Result {
+        let scratch = try TemporaryDirectory()
+        defer { try? scratch.remove() }
+        let bundle = scratch.url.appendingPathComponent("app.aab")
+        try (Data([0x50, 0x4B, 0x03, 0x04]) + Data(repeating: 0, count: 2048)).write(to: bundle)
+        let executor = MockExecutor { command, _ in try bundletool(command) }
+        let context = makeTestActionContext(executor: executor, config: ResolvedConfig(platform: .android), platform: .android)
+        return try await ValidateBundleAction().run(with: .init(aabPath: bundle.path), context: context)
+    }
+
+    @Test("A bundle bundletool rejects fails validation and says why")
+    func bundletoolRejection() async throws {
+        let error = await #expect(throws: ShipItError.self) {
+            _ = try await validate { command in
+                throw ShellError.exitFailure(
+                    command: command.description,
+                    output: ShellOutput(stdout: "", stderr: "[BT:1.18] Error: Bundle has no base module", exitCode: 1))
+            }
+        }
+        #expect(error?.errorDescription?.contains("no base module") == true)
+    }
+
+    @Test("A bundletool timeout is not reported as a missing tool")
+    func bundletoolTimeout() async throws {
+        let error = await #expect(throws: ShipItError.self) {
+            _ = try await validate { command in
+                throw ShellError.timeout(
+                    command: command.description, duration: .seconds(1), partialOutput: ShellOutput(stdout: "", stderr: "", exitCode: 1))
+            }
+        }
+        #expect(error?.errorDescription?.contains("timed out") == true)
+    }
+
+    @Test("Cancellation propagates")
+    func bundletoolCancellation() async throws {
+        await #expect(throws: CancellationError.self) { _ = try await validate { _ in throw CancellationError() } }
+    }
+
+    @Test("Only a missing bundletool is a warning")
+    func bundletoolMissing() async throws {
+        let result = try await validate { _ in throw ShellError.commandNotFound("bundletool") }
+        #expect(result.issues.map(\.code) == ["BUNDLETOOL_NOT_AVAILABLE"])
+    }
 }
 #endif

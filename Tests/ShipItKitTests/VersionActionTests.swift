@@ -15,7 +15,7 @@ struct VersionActionTests {
     @Test("VersionAction bumps patch version through agvtool")
     func bumpsPatchVersion() async throws {
         nonisolated(unsafe) var executedCommands: [String] = []
-        let executor = MockExecutor { command, _ in
+        let executor = VersionToolState.executor { command, _ in
             let description = command.description
             executedCommands.append(description)
 
@@ -44,7 +44,7 @@ struct VersionActionTests {
     @Test("VersionAction bumps minor version and preserves build number")
     func bumpsMinorVersion() async throws {
         nonisolated(unsafe) var executedCommands: [String] = []
-        let executor = MockExecutor { command, _ in
+        let executor = VersionToolState.executor { command, _ in
             let description = command.description
             executedCommands.append(description)
             if description.contains("what-marketing-version") {
@@ -67,7 +67,7 @@ struct VersionActionTests {
     @Test("VersionAction bumps major version and resets minor and patch")
     func bumpsMajorVersion() async throws {
         nonisolated(unsafe) var executedCommands: [String] = []
-        let executor = MockExecutor { command, _ in
+        let executor = VersionToolState.executor { command, _ in
             let description = command.description
             executedCommands.append(description)
             if description.contains("what-marketing-version") {
@@ -90,7 +90,7 @@ struct VersionActionTests {
     @Test("VersionAction set bump writes explicit version and build number")
     func setBumpWritesExplicitValues() async throws {
         nonisolated(unsafe) var executedCommands: [String] = []
-        let executor = MockExecutor { command, _ in
+        let executor = VersionToolState.executor { command, _ in
             let description = command.description
             executedCommands.append(description)
             if description.contains("what-marketing-version") {
@@ -116,7 +116,7 @@ struct VersionActionTests {
 
     @Test("VersionAction uses commit count strategy for build bumps")
     func usesCommitCountStrategy() async throws {
-        let executor = MockExecutor { command, _ in
+        let executor = VersionToolState.executor { command, _ in
             let description = command.description
             if description.contains("what-marketing-version") {
                 return ShellOutput(stdout: "1.2.3\n", stderr: "", exitCode: 0)
@@ -143,7 +143,7 @@ struct VersionActionTests {
 
     @Test("VersionAction sequential build bump increments integer by 1")
     func sequentialBuildBump() async throws {
-        let executor = MockExecutor { command, _ in
+        let executor = VersionToolState.executor { command, _ in
             let description = command.description
             if description.contains("what-marketing-version") {
                 return ShellOutput(stdout: "1.0.0\n", stderr: "", exitCode: 0)
@@ -164,7 +164,7 @@ struct VersionActionTests {
     @Test("VersionAction does not write version when it has not changed")
     func doesNotWriteWhenVersionUnchanged() async throws {
         nonisolated(unsafe) var executedCommands: [String] = []
-        let executor = MockExecutor { command, _ in
+        let executor = VersionToolState.executor { command, _ in
             let description = command.description
             executedCommands.append(description)
             if description.contains("what-marketing-version") {
@@ -191,7 +191,7 @@ struct VersionActionTests {
     @Test("VersionAction reads MARKETING_VERSION and CURRENT_PROJECT_VERSION via xcodebuild when source is xcodeproj")
     func readsVersionFromXcodeProjectBuildSettings() async throws {
         nonisolated(unsafe) var executedCommands: [String] = []
-        let executor = MockExecutor { command, _ in
+        let executor = VersionToolState.executor { command, _ in
             let description = command.description
             executedCommands.append(description)
 
@@ -228,7 +228,7 @@ struct VersionActionTests {
     @Test("VersionAction falls back to agvtool when xcodebuild showBuildSettings returns no MARKETING_VERSION")
     func fallsBackToAgvtoolWhenBuildSettingAbsent() async throws {
         nonisolated(unsafe) var executedCommands: [String] = []
-        let executor = MockExecutor { command, _ in
+        let executor = VersionToolState.executor { command, _ in
             let description = command.description
             executedCommands.append(description)
 
@@ -260,7 +260,7 @@ struct VersionActionTests {
     @Test("VersionAction falls back to agvtool when xcodebuild showBuildSettings exits non-zero (e.g. exit 74)")
     func fallsBackToAgvtoolWhenBuildSettingsExitsNonZero() async throws {
         nonisolated(unsafe) var executedCommands: [String] = []
-        let executor = MockExecutor { command, _ in
+        let executor = VersionToolState.executor { command, _ in
             let description = command.description
             executedCommands.append(description)
 
@@ -297,7 +297,7 @@ struct VersionActionTests {
     @Test("VersionAction xcodeproj write uses agvtool new-version for build bump")
     func xcodeProjectWriteUseAgvtoolForBuildBump() async throws {
         nonisolated(unsafe) var executedCommands: [String] = []
-        let executor = MockExecutor { command, _ in
+        let executor = VersionToolState.executor { command, _ in
             let description = command.description
             executedCommands.append(description)
             if description.contains("showBuildSettings") {
@@ -321,7 +321,7 @@ struct VersionActionTests {
     @Test("VersionAction xcodeproj write falls back to plutil when agvtool fails")
     func xcodeProjectWriteFallsBackToPlutil() async throws {
         nonisolated(unsafe) var executedCommands: [String] = []
-        let executor = MockExecutor { command, _ in
+        let executor = VersionToolState.executor { command, _ in
             let description = command.description
             executedCommands.append(description)
             if description.contains("showBuildSettings") {
@@ -581,7 +581,7 @@ struct VersionActionTests {
     @Test("VersionAction target: xcodeproj overrides project_spec config to use Xcode build settings")
     func targetXcodeprojOverridesProjectSpecConfig() async throws {
         nonisolated(unsafe) var executedCommands: [String] = []
-        let executor = MockExecutor { command, _ in
+        let executor = VersionToolState.executor { command, _ in
             let description = command.description
             executedCommands.append(description)
 

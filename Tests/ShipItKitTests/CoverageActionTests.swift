@@ -178,6 +178,33 @@ struct CoverageActionTests {
         #expect(result.targets.first?.name == "GoogleSignIn")
     }
 
+    @Test("iOS: test bundles with project sources do not count towards first-party coverage")
+    func iosTestBundleWithProjectFilesExcluded() async throws {
+        let json = """
+            {"targets":[
+              {"name":"MyApp.app","lineCoverage":0.49,"coveredLines":49,"executableLines":100,"files":[
+                {"name":"A.swift","path":"/work/MyApp/A.swift","lineCoverage":0.49,"coveredLines":49,"executableLines":100}]},
+              {"name":"MyAppChecks.xctest","lineCoverage":0.99,"coveredLines":99,"executableLines":100,"files":[
+                {"name":"T.swift","path":"/work/MyAppChecks/T.swift","lineCoverage":0.99,"coveredLines":99,"executableLines":100}]}
+            ]}
+            """
+        let executor = MockExecutor { _, _ in ShellOutput(stdout: json, stderr: "", exitCode: 0) }
+        let context = ActionContext.mock(executor: executor)
+
+        let result = try await CoverageAction().run(with: .init(xcresultPath: "/tmp/fake.xcresult"), context: context)
+        #expect(result.targets.map(\.name) == ["MyApp"])
+        #expect(result.overallLineCoverage == 49)
+
+        await #expect(throws: ShipItError.self) {
+            _ = try await CoverageAction().run(
+                with: .init(minimumCoverage: 70, xcresultPath: "/tmp/fake.xcresult"), context: context)
+        }
+
+        let included = try await CoverageAction().run(
+            with: .init(includeTargets: ["MyAppChecks"], xcresultPath: "/tmp/fake.xcresult"), context: context)
+        #expect(included.targets.map(\.name) == ["MyAppChecks"])
+    }
+
     @Test("iOS: exclude-target removes specific targets")
     func iosExcludeTarget() async throws {
         let xccovJSON = """

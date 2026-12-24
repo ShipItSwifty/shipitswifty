@@ -32,6 +32,16 @@ extension TestAction {
     }
 }
 
+// MARK: CoverageAction and TestResultsAction
+
+extension CoverageAction {
+    public static var validationRules: [ActionValidationRule] { [.requiresResultBundle] }
+}
+
+extension TestResultsAction {
+    public static var validationRules: [ActionValidationRule] { [.requiresResultBundle] }
+}
+
 // MARK: SwiftLintAction
 
 extension SwiftLintAction {
@@ -101,8 +111,11 @@ extension UploadAction {
                 return ValidationIssue(
                     severity: .error,
                     path: ".options.ipa_path",
-                    message: "Upload needs `ipa_path`, a previous export step, or an IPA already present in the export output directory.")
+                    message: ctx.hasUnexportedArchive
+                        ? unexportedArchiveMessage
+                        : "Upload needs `ipa_path`, a previous export step, or an IPA already present in the export output directory.")
             },
+            .submissionFollowsUpload,
         ]
     }
 }
@@ -127,7 +140,27 @@ extension TestFlightAction {
                 return ValidationIssue(
                     severity: .error,
                     path: ".options.ipa",
-                    message: "TestFlight needs `ipa`, a previous export step, or an IPA already present in the export output directory.")
+                    message: ctx.hasUnexportedArchive
+                        ? unexportedArchiveMessage
+                        : "TestFlight needs `ipa`, a previous export step, or an IPA already present in the export output directory.")
+            },
+            .submissionFollowsUpload,
+            // Apple only distributes a processed build, so the two settings contradict each other.
+            ActionValidationRule(platforms: [.ios]) { ctx in
+                let skips: Bool
+                switch ctx.options["skip_waiting_for_build_processing"] {
+                case nil, .null?: skips = ctx.config.skipWaitingForBuildProcessing
+                case .bool(let value)?: skips = value
+                default: return nil
+                }
+                let hasGroups: Bool
+                switch ctx.options["groups"] {
+                case nil, .null?: hasGroups = !ctx.config.testFlightGroups.isEmpty
+                case .array(let groups)?: hasGroups = !groups.isEmpty
+                default: return nil
+                }
+                guard skips, hasGroups else { return nil }
+                return ValidationIssue(severity: .error, path: ".options", message: TestFlightAction.skippedProcessingWithGroups)
             },
         ]
     }
@@ -490,12 +523,14 @@ public enum BuiltInValidationRules {
         var rules: [String: [ActionValidationRule]] = [
             ArchiveAction.name: ArchiveAction.validationRules,
             BuildAction.name: BuildAction.validationRules,
+            CoverageAction.name: CoverageAction.validationRules,
             FirebaseAppDistributionAction.name: FirebaseAppDistributionAction.validationRules,
             GitAction.name: GitAction.validationRules,
             NotifyAction.name: NotifyAction.validationRules,
             PlayStoreAction.name: PlayStoreAction.validationRules,
             SwiftLintAction.name: SwiftLintAction.validationRules,
             TestAction.name: TestAction.validationRules,
+            TestResultsAction.name: TestResultsAction.validationRules,
             VersionAction.name: VersionAction.validationRules,
         ]
         #if os(macOS)
@@ -532,6 +567,39 @@ extension ActionValidationRule {
     }
 }
 
+extension ActionValidationRule {
+    /// Rejects an upload that follows a `metadata` step which already submitted the version for review.
+    static let submissionFollowsUpload = ActionValidationRule(platforms: [.ios]) { ctx in
+        let submits = ctx.precedingSteps.contains {
+            $0.action == "metadata" && $0.options?.objectValue?["submit_for_review"] == .bool(true)
+        }
+        guard submits else { return nil }
+        return ValidationIssue(
+            severity: .error,
+            path: "$",
+            message:
+                "An earlier metadata step submits for App Review before this step uploads the build. Set submit_for_review on the upload step instead, or move the metadata step after it."
+        )
+    }
+
+    /// Requires an explicit `.xcresult`, or an earlier `test` step whose bundle the action can read.
+    static let requiresResultBundle = ActionValidationRule(platforms: [.ios]) { ctx in
+        let explicit = ["xcresult_path", "report_path", "input_format", "inputs", "platform"]
+        guard
+            ctx.config.iosBuildSystem == .native,
+            !explicit.contains(where: { ctx.options[$0] != nil }),
+            !ctx.precedingSteps.contains(where: { $0.action == "test" })
+        else { return nil }
+        return ValidationIssue(
+            severity: .error,
+            path: ".options.xcresult_path",
+            message: "Set xcresult_path, or add a test step before this one. Bundles from earlier runs are not used.")
+    }
+}
+
+private let unexportedArchiveMessage =
+    "The archive step before this one produces an .xcarchive, not an IPA. Add an export step between them; an IPA from an earlier run is not used."
+
 /// Returns `true` when a string still holds an environment or workflow-token reference
 /// that is only resolved at run time.
 private func isUnresolvedPlaceholder(_ value: String) -> Bool {
@@ -539,17 +607,36 @@ private func isUnresolvedPlaceholder(_ value: String) -> Bool {
 }
 
 extension ActionValidationContext {
+    /// The steps that run before this one, with custom actions replaced by the steps they run.
+    var precedingSteps: [WorkflowStepConfig] {
+        func expand(_ step: WorkflowStepConfig, visited: Set<String>) -> [WorkflowStepConfig] {
+            guard let custom = config.customActions[step.action], !visited.contains(step.action) else { return [step] }
+            let parameters =
+                (try? CompositeAction.resolveParameters(
+                    compositeName: step.action, declared: custom.parameters ?? [:], provided: step.options?.objectValue ?? [:])) ?? [:]
+            return custom.steps.enumerated().flatMap { index, child in
+                let options = child.options.map {
+                    CompositeAction.substitute(value: $0, params: parameters, compositeName: step.action, stepIndex: index)
+                }
+                return expand(.init(action: child.action, options: options), visited: visited.union([step.action]))
+            }
+        }
+        return allSteps[..<stepIndex].flatMap { expand($0, visited: []) }
+    }
+
+    /// Whether an earlier step creates an `.xcarchive` that no later one exports, so this run has no IPA to upload.
+    var hasUnexportedArchive: Bool {
+        guard config.iosBuildSystem != .flutter else { return false }
+        return precedingSteps.last { ["archive", "export"].contains($0.action) }?.action == "archive"
+    }
+
     /// Returns `true` if a previous step produces an IPA (`export`, or a Flutter `archive`, directly or inside a custom
-    /// action), or if an IPA already exists in the directory those steps write to.
+    /// action), or if nothing was archived and an IPA already exists in the directory those steps write to.
     var hasExportContext: Bool {
+        guard !hasUnexportedArchive else { return false }
         let isFlutter = config.iosBuildSystem == .flutter
         let producers: Set<String> = isFlutter ? ["archive", "export"] : ["export"]
-        if allSteps[..<stepIndex].contains(where: {
-            WorkflowArtifactLedger.isProducer(
-                action: $0.action.lowercased(), customActions: config.customActions, producers: producers)
-        }) {
-            return true
-        }
+        if precedingSteps.contains(where: { producers.contains($0.action) }) { return true }
         let outputDirectory = isFlutter ? "build/ios/ipa" : config.exportOutputDirectory ?? "./build/export"
         guard let contents = try? FileManager.default.contentsOfDirectory(atPath: outputDirectory) else {
             return false

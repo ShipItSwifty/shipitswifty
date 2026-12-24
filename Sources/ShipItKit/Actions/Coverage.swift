@@ -88,8 +88,7 @@ public struct CoverageAction: Action {
         // MARK: iOS-specific options
 
         /// Explicit path to a `.xcresult` bundle.
-        /// When omitted, ShipIt auto-discovers the bundle from config (`resultBundlePath`)
-        /// or the well-known default `./build/<scheme>-tests.xcresult`.
+        /// Required unless an earlier `test` step in the same workflow run wrote exactly one bundle.
         public var xcresultPath: String?
 
         // MARK: Android-specific options
@@ -234,15 +233,18 @@ public struct CoverageAction: Action {
 
     #if os(macOS)
     private func runIOS(options: Options, context: ActionContext) async throws -> Result {
-        let xcresultPath = resolveXCResultPath(options: options, config: context.config)
-        guard let xcresultPath else {
-            throw ShipItError.invalidConfiguration(
-                reason: """
-                    No .xcresult bundle found. Provide --xcresult <path>, or run \
-                    `shipit test` with enable_code_coverage: true first. \
-                    ShipIt auto-discovers ./build/<scheme>-tests.xcresult when app.scheme is set.
-                    """
-            )
+        let xcresultPath: String
+        if let explicit = options.xcresultPath {
+            xcresultPath = explicit
+        } else {
+            let bundles = try WorkflowResultBundles.required(context: context, actionName: Self.name)
+            guard bundles.count == 1, let bundle = bundles.first else {
+                throw ShipItError.invalidConfiguration(
+                    reason:
+                        "coverage: this workflow run has \(bundles.count) result bundles and coverage reads one. Set xcresult_path to one of: \(bundles.joined(separator: ", "))"
+                )
+            }
+            xcresultPath = bundle
         }
 
         logger.info("Reading iOS coverage from \(xcresultPath)")
@@ -323,38 +325,6 @@ public struct CoverageAction: Action {
 
     // MARK: - Path Discovery
 
-    private func resolveXCResultPath(options: Options, config: ResolvedConfig) -> String? {
-        // 1. Explicit option wins
-        if let explicit = options.xcresultPath { return explicit }
-
-        // 2. Well-known default: ./build/<scheme>-tests.xcresult
-        //    (matches the auto-derived path that TestAction uses when
-        //     enable_code_coverage: true and result_bundle_path is unset)
-        if let scheme = config.appScheme {
-            let defaultPath = URL(fileURLWithPath: config.projectRoot).appendingPathComponent("build/\(scheme)-tests.xcresult").path
-            if FileManager.default.fileExists(atPath: defaultPath) {
-                return defaultPath
-            }
-        }
-
-        // 3. Glob ./build/ for any .xcresult (catches user-specified paths)
-        if let found = firstXCResult(in: URL(fileURLWithPath: config.projectRoot).appendingPathComponent("build").path) { return found }
-
-        return nil
-    }
-
-    private func firstXCResult(in directory: String) -> String? {
-        guard let enumerator = FileManager.default.enumerator(atPath: directory) else {
-            return nil
-        }
-        for case let path as String in enumerator {
-            if path.hasSuffix(".xcresult") {
-                return (directory as NSString).appendingPathComponent(path)
-            }
-        }
-        return nil
-    }
-
     private func discoverAndroidReport(context: ActionContext) -> String? {
         let module = context.config.androidModule
         let candidates = [
@@ -413,6 +383,7 @@ public struct CoverageAction: Action {
     /// Classify a coverage target using path-based detection first, then name heuristics.
     ///
     /// **Precedence:**
+    /// 0. An `.xctest` bundle is never first-party: its own lines are almost always covered and would inflate the total.
     /// 1. Path-based: if any source file in the target resolves to a SwiftPM
     ///    checkout path (`SourcePackages/checkouts/`, `SourcePackages/artifacts/`,
     ///    or `checkouts/` inside DerivedData), the target is third-party.
@@ -420,6 +391,10 @@ public struct CoverageAction: Action {
     ///    (and not DerivedData), the target is first-party.
     /// 3. Name heuristic fallback: applied when no file paths are available.
     private func classifyTarget(_ target: CoverageTarget) -> ClassificationVerdict {
+        if target.isTestBundle {
+            return ClassificationVerdict(isFirstParty: false, reason: "test bundle")
+        }
+
         // Path-based classification when file information is available
         if !target.files.isEmpty {
             // Check if any source file originates from a SwiftPM checkout location.
@@ -513,6 +488,13 @@ public struct CoverageTarget: Codable, Sendable {
 
     /// Per-file breakdown. Empty when `--files` is not requested.
     public let files: [CoverageFile]
+
+    /// Whether this is an `.xctest` bundle, which first-party coverage leaves out. Not part of the JSON result.
+    var isTestBundle = false
+
+    private enum CodingKeys: String, CodingKey {
+        case name, lineCoverage, coveredLines, executableLines, files
+    }
 
     public init(
         name: String,

@@ -172,7 +172,8 @@ public enum BuiltInSchemaCatalog {
                 properties: [
                     .boolean(
                         "skip_waiting_for_build_processing",
-                        description: "Skip waiting for Apple's processing state.", defaultValue: .bool(false),
+                        description: "Skip waiting for Apple's processing state. Cannot be combined with groups.",
+                        defaultValue: .bool(false),
                         example: .bool(false)),
                     .boolean(
                         "distribute_external", description: "Distribute to external beta testers.",
@@ -215,7 +216,9 @@ public enum BuiltInSchemaCatalog {
                         "directory", description: "Directory containing metadata files.",
                         defaultValue: .string("./metadata"), example: .string("./metadata")),
                     .boolean(
-                        "submit_for_review", description: "Submit for review after metadata push or upload.",
+                        "submit_for_review",
+                        description:
+                            "Submit for review after `upload`. A `metadata` push submits only when its own step sets submit_for_review.",
                         defaultValue: .bool(false), example: .bool(false)),
                     .boolean(
                         "automatic_release", description: "Automatically release after approval.",
@@ -240,7 +243,7 @@ public enum BuiltInSchemaCatalog {
                     .string(
                         "source",
                         description:
-                            "Where CFBundleVersion and CFBundleShortVersionString are read and written. `xcodeproj` reads/writes Xcode build settings directly in the .xcodeproj file. `project_spec` reads/writes a project spec YAML file (e.g. XcodeGen project.yml). `xcconfig` reads/writes named keys directly in an .xcconfig file (set spec_path to the file and marketing_key/build_key to the variable names) — use this when the version lives in an .xcconfig referenced via $(VAR) from the project. `asc` reads the current build number from App Store Connect. `kmp` reads/writes versionName/versionCode in gradle.properties. `gradle` reads/writes versionName/versionCode directly in build.gradle.kts or build.gradle. `pubspec` reads/writes the `version: X.Y.Z+B` key in pubspec.yaml — the default (and correct) source for Flutter projects, since `flutter build` stamps the native projects from it.",
+                            "Where CFBundleVersion and CFBundleShortVersionString are read and written. `xcodeproj` reads/writes Xcode build settings directly in the .xcodeproj file. `project_spec` reads/writes a project spec YAML file (e.g. XcodeGen project.yml). `xcconfig` reads/writes named keys directly in an .xcconfig file (set spec_path to the file and marketing_key/build_key to the variable names) — use this when the version lives in an .xcconfig referenced via $(VAR) from the project. `asc` sets the build number to the highest build uploaded to App Store Connect plus one (iOS only; needs credentials and app.bundle_id) and writes it to the project: the file in spec_path, else the .xcodeproj (pubspec.yaml for Flutter). `kmp` reads/writes versionName/versionCode in gradle.properties. `gradle` reads/writes versionName/versionCode directly in build.gradle.kts or build.gradle. `pubspec` reads/writes the `version: X.Y.Z+B` key in pubspec.yaml — the default (and correct) source for Flutter projects, since `flutter build` stamps the native projects from it.",
                         defaultValue: .string("xcodeproj"),
                         allowedValues: ["xcodeproj", "project_spec", "xcconfig", "asc", "kmp", "gradle", "pubspec"],
                         example: .string("xcodeproj")),
@@ -1218,13 +1221,6 @@ public enum BuiltInSchemaCatalog {
             .string(
                 "provisioning_profile_path", description: "Path to a .mobileprovision file for import, which is not implemented.",
                 example: .string("./profiles/AppStore.mobileprovision")),
-            .string(
-                "p12_base64", description: "Base64-encoded .p12 certificate for manual sync via code_signing.p12_base64.",
-                envVar: "P12_BASE64", isSecret: true),
-            .string(
-                "provisioning_profile_base64",
-                description: "Base64-encoded .mobileprovision content for manual sync via code_signing.provisioning_profile_base64.",
-                envVar: "PROVISIONING_PROFILE_BASE64", isSecret: true),
         ]
     }
 
@@ -1259,7 +1255,7 @@ public enum BuiltInSchemaCatalog {
                 example: .string("Bug fixes and improvements")),
             .boolean(
                 "skip_waiting_for_build_processing",
-                description: "Skip waiting for Apple's processing state.", example: .bool(false)),
+                description: "Skip waiting for Apple's processing state. Cannot be combined with groups.", example: .bool(false)),
             .boolean(
                 "distribute_external", description: "Distribute to external testers.", example: .bool(true)),
         ]
@@ -1342,7 +1338,7 @@ public enum BuiltInSchemaCatalog {
             .boolean(
                 "submit_for_review",
                 description:
-                    "Submit the version the push synced for review. Setting it true on a pull is an error; an inherited config value is ignored on pull.",
+                    "Submit the version the push synced for review. Off unless this step sets it; metadata.submit_for_review is not inherited. An error on a pull, and before an `upload` or `testflight` step.",
                 example: .bool(true)),
             .boolean(
                 "automatic_release", description: "Automatically release after approval.",
@@ -1417,13 +1413,29 @@ public enum BuiltInSchemaCatalog {
                 "operation", required: true, description: "Git operation.",
                 allowedValues: ["ensureClean", "tag", "commit", "push", "log", "hash"],
                 example: .string("tag")),
-            .string("tag_name", description: "Annotated tag name.", example: .string("v1.2.3")),
+            .string(
+                "tag_name", description: "Annotated tag name. For push with `push_tags`, the one tag to push.", example: .string("v1.2.3")),
             .string(
                 "tag_message", description: "Annotated tag message.", example: .string("Release 1.2.3")),
             .string(
                 "commit_message", description: "Git commit message.", example: .string("Bump build number")),
+            .array(
+                "paths",
+                description:
+                    "Files to commit. Defaults to the files that earlier `version` steps in the workflow wrote. Changes to other files, staged or not, are never committed.",
+                example: .array([.string("project.yml")]),
+                items: .string("path", description: "File or directory path.")),
             .string("remote", description: "Remote name for push.", example: .string("origin")),
-            .boolean("push_tags", description: "Push tags together with commits.", example: .bool(true)),
+            .string(
+                "branch",
+                description:
+                    "Remote branch to push HEAD to. Defaults to the current branch. Required on a detached HEAD, as in most CI checkouts.",
+                example: .string("main")),
+            .boolean(
+                "push_tags",
+                description:
+                    "Also push the tags created by earlier `git` tag steps in this workflow, or `tag_name`. Other local tags are not pushed.",
+                example: .bool(true)),
         ]
     }
 
@@ -1476,7 +1488,7 @@ public enum BuiltInSchemaCatalog {
             .string(
                 "xcresult_path",
                 description:
-                    "Explicit path to the .xcresult bundle (iOS). Auto-discovered from ./build/<scheme>-tests.xcresult when omitted.",
+                    "Path to the .xcresult bundle (iOS). Required unless an earlier test step in the same workflow run wrote one; bundles from earlier runs are never picked.",
                 example: .string("./build/MyApp-tests.xcresult")),
             // Android-specific options
             .string(
@@ -1520,7 +1532,7 @@ public enum BuiltInSchemaCatalog {
             .string(
                 "xcresult_path",
                 description:
-                    "Explicit path to a .xcresult bundle (iOS). Auto-discovered from ./build/<scheme>-tests.xcresult when omitted.",
+                    "Path to the .xcresult bundle (iOS). Required unless an earlier test step in the same workflow run wrote one; bundles from earlier runs are never picked.",
                 example: .string("./build/MyApp-tests.xcresult")),
             .string(
                 "report_path",

@@ -289,7 +289,7 @@ public struct ConfigResolver: Sendable {
         for key in ["build.configuration", "android.build_variant", "android.module"] where sources[key] == "unset" {
             sources[key] = "default"
         }
-        return ResolvedConfig(
+        var resolved = ResolvedConfig(
             processedFiles: processedFiles,
             sources: sources,
             appWorkspace: resolvePath(
@@ -424,6 +424,8 @@ public struct ConfigResolver: Sendable {
             androidGradleProperties: androidGradleProperties,
             googlePlayServiceAccountData: googlePlayData
         )
+        resolved.dryRun = cliOptions.dryRun
+        return resolved
     }
 
     // MARK: - Private Helpers

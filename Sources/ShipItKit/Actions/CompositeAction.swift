@@ -87,6 +87,8 @@ public enum CompositeAction {
                         stepIndex: index
                     )
 
+                    try WorkflowTokenResolver().requireResolved(substituted, step: stepLabel)
+
                     guard let descriptor = await registry.descriptor(named: step.action) else {
                         throw CompositeError.unknownStepAction(
                             compositeName: name,

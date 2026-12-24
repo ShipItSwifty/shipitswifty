@@ -11,7 +11,9 @@ action's `Options` type, so an action change is incomplete until every surface b
 ## 1. Implement
 
 - One action per file: `Sources/ShipItKit/Actions/<Name>.swift`, conforming to `Action`.
-- `Options: Codable & Sendable` with snake_case `CodingKeys` matching Shipfile keys; every field
+- `Options: Codable & Sendable` without `CodingKeys`: the decoder converts snake_case keys, and explicit
+  snake_case `CodingKeys` never match it, so the option is silently ignored. Spell acronyms the converted way
+  (`app_id` → `appId`, `device_udids` → `deviceUdids`). `ActionOptionDecodingTests` checks every option. Every field
   optional unless truly required, with defaults resolved from `context.config` inside `run`.
 - `Result: Codable & Sendable`.
 - Behaviour comes only from `Options` and `ActionContext` — no globals, no `ProcessInfo` reads in

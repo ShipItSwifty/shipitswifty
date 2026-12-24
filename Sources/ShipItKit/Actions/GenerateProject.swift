@@ -108,21 +108,30 @@ public struct GenerateProjectAction: Action {
         // Resolve output project path
         let outputProject = options.outputProject ?? config.projectGenerationOutputProject
 
-        // Check if generation is needed
+        // Check if generation is needed. A spec edited after the last generation makes the project stale.
         let force = options.force ?? false
-        if !force, let outputProject, FileManager.default.fileExists(atPath: outputProject) {
+        if !force, let outputProject, FileManager.default.fileExists(atPath: outputProject),
+            !Self.isStale(project: outputProject, spec: specPath)
+        {
             logger.info("Output project '\(outputProject)' already exists, skipping generation")
             return Result(outputProject: outputProject, generated: false, commandExecuted: nil)
         }
 
         // Execute the generation command
-        logger.info("Generating project with command: \(command)")
+        // The default XcodeGen command takes the configured spec. A custom command runs exactly as written.
+        let xcodeGen =
+            command.trimmingCharacters(in: .whitespaces) == "xcodegen generate"
+            ? Self.xcodeGen(spec: specPath, outputProject: outputProject, context: context) : nil
+        let executed = xcodeGen?.command().description ?? command
+        logger.info("Generating project with command: \(executed)")
 
         let output: ShellOutput
         do {
-            output = try await Bash(context: context.shell)
-                .script(command)
-                .run()
+            if let xcodeGen {
+                output = try await xcodeGen.run()
+            } else {
+                output = try await Bash(context: context.shell).script(command).run()
+            }
         } catch let ShellError.exitFailure(cmd, shellOutput) {
             let combinedLog = [shellOutput.stdout, shellOutput.stderr]
                 .filter { !$0.isEmpty }
@@ -148,7 +157,7 @@ public struct GenerateProjectAction: Action {
                 )
             }
             logger.info("Project generated successfully at '\(outputProject)'")
-            return Result(outputProject: outputProject, generated: true, commandExecuted: command)
+            return Result(outputProject: outputProject, generated: true, commandExecuted: executed)
         }
 
         // No output project configured — trust the command succeeded
@@ -156,8 +165,30 @@ public struct GenerateProjectAction: Action {
         return Result(
             outputProject: output.stdout.trimmingCharacters(in: .whitespacesAndNewlines),
             generated: true,
-            commandExecuted: command
+            commandExecuted: executed
         )
+    }
+
+    /// `xcodegen generate` for the configured spec. XcodeGen writes next to the spec unless told otherwise.
+    private static func xcodeGen(spec: String?, outputProject: String?, context: ActionContext) -> XcodeGen {
+        var directory: String?
+        if let spec, let outputProject {
+            let output = URL(fileURLWithPath: outputProject).deletingLastPathComponent().standardizedFileURL.path
+            let specDirectory = URL(fileURLWithPath: spec).deletingLastPathComponent().standardizedFileURL.path
+            directory = output == specDirectory ? nil : output
+        }
+        return XcodeGen(context: context.shell).spec(spec).generate(project: directory)
+    }
+
+    /// Whether the spec file changed after the project was generated.
+    private static func isStale(project: String, spec: String?) -> Bool {
+        func modified(_ path: String) -> Date? {
+            (try? FileManager.default.attributesOfItem(atPath: path))?[.modificationDate] as? Date
+        }
+        guard let spec, let specDate = modified(spec),
+            let projectDate = modified(project + "/project.pbxproj") ?? modified(project)
+        else { return false }
+        return specDate > projectDate
     }
 }
 
@@ -194,6 +225,19 @@ extension ActionContext {
             with: .init(force: false),
             context: self
         )
+    }
+
+    /// Regenerates the Xcode project after ShipIt changed its spec, so the next build uses the new values.
+    ///
+    /// Does nothing when project generation is not configured or `auto_generate` is off. In that case run
+    /// `generate_project` after the version step; it regenerates because the spec is newer than the project.
+    func regenerateProjectAfterSpecChange() async throws {
+        guard config.projectGenerationCommand != nil else { return }
+        guard config.projectGenerationAutoGenerate else {
+            logger.warning("The project spec changed and auto_generate is off. Run generate_project before building.")
+            return
+        }
+        _ = try await GenerateProjectAction().run(with: .init(force: true), context: self)
     }
 
     /// Links the KMP shared framework when targeting iOS with `AppFramework.kmp`.

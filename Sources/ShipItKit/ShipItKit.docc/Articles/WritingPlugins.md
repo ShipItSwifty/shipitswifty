@@ -105,6 +105,7 @@ try await plugins.registerAll(into: registry)
 workflows:
   release:
     - action: archive
+    - action: export
     - action: upload
     - action: track-release
       options:

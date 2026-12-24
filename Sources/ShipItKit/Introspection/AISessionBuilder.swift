@@ -753,7 +753,7 @@ public struct AISessionBuilder: Sendable {
                 "  shipit run \(goal.rawValue) --ci --output ndjson      # run after approval, one event per line",
                 "  shipit runs list --output json                   # local run history",
                 "  shipit schema --workflow \(goal.rawValue) --output json # schema for this goal only",
-                "  shipit coverage --first-party-only --targets     # summarize iOS coverage from xcresult",
+                "  shipit coverage --xcresult <path> --targets      # summarize iOS coverage from xcresult",
                 "  shipit test-results --xcresult <path>            # parse xcresult into a structured report",
                 "",
             ]
@@ -1049,6 +1049,9 @@ public struct AISessionBuilder: Sendable {
             "  prior `version` step (or the current versioning source); `{{version_changed}}` is `true`/`false`.",
             "  Use these to tag the released version inside the workflow (git tag_name: \"v{{version}}\",",
             "  when: \"{{version_changed}}\") instead of capturing the version with external shell/jq glue.",
+            "  A token with no value fails the step. Inside a custom action, pass it in as a parameter.",
+            "  `git` commit takes the files `version` steps wrote, or `paths`. Push sends only tags this workflow created;",
+            "  set `branch` on the push step when CI checks out a detached HEAD.",
         ]
         if !customActions.isEmpty {
             lines.append("  Defined in this project:")

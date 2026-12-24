@@ -87,6 +87,7 @@ workflows:
       options: { platform: ios }
     - action: archive
       options: { platform: ios }
+    - action: export
     - action: testflight
   beta-android:
     - action: test

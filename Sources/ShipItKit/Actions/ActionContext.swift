@@ -196,12 +196,13 @@ extension ActionContext {
 
     #if os(macOS)
     /// Typed App Store Connect credentials resolved from the merged configuration,
-    /// or `nil` when key id / issuer id / private key are not all present.
+    /// or `nil` when key id / issuer id / private key are not all present, or when this is a dry run.
     ///
     /// This is the type-safe seam passed to `AppStoreConnectKit` services in place
     /// of the whole `ActionContext`.
     public var ascCredentials: ASCCredentials? {
         guard
+            !config.dryRun,
             let keyID = config.ascKeyID,
             let issuerID = config.ascIssuerID,
             let keyData = config.ascPrivateKeyData

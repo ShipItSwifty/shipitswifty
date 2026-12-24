@@ -23,8 +23,21 @@ public struct TestFlightAction: Action {
 
     private let logger = Logger.forType(subsystem: "ShipItSwifty", TestFlightAction.self)
 
-    /// Creates a `TestFlightAction`.
-    public init() {}
+    private let pollAttempts: Int
+    private let pollDelay: Duration
+
+    static let skippedProcessingWithGroups =
+        "TestFlight cannot distribute to groups while skipping build processing: Apple only accepts a processed build. Remove groups, or skip_waiting_for_build_processing."
+
+    /// Creates a `TestFlightAction` that waits up to 30 minutes for Apple's build processing.
+    public init() {
+        self.init(pollAttempts: 60, pollDelay: .seconds(30))
+    }
+
+    init(pollAttempts: Int, pollDelay: Duration) {
+        self.pollAttempts = pollAttempts
+        self.pollDelay = pollDelay
+    }
 
     /// Configuration for the TestFlight action.
     public struct Options: Codable, Sendable {
@@ -93,7 +106,7 @@ public struct TestFlightAction: Action {
         guard context.platform == .ios else {
             throw ShipItError.invalidConfiguration(reason: "TestFlightAction requires iOS platform")
         }
-        let ipaPath = options.ipa ?? locateExportedIPA(context: context)
+        let ipaPath = try options.ipa ?? CrossPlatformArtifactPaths.locateExportedIPA(context: context)
         guard let ipaPath else {
             throw ShipItError.invalidConfiguration(reason: "TestFlight requires an IPA path. Pass --ipa /path/to/App.ipa.")
         }
@@ -111,7 +124,9 @@ public struct TestFlightAction: Action {
             options.skipWaitingForBuildProcessing
             ?? context.config.skipWaitingForBuildProcessing
         let groups = options.groups ?? context.config.testFlightGroups
-        let needsBuildID = !skipWaiting || !groups.isEmpty
+        guard groups.isEmpty || !skipWaiting else {
+            throw ShipItError.invalidConfiguration(reason: Self.skippedProcessingWithGroups)
+        }
 
         guard let credentials = context.ascCredentials else {
             throw ShipItError.invalidConfiguration(
@@ -120,6 +135,9 @@ public struct TestFlightAction: Action {
             )
         }
 
+        // A build number can be uploaded only once, so a wrong group name must surface before the upload.
+        let betaGroups = groups.isEmpty ? [] : try await resolveGroups(groups, bundleID: bundleID, context: context)
+
         logger.info("Uploading to TestFlight: \(ipaPath)")
         let uploadResult = try await mappingASCErrors {
             try await IPAUploadService(client: context.appStoreConnect).uploadIPA(
@@ -127,7 +145,7 @@ public struct TestFlightAction: Action {
                 bundleID: bundleID,
                 credentials: credentials,
                 shell: context.shell,
-                resolveBuildID: needsBuildID
+                resolveBuildID: !skipWaiting
             )
         }
 
@@ -139,24 +157,17 @@ public struct TestFlightAction: Action {
             processingComplete = try await waitForProcessing(buildID: buildID, context: context)
         }
 
-        // Distribute to beta groups
-        var distributedGroups: [String] = []
-
-        if processingComplete && !groups.isEmpty, let buildID {
-            distributedGroups = try await distributeToGroups(
-                buildID: buildID,
-                bundleID: bundleID,
-                groupNames: groups,
-                changelog: options.changelog ?? context.config.testFlightChangelog,
-                context: context
-            )
+        if !betaGroups.isEmpty {
+            guard processingComplete, let buildID else {
+                throw ShipItError.uploadFailed(
+                    asset: buildID ?? ipaPath,
+                    reason:
+                        "the build was uploaded, but Apple had not finished processing it after \(pollDelay * pollAttempts), so it was not distributed to: \(groups.joined(separator: ", ")). Distribute it in App Store Connect; do not upload it again."
+                )
+            }
+            try await distribute(buildID: buildID, to: betaGroups, context: context)
         }
-
-        if !processingComplete, !groups.isEmpty {
-            logger.info(
-                "Skipping TestFlight group distribution until build processing completes. Requested groups: \(groups.joined(separator: ", "))"
-            )
-        }
+        let distributedGroups = betaGroups.map(\.name)
 
         logger.info("TestFlight upload complete. Build: \(buildID ?? "unknown"), Groups: \(distributedGroups.joined(separator: ", "))")
         return Result(
@@ -167,54 +178,45 @@ public struct TestFlightAction: Action {
         )
     }
 
-    private func locateExportedIPA(context: ActionContext) -> String? {
-        CrossPlatformArtifactPaths.locateExportedIPA(context: context)
-    }
-
     // MARK: - Private Helpers
 
     private func waitForProcessing(buildID: String, context: ActionContext) async throws -> Bool {
-        let maxAttempts = 60
-        let delaySeconds = 30
-
-        for attempt in 1...maxAttempts {
-            logger.debug("Checking build processing status (attempt \(attempt)/\(maxAttempts))")
+        for attempt in 1...pollAttempts {
+            logger.debug("Checking build processing status (attempt \(attempt)/\(pollAttempts))")
 
             let build: ASCResponse<ASCBuild> = try await mappingASCErrors {
                 try await context.appStoreConnect.get("/v1/builds/\(buildID)")
             }
 
-            if let state = build.data.attributes?.processingState {
-                switch state {
-                case "VALID":
-                    logger.info("Build \(buildID) processing complete")
-                    return true
-                case "INVALID":
-                    throw ShipItError.uploadFailed(asset: buildID, reason: "Build processing failed: INVALID state")
-                case "PROCESSING":
-                    logger.debug("Build still processing... waiting \(delaySeconds)s")
-                    try await Task.sleep(for: .seconds(delaySeconds))
-                default:
-                    logger.debug("Build state: \(state)")
-                    try await Task.sleep(for: .seconds(delaySeconds))
-                }
-            } else {
-                try await Task.sleep(for: .seconds(delaySeconds))
+            let state = build.data.attributes?.processingState
+            switch state {
+            case "VALID":
+                logger.info("Build \(buildID) processing complete")
+                return true
+            case "INVALID", "FAILED":
+                throw ShipItError.uploadFailed(
+                    asset: buildID,
+                    reason: "Apple could not process the build (state \(state ?? "")). Check the email Apple sent for details.")
+            default:
+                logger.debug("Build state: \(state ?? "unknown"); waiting \(pollDelay)")
+                try await Task.sleep(for: pollDelay)
             }
         }
 
-        logger.warning("Timed out waiting for build processing after \(maxAttempts * 30)s")
+        logger.warning("Timed out waiting for build processing after \(pollDelay * pollAttempts)")
         return false
     }
 
-    private func distributeToGroups(
-        buildID: String,
-        bundleID: String,
-        groupNames: [String],
-        changelog: String?,
-        context: ActionContext
-    ) async throws -> [String] {
-        try await mappingASCErrors {
+    private struct BetaGroup: Sendable {
+        let id: String
+        let name: String
+    }
+
+    /// Looks up the requested beta groups.
+    ///
+    /// - Throws: ``ShipItError/invalidConfiguration(reason:)`` naming every group the app does not have.
+    private func resolveGroups(_ names: [String], bundleID: String, context: ActionContext) async throws -> [BetaGroup] {
+        let existing: ASCListResponse<ASCBetaGroup> = try await mappingASCErrors {
             let apps: ASCListResponse<ASCApp> = try await context.appStoreConnect.get(
                 "/v1/apps",
                 query: ["filter[bundleId]": bundleID]
@@ -223,36 +225,33 @@ public struct TestFlightAction: Action {
                 throw ShipItError.apiError(
                     statusCode: 404, body: "App with bundle ID '\(bundleID)' not found in App Store Connect")
             }
-
-            // Fetch all beta groups for the app, then attach this build to the requested ones.
-            let betaGroups: ASCListResponse<ASCBetaGroup> = try await context.appStoreConnect.get(
-                "/v1/betaGroups",
-                query: ["filter[app]": app.id]
-            )
-
-            var distributedTo: [String] = []
-
-            for groupName in groupNames {
-                guard let group = betaGroups.data.first(where: { $0.attributes?.name == groupName }) else {
-                    logger.warning("Beta group '\(groupName)' not found")
-                    continue
-                }
-
-                logger.info("Distributing build \(buildID) to group '\(groupName)'")
-
-                let distributionBody = BetaGroupDistributionRequest(
-                    data: [.init(type: "builds", id: buildID)]
-                )
-
-                let _: NoContentResponse = try await context.appStoreConnect.post(
-                    "/v1/betaGroups/\(group.id)/relationships/builds",
-                    body: distributionBody
-                )
-
-                distributedTo.append(groupName)
+            return try await context.appStoreConnect.getAll("/v1/betaGroups", query: ["filter[app]": app.id], limit: 1000)
+        }
+        var resolved: [BetaGroup] = []
+        var missing: [String] = []
+        for name in names {
+            if let group = existing.data.first(where: { $0.attributes?.name == name }) {
+                resolved.append(.init(id: group.id, name: name))
+            } else {
+                missing.append(name)
             }
+        }
+        guard missing.isEmpty else {
+            let known = existing.data.compactMap { $0.attributes?.name }.sorted().joined(separator: ", ")
+            throw ShipItError.invalidConfiguration(
+                reason:
+                    "TestFlight beta groups not found: \(missing.joined(separator: ", ")). Nothing was uploaded. Existing groups: \(known)")
+        }
+        return resolved
+    }
 
-            return distributedTo
+    private func distribute(buildID: String, to groups: [BetaGroup], context: ActionContext) async throws {
+        for group in groups {
+            logger.info("Distributing build \(buildID) to group '\(group.name)'")
+            let body = BetaGroupDistributionRequest(data: [.init(type: "builds", id: buildID)])
+            let _: NoContentResponse = try await mappingASCErrors {
+                try await context.appStoreConnect.post("/v1/betaGroups/\(group.id)/relationships/builds", body: body)
+            }
         }
     }
 }

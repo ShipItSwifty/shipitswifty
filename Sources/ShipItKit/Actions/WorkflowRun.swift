@@ -34,6 +34,15 @@ public struct WorkflowRun: Codable, Sendable {
 
     static let root = "build/workflow-artifacts"
 
+    /// Creates the run directory with a `.gitignore` that covers everything in it, so ShipIt's own records never
+    /// make the working tree dirty or end up in a commit.
+    static func prepareRoot(_ root: String = Self.root) throws {
+        let ignoreFile = URL(fileURLWithPath: root).appendingPathComponent(".gitignore")
+        guard !FileManager.default.fileExists(atPath: ignoreFile.path) else { return }
+        try FileManager.default.createDirectory(atPath: root, withIntermediateDirectories: true)
+        try Data("*\n".utf8).write(to: ignoreFile, options: .atomic)
+    }
+
     static func fingerprint(config: ResolvedConfig, name: String) throws -> String {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]

@@ -168,9 +168,9 @@ With `type: manual`, `shipit sign sync` installs the configured `.p12` certifica
 
 | Key | Type | Default | Description |
 |---|---|---|---|
-| `skip_waiting_for_build_processing` | bool | `false` | Skip Apple's processing wait |
+| `skip_waiting_for_build_processing` | bool | `false` | Skip Apple's processing wait. Cannot be combined with `groups` |
 | `distribute_external` | bool | `false` | Distribute to external testers |
-| `groups` | list | `[]` | Beta group names |
+| `groups` | list | `[]` | Beta group names. An unknown name fails before the upload |
 | `changelog` | string | — | Release notes |
 
 ## `screenshots`
@@ -206,7 +206,7 @@ option is removed: frameit always overwrites.
 | Key | Type | Default | Description |
 |---|---|---|---|
 | `directory` | string | `./metadata` | Metadata directory |
-| `submit_for_review` | bool | `false` | Submit for review |
+| `submit_for_review` | bool | `false` | Submit for review after `upload`. A `metadata` push submits only when its own step sets `submit_for_review` |
 | `automatic_release` | bool | `false` | Auto-release after approval |
 | `phased_release` | bool | `false` | Phased release |
 
@@ -224,7 +224,7 @@ The `versioning` section controls how `CFBundleVersion` is incremented. `CFBundl
 | Key | Type | Default | Description |
 |---|---|---|---|
 | `strategy` | string | `sequential` | `sequential` — adds 1 each run (guarantees a plain integer). `timestamp` — uses `YYYYMMDDHHmm` format. |
-| `source` | string | `xcodeproj` | `xcodeproj` — reads `MARKETING_VERSION`/`CURRENT_PROJECT_VERSION` from `xcodebuild -showBuildSettings`; falls back to `agvtool`, then `plutil` on Info.plist. `asc` — reads current build number from App Store Connect; same fallback chain for the read phase. `project_spec` — reads/writes version values directly in a YAML spec file (XcodeGen/Tuist). `xcconfig` — reads/writes named keys directly in an `.xcconfig` file (set `spec_path` to the file and `marketing_key`/`build_key` to the variable names); use when the version lives in an `.xcconfig` referenced via `$(VAR)` from the project so the `$(VAR)` indirection is preserved. `kmp` — reads/writes `versionName`/`versionCode` in `gradle.properties`. `gradle` — reads/writes `versionName`/`versionCode` directly in `build.gradle.kts` or `build.gradle`; default for Android projects. `pubspec` — reads/writes the `version: X.Y.Z+B` key in `pubspec.yaml`; default for Flutter projects (`flutter build` stamps the native projects from it, so writing `xcodeproj`/`gradle` directly would be overwritten). |
+| `source` | string | `xcodeproj` | `xcodeproj` — reads `MARKETING_VERSION`/`CURRENT_PROJECT_VERSION` from `xcodebuild -showBuildSettings`; falls back to `agvtool`, then `plutil` on Info.plist. Writes go to the literal values in `project.pbxproj`. `asc` — iOS only: `bump: build` writes the highest build number uploaded to App Store Connect plus one (`1` when there are no builds) to the project: the file in `spec_path`, else the `.xcodeproj` (`pubspec.yaml` for Flutter). Needs `app.bundle_id` and App Store Connect credentials. `project_spec` — reads/writes version values directly in a YAML spec file (XcodeGen/Tuist). `xcconfig` — reads/writes named keys directly in an `.xcconfig` file (set `spec_path` to the file and `marketing_key`/`build_key` to the variable names); use when the version lives in an `.xcconfig` referenced via `$(VAR)` from the project so the `$(VAR)` indirection is preserved. `kmp` — reads/writes `versionName`/`versionCode` in `gradle.properties`. `gradle` — reads/writes `versionName`/`versionCode` directly in `build.gradle.kts` or `build.gradle`; default for Android projects. `pubspec` — reads/writes the `version: X.Y.Z+B` key in `pubspec.yaml`; default for Flutter projects (`flutter build` stamps the native projects from it, so writing `xcodeproj`/`gradle` directly would be overwritten). |
 | `spec_path` | string | — | Path to the version source file. Required when `source: project_spec` (e.g. `project.yml`) or `source: xcconfig` (e.g. `Config/Version.xcconfig`). For `source: pubspec`, defaults to `pubspec.yaml` at the project root. |
 | `build_key` | string | — | Key for the build number in the spec file (YAML, e.g. `settings.CURRENT_PROJECT_VERSION`) or `.xcconfig` (e.g. `JOT_BUILD_NUMBER`). |
 | `marketing_key` | string | — | Key for the marketing version in the spec file (YAML, e.g. `settings.MARKETING_VERSION`) or `.xcconfig` (e.g. `JOT_MARKETING_VERSION`). |
@@ -284,9 +284,18 @@ The `version` action accepts a `bump` option that selects which counter to chang
 | `bump` value | Changes | Leaves untouched |
 |---|---|---|
 | `build` | `CFBundleVersion` (integer) | `CFBundleShortVersionString` |
-| `patch` | Patch segment of `CFBundleShortVersionString`; resets `CFBundleVersion` to `1` | Major and minor segments |
-| `minor` | Minor segment; resets patch and `CFBundleVersion` to `1` | Major segment |
-| `major` | Major segment; resets minor, patch, and `CFBundleVersion` to `1` | — |
+| `patch` | Patch segment of `CFBundleShortVersionString` | Major and minor segments, `CFBundleVersion` |
+| `minor` | Minor segment; resets patch to `0` | Major segment, `CFBundleVersion` |
+| `major` | Major segment; resets minor and patch to `0` | `CFBundleVersion` |
+
+The step reads every write back and fails when the new value did not take effect. It also fails, without changing the file, when:
+
+- the current version is not `MAJOR[.MINOR[.PATCH]]` (for example `1.2.3-rc.1`), or the build number is not a whole number. Use `bump: set` for the next value.
+- a Gradle `versionName` or `versionCode` is not a literal, such as a version-catalog reference.
+- `MARKETING_VERSION` comes from an `.xcconfig` file with `source: xcodeproj`. Use `source: xcconfig`.
+- a project spec sets the same key to different values. Equal values in several targets are all updated.
+
+With `source: project_spec` and `project_generation` configured, the project is regenerated after the bump.
 
 ### Version bump ordering and recovery
 
@@ -301,7 +310,7 @@ workflows:
       options: { bump: build }
     - action: git              # commit immediately so git is the rollback mechanism
       options:
-        operation: commit      # stages all changes (git add -A) then commits
+        operation: commit      # commits the files the version step wrote; set `paths` for others
         commit_message: "chore: bump build number [skip ci]"
     - action: export
     - action: testflight
@@ -354,6 +363,7 @@ You can list multiple destinations to run tests on several simulators or devices
 **How `source: xcodeproj` is resolved:**
 
 1. `xcodebuild -showBuildSettings` — reads `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION` directly from Xcode build settings. This is the primary path for modern Xcode projects.
+   A literal version in the target's own Info.plist wins over the build setting. The settings are read for `build.configuration`.
 2. `xcrun agvtool` — fallback for projects that have `VERSIONING_SYSTEM = apple-generic` but not the newer `MARKETING_VERSION` key.
 3. `plutil` on `Info.plist` — last resort for legacy projects.
 
@@ -411,7 +421,7 @@ Use `test-results` to parse xcresult, JUnit (Android/KMP), Swift Testing events,
 | `export_directory` | string | — | Create a new portable export with originals, extracted evidence, manifest and relative index links. |
 | `format` | string | `text` | Output format hint: `text`, `json`, or `markdown`. |
 | `platform` | string | resolved platform | Explicit platform override when parsing outside a Shipfile-backed context. |
-| `xcresult_path` | string | auto-discover | Explicit path to a `.xcresult` bundle (iOS). Falls back to `./build/<scheme>-tests.xcresult` or the first `.xcresult` under `./build/`. |
+| `xcresult_path` | string | this run's `test` steps | Path to a `.xcresult` bundle (iOS). Required unless an earlier `test` step in the same workflow run wrote one; bundles from earlier runs are never picked. |
 | `report_path` | string | auto-discover | Explicit path to a JUnit XML report directory (Android). Falls back to common Gradle `build/test-results/...` locations. |
 | `failed_only` | bool | `false` | Only include failed and errored tests in the parsed output. |
 | `include_passed` | bool | `true` | Include passed tests in the parsed output. |
@@ -439,8 +449,8 @@ Configuration for automatic project file generation (XcodeGen, Tuist) before Xco
 | Key | Type | Default | Description |
 |---|---|---|---|
 | `tool` | string | — | Generation tool to use: `xcodegen` or `tuist` |
-| `command` | string | — | Custom shell command to run for generation (overrides `tool`) |
-| `spec_path` | string | — | Path to the project spec file (e.g. `project.yml` for XcodeGen) |
+| `command` | string | — | Custom shell command to run for generation (overrides `tool`; runs as written, so pass the spec yourself) |
+| `spec_path` | string | — | Path to the project spec file (e.g. `project.yml` for XcodeGen). Passed as `--spec` to the default XcodeGen command |
 | `output_project` | string | — | Expected output `.xcodeproj` path (used to verify generation succeeded) |
 | `auto_generate` | bool | `true` | Automatically run generation before Xcode-dependent actions. Set to `false` to skip. |
 
@@ -501,6 +511,7 @@ Workflows can be defined as a plain array of steps (legacy) or as an object with
 workflows:
   beta:
     - action: archive
+    - action: export
     - action: testflight
 
 # New format: object with workflow-level overrides
@@ -548,7 +559,8 @@ Workflow notes:
 
 - `export` can write an IPA into `export.output_directory`.
 - `testflight` and `upload` can reuse that exported IPA automatically when they run after `export` in the same workflow and no explicit `ipa` / `ipa_path` is set.
-- `validate` reports an error when `testflight` or `upload` has no explicit IPA and no prior export context.
+- `validate` reports an error when `testflight` or `upload` has no explicit IPA and no prior export context, or follows an `archive` that no `export` turned into an IPA. An IPA from an earlier run is never used after an `archive` step.
+- An Android `archive` returns the AAB this build wrote. It fails when there is none (for example a flavored project without `flavor`) or when several cannot be told apart.
 
 ## `custom_actions`
 
@@ -642,14 +654,14 @@ Top-level workflow steps support reserved interpolation tokens and an optional `
 |---|---|
 | `{{version}}` | The marketing version (e.g. `1.2.3`), from a prior `version` step or the current versioning source. |
 | `{{build_number}}` | The build number (e.g. `42`). |
-| `{{version_changed}}` | `true`/`false` — whether the marketing version string changed (`false` for a build-only bump). |
+| `{{version_changed}}` | `true`/`false` — whether any step so far changed the marketing version (`false` after only build bumps). |
 
 Rules:
 
 - Tokens are substituted into string leaves of a step's `options:` **and** into its `when:` value, at run time.
-- Values come from the most recent `version` step's result. Before any `version` step runs they are seeded best-effort from the current versioning source (and `{{version_changed}}` is `false`).
-- In options, an unknown or not-yet-resolved token is left **literal** (and logged) rather than expanding to empty.
-- These are **distinct** from composite `{{param.NAME}}` references and from Shipfile `${ENV_VAR}` expansion. Resolution is scoped to top-level workflow steps; tokens inside `custom_actions` substeps are not resolved in this release.
+- Values come from the most recent `version` step's result, including one inside a custom action. Before any `version` step runs they are seeded best-effort from the current versioning source (and `{{version_changed}}` is `false`).
+- A step whose options still hold one of these tokens fails. When no earlier step can provide it, the workflow fails before the first step. Unknown `{{names}}` are left literal.
+- These are **distinct** from composite `{{param.NAME}}` references and from Shipfile `${ENV_VAR}` expansion. Resolution is scoped to top-level workflow steps; `shipit validate yml` rejects them inside `custom_actions`. Declare a parameter there and pass the token from the calling step.
 
 ### `when:` conditions
 
@@ -675,6 +687,12 @@ workflows:
     - action: git
       options: { operation: push, push_tags: true }
 ```
+
+`git` steps publish only what the workflow made:
+
+- `commit` commits `paths`, or by default the files that earlier `version` steps wrote. Other changes, staged or not, stay out. It fails when there is nothing to commit.
+- `push` with `push_tags: true` pushes the tags that earlier steps created, or `tag_name`. Other local tags are never pushed.
+- `push` needs `branch` on a detached HEAD, which is what many CI checkouts have: `{ operation: push, branch: main, push_tags: true }`.
 
 `shipit generate --goal release` scaffolds this workflow (including the git commit/tag/push tail) for both iOS and Android.
 
@@ -872,7 +890,7 @@ The platform comes from the project (or `--platform` on the CLI), not from a ste
 
 | Option | Type | Default | Description |
 |---|---|---|---|
-| `xcresult_path` | string | auto-discovered | Explicit `.xcresult` bundle path (iOS) |
+| `xcresult_path` | string | this run's `test` step | `.xcresult` bundle path (iOS). Required unless an earlier `test` step in the same workflow run wrote exactly one; bundles from earlier runs are never picked |
 | `report_path` | string | auto-discovered | Explicit coverage report path: JaCoCo/Kover XML (Android) or an LCOV / SwiftPM LLVM JSON file |
 | `input_format` | string | auto-detected | Portable encoding: `swift`, `lcov`, `jacoco`, or `kover` |
 | `runner` | string | `unknown` | Tool that wrote an LCOV input (`flutter-test` or `jest`); LCOV does not say. Ignored for other formats |

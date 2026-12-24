@@ -2,7 +2,9 @@ import Foundation
 import Logging
 import SwiftyShell
 
-/// Bumps `CFBundleVersion` and/or `CFBundleShortVersionString` in the Xcode project.
+/// Bumps the build number and/or marketing version in the configured version source.
+///
+/// Fails, rather than guessing, when the current value cannot be parsed or the new one does not take effect.
 ///
 /// Supports sequential, timestamp, and commit-count strategies for build numbers,
 /// and major/minor/patch bumping for version strings.
@@ -101,11 +103,16 @@ public struct VersionAction: Action {
         /// step and avoid re-tagging the same `v<version>`.
         public let versionChanged: Bool
 
+        /// The files that were written, relative to the current directory when inside it. Empty when nothing
+        /// changed. A later `git` commit step without `paths` commits these.
+        public let files: [String]
+
         /// Creates a `Result`.
-        public init(version: String, buildNumber: String, versionChanged: Bool = false) {
+        public init(version: String, buildNumber: String, versionChanged: Bool = false, files: [String] = []) {
             self.version = version
             self.buildNumber = buildNumber
             self.versionChanged = versionChanged
+            self.files = files
         }
     }
 

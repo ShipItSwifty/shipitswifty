@@ -71,7 +71,7 @@ struct CoverageCommand: AsyncParsableCommand {
 
     // MARK: - Source overrides
 
-    @Option(name: .customLong("xcresult"), help: "Explicit path to .xcresult bundle (iOS). Auto-discovered when omitted.")
+    @Option(name: .customLong("xcresult"), help: "Path to the .xcresult bundle. Required on iOS")
     var xcresultPath: String?
 
     @Option(name: .long, help: "Explicit path to JaCoCo XML report (Android). Auto-discovered when omitted.")
@@ -135,7 +135,7 @@ struct CoverageCommand: AsyncParsableCommand {
 
             if global.dryRun {
                 let platform = context.platform.rawValue
-                let source = xcresultPath ?? report ?? "<auto-discovered>"
+                let source = xcresultPath ?? report ?? (context.platform == .ios ? "<missing: pass --xcresult>" : "<auto-discovered>")
                 try outputDryRun(
                     action: CoverageAction.name,
                     message: "Would read \(platform) coverage from '\(source)'",

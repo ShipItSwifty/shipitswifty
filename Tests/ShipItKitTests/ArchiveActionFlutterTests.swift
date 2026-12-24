@@ -10,6 +10,9 @@ struct ArchiveActionFlutterTests {
 
     @Test("Flutter Android archive runs flutter build appbundle and returns AAB path")
     func flutterAndroidArchive() async throws {
+        let scratch = try TemporaryDirectory()
+        defer { try? scratch.remove() }
+        try writeArtifacts(["build/app/outputs/bundle/release/app-release.aab"], in: scratch.url)
         let (executor, commands) = makeCaptureExecutor { _, _ in
             ShellOutput(stdout: "✓ Built build/app/outputs/bundle/release/app-release.aab\n", stderr: "", exitCode: 0)
         }
@@ -17,19 +20,25 @@ struct ArchiveActionFlutterTests {
             platform: .android,
             androidBuildSystem: .flutter
         )
-        let context = makeTestActionContext(executor: executor, config: config, platform: .android)
+        let context = makeTestActionContext(
+            shell: ShellContext(executor: executor, workingDirectory: scratch.url.path), config: config, platform: .android)
 
         let result = try await ArchiveAction().run(with: ArchiveAction.Options(), context: context)
 
         let captured = commands()
         #expect(captured.contains { $0.contains("flutter") && $0.contains("appbundle") })
-        #expect(result.aabPath == absoluteInCurrentDirectory("build/app/outputs/bundle/release/app-release.aab"))
+        #expect(
+            result.aabPath
+                == scratch.url.appendingPathComponent("build/app/outputs/bundle/release/app-release.aab").standardizedFileURL.path)
         #expect(result.archivePath == nil)
         #expect(result.ipaPath == nil)
     }
 
     @Test("Flutter Android archive returns flavor-aware AAB path")
     func flutterAndroidArchiveUsesFlavorPath() async throws {
+        let scratch = try TemporaryDirectory()
+        defer { try? scratch.remove() }
+        try writeArtifacts(["app-free-release.aab"], in: scratch.url)
         let (executor, _) = makeCaptureExecutor { _, _ in
             ShellOutput(stdout: "✓ Built app-free-release.aab\n", stderr: "", exitCode: 0)
         }
@@ -37,14 +46,15 @@ struct ArchiveActionFlutterTests {
             platform: .android,
             androidBuildSystem: .flutter
         )
-        let context = makeTestActionContext(executor: executor, config: config, platform: .android)
+        let context = makeTestActionContext(
+            shell: ShellContext(executor: executor, workingDirectory: scratch.url.path), config: config, platform: .android)
 
         let result = try await ArchiveAction().run(
             with: ArchiveAction.Options(flavor: "free"),
             context: context
         )
 
-        #expect(result.aabPath == absoluteInCurrentDirectory("app-free-release.aab"))
+        #expect(result.aabPath == scratch.url.appendingPathComponent("app-free-release.aab").standardizedFileURL.path)
     }
 
     @Test("Flutter iOS archive runs flutter build ipa and returns the generated IPA")
@@ -89,6 +99,9 @@ struct ArchiveActionFlutterTests {
 
     @Test("React Native Android archive runs npx react-native build-android and returns AAB path")
     func rnAndroidArchive() async throws {
+        let scratch = try TemporaryDirectory()
+        defer { try? scratch.remove() }
+        try writeArtifacts(["android/app/build/outputs/bundle/release/app-release.aab"], in: scratch.url)
         let (executor, commands) = makeCaptureExecutor { _, _ in
             ShellOutput(stdout: "BUILD SUCCESSFUL\n", stderr: "", exitCode: 0)
         }
@@ -97,14 +110,17 @@ struct ArchiveActionFlutterTests {
             androidBuildSystem: .reactNative,
             androidBuildVariant: "release"
         )
-        let context = makeTestActionContext(executor: executor, config: config, platform: .android)
+        let context = makeTestActionContext(
+            shell: ShellContext(executor: executor, workingDirectory: scratch.url.path), config: config, platform: .android)
 
         let result = try await ArchiveAction().run(with: ArchiveAction.Options(), context: context)
 
         let captured = commands()
         #expect(captured.contains { $0.contains("npx") && $0.contains("react-native") && $0.contains("build-android") })
         #expect(captured.contains { $0.contains("--tasks bundleRelease") })
-        #expect(result.aabPath == absoluteInCurrentDirectory("android/app/build/outputs/bundle/release/app-release.aab"))
+        #expect(
+            result.aabPath
+                == scratch.url.appendingPathComponent("android/app/build/outputs/bundle/release/app-release.aab").standardizedFileURL.path)
     }
 
     @Test("React Native Android archive falls back to gradlew when RN build-android is unavailable")

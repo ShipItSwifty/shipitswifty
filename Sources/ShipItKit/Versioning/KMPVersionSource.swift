@@ -22,7 +22,7 @@ import Logging
 /// Line-based replacement preserves comments and ordering. If a key is missing the
 /// source throws so callers can surface a clear error rather than silently inserting
 /// a value at an unpredictable location.
-struct KMPVersionSource: Sendable {
+struct KMPVersionSource: VersionFileSource {
     private let context: ActionContext
     private let logger = Logger.forType(subsystem: "ShipItSwifty", KMPVersionSource.self)
 
@@ -88,21 +88,24 @@ struct KMPVersionSource: Sendable {
 
     // MARK: - Private helpers
 
-    private func loadProperties() throws -> String {
-        let url = URL(fileURLWithPath: propertiesPath)
-        guard FileManager.default.fileExists(atPath: url.path) else {
+    func filePath() throws -> String {
+        guard FileManager.default.fileExists(atPath: propertiesPath) else {
             throw ShipItError.invalidConfiguration(
                 reason: "Gradle properties file not found at '\(propertiesPath)'. "
                     + "Set versioning.spec_path in Shipfile.yml to the file that holds versionName/versionCode."
             )
         }
-        return try String(contentsOf: url, encoding: .utf8)
+        return propertiesPath
+    }
+
+    private func loadProperties() throws -> VersionFileText {
+        try VersionFileText(contentsOfFile: try filePath())
     }
 
     /// Extracts a `key=value` pair value, skipping comment lines and ignoring whitespace
     /// around the equals sign.
-    private func extractValue(key: String, from content: String) -> String? {
-        for line in content.components(separatedBy: "\n") {
+    private func extractValue(key: String, from content: VersionFileText) -> String? {
+        for line in content.lines {
             let trimmed = line.trimmingCharacters(in: .whitespaces)
             if trimmed.hasPrefix("#") || trimmed.hasPrefix("!") { continue }
             guard trimmed.hasPrefix("\(key)=") || trimmed.hasPrefix("\(key) =") else { continue }
@@ -119,18 +122,16 @@ struct KMPVersionSource: Sendable {
     /// Updates an existing `key=value` line in place. Throws when the key is missing rather
     /// than appending at an unpredictable location.
     private func updateProperty(key: String, value: String) throws {
-        let url = URL(fileURLWithPath: propertiesPath)
-        let content = try String(contentsOf: url, encoding: .utf8)
-        var lines = content.components(separatedBy: "\n")
+        var text = try loadProperties()
         var found = false
 
-        for (index, line) in lines.enumerated() {
+        for (index, line) in text.lines.enumerated() {
             let trimmed = line.trimmingCharacters(in: .whitespaces)
             if trimmed.hasPrefix("#") || trimmed.hasPrefix("!") { continue }
             guard trimmed.hasPrefix("\(key)=") || trimmed.hasPrefix("\(key) =") else { continue }
 
             let indent = String(line.prefix(while: { $0 == " " || $0 == "\t" }))
-            lines[index] = "\(indent)\(key)=\(value)"
+            text.lines[index] = "\(indent)\(key)=\(value)"
             found = true
             break
         }
@@ -142,6 +143,6 @@ struct KMPVersionSource: Sendable {
             )
         }
 
-        try lines.joined(separator: "\n").write(to: url, atomically: true, encoding: .utf8)
+        try text.write(toFile: propertiesPath)
     }
 }

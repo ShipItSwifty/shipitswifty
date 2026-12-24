@@ -13,20 +13,22 @@ Both produce identical ``CoverageAction/Result`` shapes, so downstream tooling (
 
 ## CLI quick reference
 
+On iOS pass the bundle to read. In a workflow, a `coverage` step after a `test` step reads that step's bundle.
+Bundles left in `build/` by earlier runs are never picked automatically.
+
 ```bash
-shipit coverage                                              # auto-discover, first-party default
-shipit coverage --first-party-only --targets                # per-target summary
-shipit coverage --files                                     # per-file breakdown
-shipit coverage --format json                               # machine-readable
-shipit coverage --format markdown                           # PR comment / CI summary
-shipit coverage --summary                                   # single overall line
-shipit coverage --xcresult ./build/MyApp-tests.xcresult     # iOS explicit path
+shipit coverage --xcresult build/Tests.xcresult  # first-party default
+shipit coverage --xcresult build/Tests.xcresult --first-party-only --targets  # per-target summary
+shipit coverage --xcresult build/Tests.xcresult --files  # per-file breakdown
+shipit coverage --xcresult build/Tests.xcresult --format json  # machine-readable
+shipit coverage --xcresult build/Tests.xcresult --format markdown  # PR comment / CI summary
+shipit coverage --xcresult build/Tests.xcresult --summary  # single overall line
 shipit coverage --platform android                          # Android (JaCoCo XML)
 shipit coverage --platform android \
                 --report ./app/build/reports/jacoco/test/jacocoTestReport.xml
-shipit coverage --include-target MyFeatureKit                # explicit include
-shipit coverage --exclude-target GoogleSignIn                # explicit exclude
-shipit coverage --sort name --limit 10                       # alphabetical, capped
+shipit coverage --xcresult build/Tests.xcresult --include-target MyFeatureKit  # explicit include
+shipit coverage --xcresult build/Tests.xcresult --exclude-target GoogleSignIn  # explicit exclude
+shipit coverage --xcresult build/Tests.xcresult --sort name --limit 10  # alphabetical, capped
 ```
 
 ## First-party filtering
@@ -62,9 +64,9 @@ JSON example (truncated):
 ## Programmatic use
 
 ```swift
-// iOS — auto-discover xcresult from config
+// iOS
 let result = try await CoverageAction().run(
-    with: .init(firstPartyOnly: true, format: .text),
+    with: .init(firstPartyOnly: true, format: .text, xcresultPath: "./build/Tests.xcresult"),
     context: context
 )
 print("Overall: \(result.overallLineCoverage)%")
@@ -84,16 +86,16 @@ for module in result.modules {
 Coverage is most useful when wired into your PR feedback loop:
 
 ```bash
-shipit test --enable-code-coverage
-shipit coverage --format markdown >> "$GITHUB_STEP_SUMMARY"
-shipit coverage --format json --summary
+shipit test --code-coverage --result-bundle-path build/Tests.xcresult
+shipit coverage --xcresult build/Tests.xcresult --format markdown >> "$GITHUB_STEP_SUMMARY"
+shipit coverage --xcresult build/Tests.xcresult --format json --summary
 ```
 
 For a hard CI gate:
 
 ```bash
 THRESHOLD=70
-ACTUAL=$(shipit coverage --format json --summary | jq '.payload.overallLineCoverage')
+ACTUAL=$(shipit coverage --xcresult build/Tests.xcresult --format json --summary | jq '.payload.overallLineCoverage')
 if (( $(echo "$ACTUAL < $THRESHOLD" | bc -l) )); then
   echo "Coverage $ACTUAL% below threshold $THRESHOLD%" >&2
   exit 1

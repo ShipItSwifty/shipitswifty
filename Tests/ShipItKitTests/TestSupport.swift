@@ -63,6 +63,47 @@ final class ResponseQueue: Sendable {
     }
 }
 
+/// Makes mocked version tools behave like the real ones: a value that a command wrote is what later commands read.
+///
+/// A bump is read back, so a mock that keeps answering with the old version is a bump that did not work.
+struct VersionToolState: Sendable {
+    private let written = TestValueBox<[String: String]>([:])
+
+    /// Records what `command` wrote, or puts earlier writes into the `output` of a read.
+    func apply(_ command: Command, to output: ShellOutput) -> ShellOutput {
+        guard output.exitCode == 0 else { return output }
+        let arguments = command.arguments
+        let (marketing, build) = ("MARKETING_VERSION", "CURRENT_PROJECT_VERSION")
+        if arguments.contains("new-marketing-version") {
+            written.withValue { $0[marketing] = arguments.last }
+        } else if arguments.contains("new-version") {
+            written.withValue { $0[build] = arguments.last }
+        } else if arguments.contains("-replace"), let flag = arguments.firstIndex(of: "-string") {
+            let key = arguments.contains("CFBundleVersion") ? build : marketing
+            written.withValue { $0[key] = arguments[flag + 1] }
+        }
+
+        let values = written.get()
+        let readsBuild = arguments.contains("what-version") || arguments.contains("CFBundleVersion")
+        let readsMarketing = arguments.contains("what-marketing-version") || arguments.contains("CFBundleShortVersionString")
+        if readsBuild || readsMarketing {
+            guard let value = values[readsBuild ? build : marketing] else { return output }
+            return ShellOutput(stdout: value + "\n", stderr: "", exitCode: 0)
+        }
+        guard arguments.contains("-showBuildSettings") else { return output }
+        let lines = output.stdout.components(separatedBy: "\n").map { line in
+            let key = line.components(separatedBy: " = ")[0].trimmingCharacters(in: .whitespaces)
+            return values[key].map { "\(key) = \($0)" } ?? line
+        }
+        return ShellOutput(stdout: lines.joined(separator: "\n"), stderr: "", exitCode: 0)
+    }
+
+    static func executor(_ handler: @escaping MockExecutor.Handler) -> MockExecutor {
+        let state = VersionToolState()
+        return MockExecutor { command, context in state.apply(command, to: try await handler(command, context)) }
+    }
+}
+
 /// Creates a `MockExecutor` that records the `.description` of every command it
 /// receives, plus a thread-safe reader closure backed by TestCommons.
 ///
@@ -154,6 +195,15 @@ func absoluteInCurrentDirectory(_ relativePath: String) -> String {
         fileURLWithPath: relativePath,
         relativeTo: URL(fileURLWithPath: FileManager.default.currentDirectoryPath, isDirectory: true)
     ).standardizedFileURL.path
+}
+
+/// Writes placeholder artifacts below `root`, for actions that check a build left its output behind.
+func writeArtifacts(_ paths: [String], in root: URL) throws {
+    for path in paths {
+        let url = root.appendingPathComponent(path)
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("artifact".utf8).write(to: url)
+    }
 }
 
 /// Rendering-agnostic lookups for tests that locate a tool argument in a recorded command.

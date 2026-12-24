@@ -47,7 +47,9 @@ extension WorkflowPlanTests {
 
     @Test func resumeRequiresSameRevisionAndLocalSteps() async throws {
         for action in ["swiftlint", "coverage", "notify"] {
-            let config = ResolvedConfig(workflows: ["checks": .init(steps: [.init(action: action), .init(action: action)])])
+            let step = WorkflowStepConfig(
+                action: action, options: action == "coverage" ? .object(["xcresult_path": .string("Tests.xcresult")]) : nil)
+            let config = ResolvedConfig(workflows: ["checks": .init(steps: [step, step])])
             let plan = try await WorkflowPlan(named: "checks", config: config)
             let record = WorkflowRun(
                 id: "example", workflow: "checks", revision: "original", started: "2026-01-01T00:00:00.000Z",

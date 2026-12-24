@@ -123,7 +123,8 @@ struct SwiftPMFixtureIntegrationTests {
             #expect(run.directory.appendingPathComponent("report.json").path.hasSuffix("report.json"))
             // The workflow also stages the evidence for CI upload, even though nothing failed.
             let staged = project.appendingPathComponent("build/workflow-artifacts")
-            let workflow = try FileManager.default.contentsOfDirectory(atPath: staged.path).first
+            // The folder also holds the `.gitignore` that keeps run records out of commits.
+            let workflow = try FileManager.default.contentsOfDirectory(atPath: staged.path).first { !$0.hasPrefix(".") }
             #expect(workflow != nil)
             #expect(
                 FileManager.default.fileExists(

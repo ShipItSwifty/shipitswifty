@@ -48,7 +48,7 @@ public struct ProvisionAction: Action {
         public var appName: String?
 
         /// Device UDIDs to register (for `registerDevices`).
-        public var deviceUDIDs: [String]?
+        public var deviceUdids: [String]?
 
         /// Device names corresponding to the UDIDs.
         public var deviceNames: [String]?
@@ -58,19 +58,19 @@ public struct ProvisionAction: Action {
         /// - Parameter operation: The provisioning operation to perform.
         /// - Parameter bundleId: Bundle ID to create (for `createAppId`).
         /// - Parameter appName: App name for the new bundle ID.
-        /// - Parameter deviceUDIDs: Device UDIDs to register (for `registerDevices`).
+        /// - Parameter deviceUdids: Device UDIDs to register (for `registerDevices`).
         /// - Parameter deviceNames: Device names corresponding to the UDIDs.
         public init(
             operation: ProvisionOperation = .listBundleIds,
             bundleId: String? = nil,
             appName: String? = nil,
-            deviceUDIDs: [String]? = nil,
+            deviceUdids: [String]? = nil,
             deviceNames: [String]? = nil
         ) {
             self.operation = operation
             self.bundleId = bundleId
             self.appName = appName
-            self.deviceUDIDs = deviceUDIDs
+            self.deviceUdids = deviceUdids
             self.deviceNames = deviceNames
         }
     }
@@ -90,14 +90,60 @@ public struct ProvisionAction: Action {
         }
     }
 
-    public func run(with options: Options, context: ActionContext) async throws -> Result {
-        logger.info("Provision operation: \(options.operation.rawValue)")
+    /// What a run would send to the Developer Portal. `run` and the CLI's `--dry-run` preview both use it.
+    public struct Plan: Codable, Sendable, Equatable {
+        /// A device to register.
+        public struct Device: Codable, Sendable, Equatable {
+            /// The device's display name.
+            public let name: String
+            /// The device's UDID.
+            public let udid: String
+        }
 
+        /// The operation to perform.
+        public let operation: ProvisionOperation
+        /// The App ID to create (`createAppId` only).
+        public let bundleId: String?
+        /// The new App ID's display name (`createAppId` only).
+        public let appName: String?
+        /// The devices to register (`registerDevices` only).
+        public let devices: [Device]
+    }
+
+    /// Resolves and checks the options without contacting App Store Connect.
+    ///
+    /// - Throws: ``ShipItError/invalidConfiguration(reason:)`` when the operation lacks what it needs.
+    public static func plan(options: Options, config: ResolvedConfig) throws -> Plan {
         switch options.operation {
         case .createAppId:
-            return try await createAppId(options: options, context: context)
+            guard let bundleId = options.bundleId ?? config.bundleID else {
+                throw ShipItError.invalidConfiguration(reason: "createAppId requires a bundle ID")
+            }
+            return Plan(operation: .createAppId, bundleId: bundleId, appName: options.appName ?? bundleId, devices: [])
         case .registerDevices:
-            return try await registerDevices(options: options, context: context)
+            let udids = options.deviceUdids ?? []
+            guard !udids.isEmpty else {
+                throw ShipItError.invalidConfiguration(reason: "registerDevices requires at least one UDID")
+            }
+            let names = options.deviceNames ?? []
+            let devices = udids.enumerated().map { index, udid in
+                Plan.Device(name: index < names.count ? names[index] : udid, udid: udid)
+            }
+            return Plan(operation: .registerDevices, bundleId: nil, appName: nil, devices: devices)
+        case .listDevices, .listBundleIds:
+            return Plan(operation: options.operation, bundleId: nil, appName: nil, devices: [])
+        }
+    }
+
+    public func run(with options: Options, context: ActionContext) async throws -> Result {
+        logger.info("Provision operation: \(options.operation.rawValue)")
+        let plan = try Self.plan(options: options, config: context.config)
+
+        switch plan.operation {
+        case .createAppId:
+            return try await createAppId(plan: plan, context: context)
+        case .registerDevices:
+            return try await registerDevices(plan.devices, context: context)
         case .listDevices:
             return try await listDevices(context: context)
         case .listBundleIds:
@@ -107,12 +153,10 @@ public struct ProvisionAction: Action {
 
     // MARK: - Operations
 
-    private func createAppId(options: Options, context: ActionContext) async throws -> Result {
-        let bundleId = options.bundleId ?? context.config.bundleID
-        guard let bundleId else {
+    private func createAppId(plan: Plan, context: ActionContext) async throws -> Result {
+        guard let bundleId = plan.bundleId, let appName = plan.appName else {
             throw ShipItError.invalidConfiguration(reason: "createAppId requires a bundle ID")
         }
-        let appName = options.appName ?? bundleId
 
         logger.info("Creating App ID: \(bundleId)")
 
@@ -135,24 +179,16 @@ public struct ProvisionAction: Action {
         return Result(resourceIDs: [response.data.id], message: "Created App ID '\(bundleId)' with ID \(response.data.id)")
     }
 
-    private func registerDevices(options: Options, context: ActionContext) async throws -> Result {
-        let udids = options.deviceUDIDs ?? []
-        let names = options.deviceNames ?? udids
-
-        guard !udids.isEmpty else {
-            throw ShipItError.invalidConfiguration(reason: "registerDevices requires at least one UDID")
-        }
-
+    private func registerDevices(_ devices: [Plan.Device], context: ActionContext) async throws -> Result {
         var registeredIDs: [String] = []
 
-        for (index, udid) in udids.enumerated() {
-            let name = index < names.count ? names[index] : udid
-            logger.info("Registering device: \(name) (\(udid))")
+        for device in devices {
+            logger.info("Registering device: \(device.name) (\(device.udid))")
 
             let body = RegisterDeviceRequest(
                 data: .init(
                     type: "devices",
-                    attributes: .init(name: name, udid: udid, platform: "IOS")
+                    attributes: .init(name: device.name, udid: device.udid, platform: "IOS")
                 )
             )
 

@@ -87,9 +87,9 @@ jobs:
 ### Coverage in PR comments
 
 ```yaml
-- run: shipit test --enable-code-coverage
-- run: shipit coverage --format markdown >> "$GITHUB_STEP_SUMMARY"
-- run: shipit coverage --format json --summary
+- run: shipit test --code-coverage --result-bundle-path build/Tests.xcresult
+- run: shipit coverage --xcresult build/Tests.xcresult --format markdown >> "$GITHUB_STEP_SUMMARY"
+- run: shipit coverage --xcresult build/Tests.xcresult --format json --summary
 ```
 
 ### Coverage gate
@@ -98,7 +98,7 @@ jobs:
 - name: Enforce coverage threshold
   run: |
     THRESHOLD=70
-    ACTUAL=$(shipit coverage --format json --summary | jq '.payload.overallLineCoverage')
+    ACTUAL=$(shipit coverage --xcresult build/Tests.xcresult --format json --summary | jq '.payload.overallLineCoverage')
     awk -v a="$ACTUAL" -v t="$THRESHOLD" 'BEGIN { exit (a < t) }' \
       || { echo "::error::Coverage $ACTUAL% < $THRESHOLD%"; exit 1; }
 ```
