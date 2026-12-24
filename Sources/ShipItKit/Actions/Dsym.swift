@@ -156,19 +156,24 @@ public struct DsymAction: Action {
                 reason: "dsym upload requires an upload URL. Set upload_url in the workflow step options.")
         }
 
-        logger.info("Uploading dSYMs from \(dsymPath) to \(uploadUrl)")
+        logger.info("Uploading dSYMs")
 
         guard let url = URL(string: uploadUrl) else {
-            throw ShipItError.uploadFailed(asset: dsymPath, reason: "Invalid upload URL: \(uploadUrl)")
+            throw ShipItError.uploadFailed(asset: dsymPath, reason: "Invalid upload URL")
         }
 
-        let dsymData = try Data(contentsOf: URL(fileURLWithPath: dsymPath))
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
-        request.httpBody = dsymData
         request.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
 
-        let (_, response) = try await URLSession.shared.data(for: request)
+        let response: URLResponse
+        do {
+            response = try await URLSession.shared.upload(for: request, fromFile: URL(fileURLWithPath: dsymPath)).1
+        } catch {
+            try Task.checkCancellation()
+            if error is CancellationError { throw error }
+            throw ShipItError.uploadFailed(asset: dsymPath, reason: "dSYM delivery failed. Check the destination before retrying.")
+        }
         guard let httpResponse = response as? HTTPURLResponse,
             (200..<300).contains(httpResponse.statusCode)
         else {

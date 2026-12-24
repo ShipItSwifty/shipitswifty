@@ -44,7 +44,7 @@ struct ArchiveActionFlutterTests {
             context: context
         )
 
-        #expect(result.aabPath == absoluteInCurrentDirectory("build/app/outputs/bundle/freeRelease/app-free-release.aab"))
+        #expect(result.aabPath == absoluteInCurrentDirectory("app-free-release.aab"))
     }
 
     @Test("Flutter iOS archive runs flutter build ipa and returns the generated IPA")

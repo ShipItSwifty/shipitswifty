@@ -1,3 +1,5 @@
+import Foundation
+
 public struct WorkflowPlan: Sendable {
     public let workflow: Workflow
     private let registry: ActionRegistry
@@ -22,7 +24,7 @@ public struct WorkflowPlan: Sendable {
         try await registry.registerCustomActions(config.customActions)
 
         let steps = workflowConfig.steps.map {
-            WorkflowStep(action: $0.action, options: $0.options, when: $0.when, artifacts: $0.artifacts)
+            WorkflowStep(action: $0.action, id: $0.id, options: $0.options, when: $0.when, artifacts: $0.artifacts)
         }
         let plan = Workflow(
             workflow,
@@ -41,7 +43,17 @@ public struct WorkflowPlan: Sendable {
         self.registry = registry
     }
 
-    public func run(context: ActionContext) async throws -> WorkflowResult {
-        try await workflow.run(context: context, registry: registry)
+    public func run(
+        context: ActionContext, revision: String? = nil, resuming previous: WorkflowRun? = nil,
+        onEvent: (@Sendable (WorkflowEvent) -> Void)? = nil
+    ) async throws -> WorkflowResult {
+        let offset = try previous?.resumeIndex(plan: self, config: context.config, revision: revision) ?? 0
+        let prefix = workflow.steps.prefix(offset).map { ActionResultEnvelope(action: $0.action, status: "reused", payload: nil) }
+        var record = WorkflowRun(
+            id: UUID().uuidString, workflow: workflow.name, revision: revision, started: WorkflowRun.timestamp(),
+            fingerprint: try WorkflowRun.fingerprint(config: context.config, name: workflow.name), steps: prefix, status: "running",
+            resumedFrom: previous?.id)
+        record.processID = ProcessInfo.processInfo.processIdentifier
+        return try await workflow.execute(context: context, registry: registry, history: record, onEvent: onEvent)
     }
 }

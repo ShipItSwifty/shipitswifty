@@ -46,7 +46,8 @@ struct EnvCommand: AsyncParsableCommand {
                 formatter.printKV("Archive Method", config.archiveExportMethod)
                 formatter.printKV("Code Signing Type", config.codeSigningType)
                 formatter.printKV("Code Signing Storage", config.codeSigningStorage)
-                formatter.printKV("Code Signing Git URL", config.codeSigningGitUrl ?? "(not set)")
+                formatter.printKV(
+                    "Code Signing Git URL", redact ? redactValue(config.codeSigningGitUrl) : config.codeSigningGitUrl ?? "(not set)")
                 formatter.printKV(
                     "Slack Webhook", config.slackWebhookUrl != nil ? (redact ? "[REDACTED]" : config.slackWebhookUrl!) : "(not set)")
 
@@ -77,6 +78,7 @@ struct EnvCommand: AsyncParsableCommand {
                             envEntries(from: environment, config: config).reduce(into: [String: JSONValue]()) { result, entry in
                                 result[entry.key] = .string(entry.displayValue(redacted: redact))
                             }),
+                        "sources": .object(config.sources.mapValues(JSONValue.string)),
                         "processedFiles": .array(config.processedFiles.map { .string($0) }),
                         "scheme": config.appScheme.map { .string($0) } ?? .null,
                         "bundleId": config.bundleID.map { .string($0) } ?? .null,
@@ -141,7 +143,7 @@ struct EnvCommand: AsyncParsableCommand {
             EnvEntry(key: "SHIPIT_BUILD__DERIVED_DATA_PATH", value: environment.value(for: "SHIPIT_BUILD__DERIVED_DATA_PATH")),
             EnvEntry(key: "SHIPIT_ARCHIVE__EXPORT_METHOD", value: environment.value(for: "SHIPIT_ARCHIVE__EXPORT_METHOD")),
             EnvEntry(key: "SHIPIT_ARCHIVE__OUTPUT_PATH", value: environment.value(for: "SHIPIT_ARCHIVE__OUTPUT_PATH")),
-            EnvEntry(key: "SHIPIT_CODE_SIGNING__GIT_URL", value: environment.value(for: "SHIPIT_CODE_SIGNING__GIT_URL")),
+            EnvEntry(key: "SHIPIT_CODE_SIGNING__GIT_URL", value: environment.value(for: "SHIPIT_CODE_SIGNING__GIT_URL"), isSensitive: true),
             EnvEntry(key: "VAULT_PASSWORD", value: environment.value(for: "VAULT_PASSWORD"), isSensitive: true),
             EnvEntry(key: "SLACK_WEBHOOK_URL", value: environment.value(for: "SLACK_WEBHOOK_URL"), isSensitive: true),
         ]

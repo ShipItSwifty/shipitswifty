@@ -5,6 +5,7 @@ app:
 android:
   module: app
   build_variant: release
+  package_name: com.shipitswifty.integration
 
 workflows:
   release:

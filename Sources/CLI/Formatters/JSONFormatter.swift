@@ -58,7 +58,9 @@ public struct JSONFormatter: Sendable {
             action: action,
             status: "failure",
             payload: .object([
-                "error": .string(error.errorDescription ?? error.localizedDescription),
+                "code": .string(error.diagnosticCode),
+                "retryPolicy": .string(error.retryPolicy),
+                "error": .string(ArgumentRedactor().sanitize(error.errorDescription ?? error.localizedDescription)),
                 "exitCode": .int(Int(error.exitCode)),
                 "suggestions": .array(suggestions.map { .string($0) }),
             ])

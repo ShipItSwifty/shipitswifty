@@ -82,7 +82,8 @@ enum CrossPlatformArtifactPaths {
     }
 
     static func locateExportedIPA(context: ActionContext) -> String? {
-        if let ledger = context.artifactLedger {
+        // Once a step has produced or failed to produce an IPA, only that workflow's own output is eligible.
+        if let ledger = context.artifactLedger, ledger.attemptedIPA {
             return ledger.singleIPA
         }
         let directory =

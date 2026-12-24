@@ -139,6 +139,7 @@ struct TestCommand: AsyncParsableCommand {
             if let selected = workflow ?? (directOptions ? nil : config.testWorkflow) {
                 var run = RunCommand()
                 run.global = global
+                run.events = false
                 run.workflow = selected
                 try await run.execute(config: config)
                 return

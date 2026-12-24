@@ -5,8 +5,8 @@ import SwiftyShell
 
 /// Manages certificates and provisioning profiles via encrypted vault storage.
 ///
-/// Supports syncing from a Git-backed repository, importing existing certificates,
-/// and cleaning up CI-created keychains and profiles.
+/// Supports syncing from a Git-backed repository and cleaning up CI-created keychains
+/// and profiles. The `import` operation is not implemented and fails.
 ///
 /// ## Usage
 /// ```swift
@@ -30,7 +30,7 @@ public struct SignAction: Action {
         case `init`
         /// Sync certificates and profiles from the storage repository.
         case sync
-        /// Import a .p12 and .mobileprovision into the storage repository.
+        /// Not implemented: fails without changing the storage repository.
         case `import`
         /// Remove temporary keychain and installed profiles created during sync --ci.
         case cleanup
@@ -133,7 +133,7 @@ public struct SignAction: Action {
 
         let profileType = options.type ?? "development"
         let isCi = options.ci ?? false
-        logger.info("Syncing \(profileType) certificates from \(gitUrl) (CI: \(isCi))")
+        logger.info("Syncing \(profileType) certificates (CI: \(isCi))")
 
         let certManager = CertificateManager()
         try await certManager.sync(
@@ -157,9 +157,8 @@ public struct SignAction: Action {
         }
 
         let keychain = KeychainHelper()
-        if options.ci ?? false {
-            try await keychain.createTemporaryKeychain(context: context)
-        }
+        let keychainPassword =
+            options.ci ?? false ? try await keychain.createTemporaryKeychain(context: context) : nil
 
         let tempDirectory = FileManager.default.temporaryDirectory
             .appendingPathComponent("shipit-manual-signing-\(UUID().uuidString)", isDirectory: true)
@@ -188,7 +187,10 @@ public struct SignAction: Action {
                 "manual signing requires code_signing.provisioning_profile_path or code_signing.provisioning_profile_base64."
         )
 
-        try await keychain.installCertificate(p12Path: p12Path, password: p12Password, context: context)
+        try await keychain.installCertificate(
+            p12Path: p12Path, password: p12Password,
+            keychainName: keychainPassword == nil ? "login.keychain-db" : KeychainHelper.temporaryKeychainName,
+            keychainPassword: keychainPassword, context: context)
         try await keychain.installProvisioningProfile(profilePath: profilePath, context: context)
 
         return Result(
@@ -230,14 +232,14 @@ public struct SignAction: Action {
             throw ShipItError.invalidConfiguration(reason: "sign init requires --git-url. Pass --git-url <repository-url>.")
         }
 
-        logger.info("Initializing certificate repository at \(gitUrl)")
+        logger.info("Initializing certificate repository")
         let storage = CertVault(gitUrl: gitUrl)
         try await storage.initialize(context: context)
 
         return Result(
             operation: "init",
             success: true,
-            message: "Certificate repository initialized at \(gitUrl)"
+            message: "Certificate repository initialized"
         )
     }
 

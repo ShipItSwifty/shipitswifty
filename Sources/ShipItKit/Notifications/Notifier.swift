@@ -57,7 +57,7 @@ public struct Notifier: Sendable {
         request.httpBody = body
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
 
-        let (_, response) = try await transport(request)
+        let response = try await deliver(request)
         guard let httpResponse = response as? HTTPURLResponse,
             (200..<300).contains(httpResponse.statusCode)
         else {
@@ -67,6 +67,16 @@ public struct Notifier: Sendable {
         logger.info("Slack notification sent successfully")
     }
 
+    private func deliver(_ request: URLRequest) async throws -> URLResponse {
+        do {
+            return try await transport(request).1
+        } catch {
+            try Task.checkCancellation()
+            if error is CancellationError { throw error }
+            throw ShipItError.uploadFailed(asset: "webhook", reason: "Notification delivery failed. Check delivery before retrying.")
+        }
+    }
+
     /// Sends a JSON payload to a custom webhook URL.
     ///
     /// - Parameters:
@@ -74,10 +84,10 @@ public struct Notifier: Sendable {
     ///   - webhookURL: The destination webhook URL.
     /// - Throws: `ShipItError.uploadFailed` if the POST fails.
     public func sendWebhook(payload: JSONValue, to webhookURL: String) async throws {
-        logger.info("Sending webhook notification to: \(webhookURL)")
+        logger.info("Sending webhook notification")
 
         guard let url = URL(string: webhookURL) else {
-            throw ShipItError.invalidConfiguration(reason: "Invalid webhook URL: \(webhookURL)")
+            throw ShipItError.invalidConfiguration(reason: "Invalid webhook URL")
         }
 
         let body = try JSONEncoder().encode(payload)
@@ -86,11 +96,11 @@ public struct Notifier: Sendable {
         request.httpBody = body
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
 
-        let (_, response) = try await transport(request)
+        let response = try await deliver(request)
         guard let httpResponse = response as? HTTPURLResponse,
             (200..<300).contains(httpResponse.statusCode)
         else {
-            throw ShipItError.uploadFailed(asset: webhookURL, reason: "Webhook returned non-2xx response")
+            throw ShipItError.uploadFailed(asset: "webhook", reason: "Webhook returned non-2xx response")
         }
 
         logger.info("Webhook notification sent successfully")

@@ -255,11 +255,10 @@ public struct FirebaseAppDistributionAction: Action {
                 serviceAccountEmail: options.serviceAccountEmail
             )
         let fileName = URL(fileURLWithPath: artifactPath).lastPathComponent
-        let data = try Data(contentsOf: URL(fileURLWithPath: artifactPath))
 
         logger.info("Uploading \(fileName) to Firebase App Distribution app \(appID.rawValue)")
         let operationName = try await client.uploadRelease(
-            appID: appID, fileName: fileName, data: data)
+            appID: appID, fileURL: URL(fileURLWithPath: artifactPath))
 
         let timeout = Duration.seconds(options.timeoutSeconds ?? 300)
         let response: FirebaseUploadReleaseResponse
@@ -271,20 +270,28 @@ public struct FirebaseAppDistributionAction: Action {
         }
         let release = response.release
 
-        if let notes = options.releaseNotes, !notes.isEmpty {
-            if let sleepHook {
-                try await client.updateReleaseNotes(
-                    releaseName: release.name, notes: notes, sleep: sleepHook)
-            } else {
-                try await client.updateReleaseNotes(releaseName: release.name, notes: notes)
+        // The build is on Firebase from here on, so a failure must say not to upload it again.
+        do {
+            if let notes = options.releaseNotes, !notes.isEmpty {
+                if let sleepHook {
+                    try await client.updateReleaseNotes(
+                        releaseName: release.name, notes: notes, sleep: sleepHook)
+                } else {
+                    try await client.updateReleaseNotes(releaseName: release.name, notes: notes)
+                }
             }
-        }
 
-        if let sleepHook {
-            try await client.distribute(
-                releaseName: release.name, groups: groups, testers: testers, sleep: sleepHook)
-        } else {
-            try await client.distribute(releaseName: release.name, groups: groups, testers: testers)
+            if let sleepHook {
+                try await client.distribute(
+                    releaseName: release.name, groups: groups, testers: testers, sleep: sleepHook)
+            } else {
+                try await client.distribute(releaseName: release.name, groups: groups, testers: testers)
+            }
+        } catch ShipItError.uploadFailed(let asset, let reason) {
+            throw ShipItError.uploadFailed(
+                asset: asset,
+                reason: "\(reason) Release \(release.name) is already uploaded, so finish it in the Firebase console instead of "
+                    + "uploading again.")
         }
 
         logger.info(

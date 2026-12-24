@@ -532,7 +532,7 @@ custom_actions:
       - action: archive
       - action: export
         options:
-          method: "{{param.method}}"
+          export_method: "{{param.method}}"
 
 workflows:
   beta:

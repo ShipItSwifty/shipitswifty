@@ -24,9 +24,10 @@ From the project root, inspect the current configuration and request just the sc
 
 ```bash
 shipit ai session --goal beta --compact
+shipit capabilities --output json
+shipit plan beta --output json
 shipit schema --action archive --output json
 shipit validate yml --output json
-shipit run beta --dry-run --output json
 ```
 
 Resolve blockers before previewing the workflow. Review the distribution destination before executing it.

@@ -216,29 +216,25 @@ public struct ArchiveAction: Action {
             #if os(macOS)
             logger.info("Archiving Flutter iOS app (flutter build ipa\(flavor.map { " --flavor \($0)" } ?? ""))")
             let snapshot = IPASnapshot(directory: "build/ios/ipa", context: context)
-            let flutter = Flutter(context: context.shell).build(.ipa(mode: .release, flavor: flavor))
-            let output = try await ShellRunHelpers.run(flutter) { exitCode, log in
-                logger.error("Flutter iOS archive failed with exit code \(exitCode)")
-                return .archiveFailed(exitCode: exitCode, log: log)
-            }
+            let outcome = try await context.buildFlutter(.ipa(mode: .release, flavor: flavor)) { .archiveFailed(exitCode: $0, log: $1) }
             let ipaPath = try snapshot.producedIPA()
             logger.info("Flutter iOS archive succeeded. IPA: \(ipaPath)")
-            return Result(ipaPath: ipaPath, exitCode: Int(output.exitCode))
+            return Result(ipaPath: ipaPath, exitCode: Int(outcome.output.exitCode))
             #else
             throw ShipItError.invalidConfiguration(reason: "Flutter iOS archives require macOS.")
             #endif
         case .android:
             logger.info("Archiving Flutter Android app (flutter build appbundle\(flavor.map { " --flavor \($0)" } ?? ""))")
-            let flutter = Flutter(context: context.shell).build(.appbundle(mode: .release, flavor: flavor))
-            let output = try await ShellRunHelpers.run(flutter) { exitCode, log in
-                logger.error("Flutter Android archive failed with exit code \(exitCode)")
-                return .archiveFailed(exitCode: exitCode, log: log)
+            let outcome = try await context.buildFlutter(.appbundle(mode: .release, flavor: flavor)) {
+                .archiveFailed(exitCode: $0, log: $1)
             }
-            let aabPath = CrossPlatformArtifactPaths.absolute(
-                CrossPlatformArtifactPaths.flutterAAB(flavor: flavor),
-                relativeTo: CrossPlatformArtifactPaths.shellDirectory(context))
+            let aabPath =
+                outcome.artifacts(.aab).first
+                ?? CrossPlatformArtifactPaths.absolute(
+                    CrossPlatformArtifactPaths.flutterAAB(flavor: flavor),
+                    relativeTo: CrossPlatformArtifactPaths.shellDirectory(context))
             logger.info("Flutter Android archive succeeded. AAB: \(aabPath)")
-            return Result(aabPath: aabPath, exitCode: Int(output.exitCode))
+            return Result(aabPath: aabPath, exitCode: Int(outcome.output.exitCode))
         }
     }
 

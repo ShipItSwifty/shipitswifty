@@ -148,9 +148,12 @@ struct KeychainHelperTests {
         }
 
         try await KeychainHelper().installCertificate(
-            p12Path: "/tmp/cert.p12", password: "pass", context: ActionContext.mock(executor: executor)
+            p12Path: "/tmp/cert.p12", password: "pass", keychainPassword: "keychain-pass",
+            context: ActionContext.mock(executor: executor)
         )
 
+        #expect(partitionArgs.contains("keychain-pass"), "-k takes the keychain password")
+        #expect(!partitionArgs.contains("pass"), "The .p12 passphrase is not the keychain password")
         #expect(partitionArgs.contains("apple-tool:,apple:"), "Should allow Apple tools access")
     }
 
@@ -185,15 +188,16 @@ struct KeychainHelperTests {
                 context: ActionContext.mock(executor: executor)
             )
             Issue.record("Expected keychainError to be thrown")
-        } catch ShipItError.keychainError {
-            // success
+        } catch let error as ShipItError {
+            #expect(error.diagnosticCode == "KEYCHAIN_ERROR")
+            #expect(error.errorDescription?.contains("wrong") == false, "The password must not reach the error")
         } catch {
             Issue.record("Wrong error type thrown: \(error)")
         }
     }
 
-    @Test("installCertificate succeeds when set-key-partition-list fails (non-fatal)")
-    func installCertificateToleratesPartitionListFailure() async throws {
+    @Test("installCertificate fails without leaking the password when set-key-partition-list fails")
+    func installCertificateReportsPartitionListFailure() async throws {
         let executor = MockExecutor { command, _ in
             if command.arguments.first == "set-key-partition-list" {
                 return ShellOutput(stdout: "", stderr: "error", exitCode: 1)
@@ -201,12 +205,13 @@ struct KeychainHelperTests {
             return ShellOutput(stdout: "", stderr: "", exitCode: 0)
         }
 
-        await #expect(throws: Never.self) {
+        let error = await #expect(throws: ShipItError.self) {
             try await KeychainHelper().installCertificate(
-                p12Path: "/tmp/cert.p12", password: "pass",
+                p12Path: "/tmp/cert.p12", password: "p12-sentinel", keychainPassword: "keychain-sentinel",
                 context: ActionContext.mock(executor: executor)
             )
         }
+        #expect(error?.errorDescription?.contains("sentinel") == false)
     }
 
     // MARK: - cleanupTemporaryKeychain

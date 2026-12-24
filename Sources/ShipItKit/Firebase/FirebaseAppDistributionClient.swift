@@ -25,7 +25,7 @@ import FoundationNetworking
 /// let client = try FirebaseAppDistributionClient(serviceAccountJSONPath: "/path/to/key.json")
 /// let appID = try FirebaseAppID("1:1234567890:ios:abc123")
 /// let operation = try await client.uploadRelease(
-///     appID: appID, fileName: "App.ipa", data: artifactData)
+///     appID: appID, fileURL: artifactURL)
 /// let response = try await client.pollUpload(operationName: operation)
 /// try await client.distribute(
 ///     releaseName: response.release.name, groups: ["qa-testers"], testers: [])
@@ -122,11 +122,11 @@ public struct FirebaseAppDistributionClient: Sendable {
     ///
     /// - Parameters:
     ///   - appID: The validated Firebase app ID to upload against.
-    ///   - fileName: The artifact's file name, sent so the console shows a sensible label.
-    ///   - data: The raw artifact bytes.
+    ///   - fileURL: The local artifact to upload.
     /// - Returns: The operation resource name to poll with ``pollUpload(operationName:)``.
-    func uploadRelease(appID: FirebaseAppID, fileName: String, data: Data) async throws -> String {
+    func uploadRelease(appID: FirebaseAppID, fileURL: URL) async throws -> String {
         let token = try await resolveToken()
+        let fileName = fileURL.lastPathComponent
         let path = "/\(appID.resourceName)/releases:upload"
         guard let url = URL(string: "\(Self.uploadBaseURL)\(path)") else {
             throw ShipItError.invalidConfiguration(
@@ -141,12 +141,10 @@ public struct FirebaseAppDistributionClient: Sendable {
         request.setValue(
             fileName.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? fileName,
             forHTTPHeaderField: "X-Goog-Upload-File-Name")
-        request.setValue("\(data.count)", forHTTPHeaderField: "Content-Length")
-        request.httpBody = data
         request.timeoutInterval = 600  // 10 minutes — IPA/APK uploads can be large
 
-        logger.info("Uploading \(data.count) bytes to Firebase App Distribution")
-        let operation: FirebaseOperation = try await perform(request, asset: fileName)
+        logger.info("Uploading file to Firebase App Distribution")
+        let operation: FirebaseOperation = try await perform(request, asset: fileName, fileURL: fileURL)
         guard let name = operation.name else {
             throw ShipItError.uploadFailed(
                 asset: fileName,
@@ -158,7 +156,7 @@ public struct FirebaseAppDistributionClient: Sendable {
     /// Polls an upload operation until it completes.
     ///
     /// - Parameters:
-    ///   - operationName: The operation resource name returned by ``uploadRelease(appID:fileName:data:)``.
+    ///   - operationName: The operation resource name returned by ``uploadRelease(appID:fileURL:)``.
     ///   - timeout: Maximum time to wait before giving up.
     ///   - sleep: Sleep hook, overridden in tests to avoid real delays.
     /// - Returns: The completed upload response containing the release.
@@ -314,8 +312,21 @@ public struct FirebaseAppDistributionClient: Sendable {
         return url
     }
 
-    private func perform<T: Decodable>(_ request: URLRequest, asset: String) async throws -> T {
-        let (data, response) = try await session.data(for: request)
+    private func perform<T: Decodable>(_ request: URLRequest, asset: String, fileURL: URL? = nil) async throws -> T {
+        let (data, response): (Data, URLResponse)
+        do {
+            if let fileURL {
+                (data, response) = try await session.upload(for: request, fromFile: fileURL)
+            } else {
+                (data, response) = try await session.data(for: request)
+            }
+        } catch let error as URLError {
+            if error.code == .cancelled || Task.isCancelled { throw CancellationError() }
+            let advice =
+                fileURL == nil
+                ? "" : " The upload may still have reached Firebase. Check the console before uploading this build again."
+            throw ShipItError.uploadFailed(asset: asset, reason: "The connection failed (\(error.code.rawValue)).\(advice)")
+        }
         guard let httpResponse = response as? HTTPURLResponse else {
             throw ShipItError.uploadFailed(asset: asset, reason: "No HTTP response received")
         }

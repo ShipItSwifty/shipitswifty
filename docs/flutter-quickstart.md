@@ -45,11 +45,10 @@ The Android file has a `local` workflow (`lint`, `test`, `build`). The iOS file 
 ```bash
 shipit validate yml --shipfile Shipfile.android.yml
 shipit validate yml --shipfile Shipfile.ios.yml
-# macOS only
 shipit doctor --shipfile Shipfile.android.yml
 ```
 
-`shipit doctor` exists only in the macOS build. On Linux, rely on `validate yml` and `flutter doctor`.
+`shipit doctor` also runs on Linux, where it checks `git`, `java` and `flutter` for an Android Shipfile.
 
 ### 4. Lint, test and build on Android
 

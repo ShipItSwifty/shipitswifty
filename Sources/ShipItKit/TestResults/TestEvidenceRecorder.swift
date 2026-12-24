@@ -169,7 +169,7 @@ func executeRecordedTest<C: RunnableCommandFamily>(
     let output: ShellOutput
     let started = Date()
     do { output = try await command.run() } catch let ShellError.exitFailure(_, captured) { output = captured } catch {
-        try? saveInterruptedTestOutput(error, directory: directory)
+        try? saveInterruptedTestOutput(error, directory: directory, redactor: recorder.redactor)
         throw error
     }
     let duration = Date().timeIntervalSince(started)
@@ -216,7 +216,7 @@ func junitReportDirectories(projectDir: String, task: String) -> [URL] {
 }
 
 /// Preserve partial logs before propagating cancellation or timeout.
-func saveInterruptedTestOutput(_ error: Error, directory: URL) throws {
+func saveInterruptedTestOutput(_ error: Error, directory: URL, redactor: ArgumentRedactor = ArgumentRedactor()) throws {
     let output: ShellOutput
     switch error {
     case ShellError.canceled(_, let captured): output = captured
@@ -226,5 +226,5 @@ func saveInterruptedTestOutput(_ error: Error, directory: URL) throws {
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     try output.stdout.write(to: directory.appendingPathComponent("stdout.log"), atomically: true, encoding: .utf8)
     try output.stderr.write(to: directory.appendingPathComponent("stderr.log"), atomically: true, encoding: .utf8)
-    try writeJSON(["error": String(describing: error)], to: directory.appendingPathComponent("interruption.json"))
+    try writeJSON(["error": redactor.describe(error)], to: directory.appendingPathComponent("interruption.json"))
 }

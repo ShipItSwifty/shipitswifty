@@ -288,11 +288,13 @@ struct AndroidDeviceProvisioner: Sendable {
     // MARK: - Interactive defaults
 
     static func defaultPromptForEmulators(available: [String]) -> [String] {
-        print("\nAvailable Android emulators:")
+        // Prompts go to standard error so that standard output stays machine-readable.
+        func prompt(_ text: String) { FileHandle.standardError.write(Data(text.utf8)) }
+        prompt("\nAvailable Android emulators:\n")
         for (index, name) in available.enumerated() {
-            print("  \(index + 1). \(name)")
+            prompt("  \(index + 1). \(name)\n")
         }
-        print("Select emulator numbers separated by commas (blank skips): ", terminator: "")
+        prompt("Select emulator numbers separated by commas (blank skips): ")
 
         let answer = readLine()?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         guard !answer.isEmpty else { return [] }

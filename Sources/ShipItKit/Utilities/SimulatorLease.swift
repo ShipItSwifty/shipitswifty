@@ -21,10 +21,10 @@ struct SimulatorLease: Sendable {
             directory: directory ?? DeviceClaimStore.sharedDirectory(environment: shell.environment), ttl: 86_400)
         // Uncooperative runners do not use a lease. Refuse an explicit destination held by xcodebuild.
         let processes = try await Command("ps").args(["-axo", "pid=,args="]).run(in: shell)
-        if let holder = processes.stdout.components(separatedBy: .newlines).first(where: {
+        if processes.stdout.components(separatedBy: .newlines).first(where: {
             $0.contains("xcodebuild") && $0.contains(device) && ($0.contains(" test") || $0.contains("test-without-building"))
-        }) {
-            throw ShipItError.invalidConfiguration(reason: "Simulator \(device) is held by \(holder.trimmingCharacters(in: .whitespaces))")
+        }) != nil {
+            throw ShipItError.invalidConfiguration(reason: "Simulator \(device) is held by an active xcodebuild test process.")
         }
         if let existing = store.allIncludingExpired().first(where: { $0.deviceID == device }) {
             throw ShipItError.invalidConfiguration(reason: refusal(existing, file: store.fileURL(deviceID: device)))

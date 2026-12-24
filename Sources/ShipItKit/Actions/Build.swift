@@ -235,16 +235,12 @@ public struct BuildAction: Action {
         let flavor = options.flavor
         logger.info("Building Flutter iOS app (flutter build ios\(flavor.map { " --flavor \($0)" } ?? ""))")
 
-        let flutter = Flutter(context: context.shell)
-            .build(.ios(mode: .release, flavor: flavor, codesign: false))
-
-        let output = try await ShellRunHelpers.run(flutter) { exitCode, log in
-            logger.error("Flutter iOS build failed with exit code \(exitCode)")
-            return .buildFailed(exitCode: exitCode, log: log)
+        let outcome = try await context.buildFlutter(.ios(mode: .release, flavor: flavor, codesign: false)) {
+            .buildFailed(exitCode: $0, log: $1)
         }
 
         logger.info("Flutter iOS build succeeded")
-        return Result(exitCode: Int(output.exitCode), warnings: countWarnings(in: output.stdout))
+        return Result(appPath: outcome.artifacts(.app).first, exitCode: Int(outcome.output.exitCode), warnings: outcome.warnings)
     }
     #endif
 
@@ -255,21 +251,16 @@ public struct BuildAction: Action {
         let flavor = options.flavor
         logger.info("Building Flutter Android APK\(flavor.map { " (flavor: \($0))" } ?? "")")
 
-        let flutter = Flutter(context: context.shell)
-            .build(.apk(mode: .release, flavor: flavor))
-
-        let output = try await ShellRunHelpers.run(flutter) { exitCode, log in
-            logger.error("Flutter Android build failed with exit code \(exitCode)")
-            return .buildFailed(exitCode: exitCode, log: log)
-        }
+        let outcome = try await context.buildFlutter(.apk(mode: .release, flavor: flavor)) { .buildFailed(exitCode: $0, log: $1) }
 
         logger.info("Flutter Android build succeeded")
         return Result(
-            apkPath: CrossPlatformArtifactPaths.absolute(
-                CrossPlatformArtifactPaths.flutterAPK(flavor: flavor),
-                relativeTo: CrossPlatformArtifactPaths.shellDirectory(context)),
-            exitCode: Int(output.exitCode),
-            warnings: countWarnings(in: output.stdout)
+            apkPath: outcome.artifacts(.apk).first
+                ?? CrossPlatformArtifactPaths.absolute(
+                    CrossPlatformArtifactPaths.flutterAPK(flavor: flavor),
+                    relativeTo: CrossPlatformArtifactPaths.shellDirectory(context)),
+            exitCode: Int(outcome.output.exitCode),
+            warnings: outcome.warnings
         )
     }
 

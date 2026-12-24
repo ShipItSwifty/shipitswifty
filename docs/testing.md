@@ -525,3 +525,9 @@ artifact must produce, and `Fixtures/real/README.md` records how each was made.
 
 Set `SHIPIT_FIXTURE_EVIDENCE_DIR` to keep each fixture copy's test evidence after the copy is deleted. CI sets it
 so the evidence is part of the job's uploaded artifact.
+
+## Agent command measurements
+
+Run `python3 scripts/benchmark-agent.py .build/debug/shipit` after building. It creates a temporary Android Shipfile, warms each command once and reports the median of seven runs and stdout bytes. Compare builds on the same machine. The script verifies that machine output parses as JSON.
+
+On macOS, set `SHIPIT_TEST_EPHEMERAL_P12` to a temporary self-signed test identity with password `fixture` to enable the memory-only import test in `SigningTests`. Never use production signing material.

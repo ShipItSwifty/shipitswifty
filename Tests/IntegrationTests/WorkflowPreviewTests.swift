@@ -49,3 +49,39 @@ struct WorkflowPreviewTests {
         #expect(json["status"] as? String == "failure")
     }
 }
+
+extension WorkflowPreviewTests {
+    @Test func inspectAndStream() async throws {
+        let scratch = try TemporaryDirectory()
+        defer { try? scratch.remove() }
+        let text = """
+            platform: android
+            workflows:
+              local:
+                - id: first
+                  action: notify
+                - action: notify
+                  options:
+                    webhook_payload: "{{steps.first.sent}}"
+            """
+        try text.write(to: scratch.url.appendingPathComponent("Shipfile.yml"), atomically: true, encoding: .utf8)
+        let preview = try await CLI.run("plan", "local", "--output", "json", workingDirectory: scratch.url)
+        #expect(preview.succeeded)
+        #expect(preview.stdout.contains("external_write"))
+        #expect(!FileManager.default.fileExists(atPath: scratch.url.appendingPathComponent("build").path))
+        let run = try await CLI.run("run", "local", "--output", "ndjson", workingDirectory: scratch.url)
+        #expect(run.succeeded)
+        let events = try run.stdout.split(separator: "\n").map { try JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
+        #expect(
+            events.compactMap { $0?["event"] as? String } == [
+                "workflow_started", "step_started", "step_finished", "step_started", "step_finished", "workflow_finished",
+            ])
+        let id = try #require(events.first??["runID"] as? String)
+        let show = try await CLI.run("runs", "show", id, "--output", "json", workingDirectory: scratch.url)
+        #expect(show.succeeded)
+        #expect(!show.stdout.contains("payload"))
+        let resume = try await CLI.run("runs", "resume", id, "--workflow", "local", "--output", "json", workingDirectory: scratch.url)
+        #expect(!resume.succeeded)
+        #expect(resume.stdout.contains("failure"))
+    }
+}

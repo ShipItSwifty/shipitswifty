@@ -320,7 +320,7 @@ struct AISessionTests {
             hasExistingShipfile: true,
             configuration: ResolvedConfig(workflows: ["beta": .init(steps: [.init(action: "build")])])
         )
-        #expect(runPayload.nextAction.command == "shipit run beta --dry-run --ci --output json")
+        #expect(runPayload.nextAction.command == "shipit plan beta --ci --output json")
 
         let completePayload = AISessionBuilder().build(
             goal: .local,
@@ -350,7 +350,7 @@ struct AISessionTests {
 
         #expect(completePayload.agentPrompt.contains("shipit ai session --goal local --platform android"))
         #expect(completePayload.agentPrompt.contains("shipit generate --goal local --platform android"))
-        #expect(completePayload.agentPrompt.contains("shipit run local --platform android --dry-run --ci --output json"))
+        #expect(completePayload.agentPrompt.contains("shipit plan local --platform android --ci --output json"))
         #expect(completePayload.agentPrompt.contains("shipit validate bundle --aab <path> --output json"))
     }
 

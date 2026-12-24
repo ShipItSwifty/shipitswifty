@@ -129,7 +129,7 @@ struct NotifyActionTests {
             context: makeContext(config: config))
 
         #expect(result.sent == true)
-        #expect(result.destinations == ["https://example.com/hooks/build"])
+        #expect(result.destinations == ["webhook"])
         let body = try #require(capturedRequest.withLock { $0 }?.httpBody)
         let decoded = try JSONDecoder().decode(JSONValue.self, from: body)
         #expect(decoded == .object(["ok": .bool(true)]))
@@ -147,7 +147,7 @@ struct NotifyActionTests {
             context: makeContext(config: config))
 
         #expect(result.sent == true)
-        #expect(result.destinations == ["slack", "https://example.com/hooks/build"])
+        #expect(result.destinations == ["slack", "webhook"])
     }
 
     @Test("Propagates a Slack delivery failure instead of silently continuing")

@@ -138,7 +138,7 @@ Set `VAULT_PASSWORD` env var for the encrypted repo passphrase.
 
 With `type: automatic`, ShipIt passes `-allowProvisioningUpdates` to Xcode build/archive/export operations and writes `signingStyle=automatic` into export options. When App Store Connect API credentials (`ASC_KEY_ID`, `ASC_ISSUER_ID`, and `ASC_PRIVATE_KEY` / `ASC_PRIVATE_KEY_PATH`) are configured, ShipIt also passes `-authenticationKeyID`, `-authenticationKeyIssuerID`, and `-authenticationKeyPath` so automatic signing can authenticate to Apple's provisioning servers in headless CI where no Apple ID is signed in to Xcode. A raw `ASC_PRIVATE_KEY` is written to a temporary owner-only `.p8` file for the duration of the command.
 
-With `type: manual`, `shipit sign sync` installs the configured `.p12` certificate and provisioning profile. Local paths are preferred when they exist; base64 values are used as a CI fallback.
+With `type: manual`, `shipit sign sync` installs the configured `.p12` certificate and provisioning profile. Without `--ci` they go into the login keychain and the key partition list is not set, so macOS may prompt before `codesign` can use the key. Local paths are preferred when they exist; base64 values are used as a CI fallback.
 
 ## `build`
 
@@ -529,6 +529,7 @@ Each step:
 | Key | Description |
 |---|---|
 | `action` | Registered action name |
+| `id` | Optional unique name, so later steps can read this step's results ([passing results between steps](#passing-results-between-steps)) |
 | `options` | Optional key-value map passed to the action |
 
 Use these AI-oriented commands to inspect the supported workflow surface:
@@ -584,7 +585,7 @@ custom_actions:
       - action: archive
       - action: export
         options:
-          method: "{{param.method}}"
+          export_method: "{{param.method}}"
 
 workflows:
   beta:
@@ -975,3 +976,22 @@ become diagnostics. Test runs already keep their evidence under
 is referenced in place in the step manifest instead of being copied. `{{run_id}}` resolves in top-level step options and artifact paths to keep
 attempts and exports separate. See [test workflow examples](testing.md#test-workflows-and-portable-evidence)
 and [CI export](ci-setup.md#exporting-test-workflows).
+
+## Passing results between steps
+
+Assign a unique `id` to a top-level producer. Use a complete `{{steps.id.field}}` value in a later step's options (not in `when` or artifact paths). The value retains its JSON type. Inspect `shipit schema --action build --output json` for encoded names and optional fields.
+
+```yaml
+platform: android
+workflows:
+  local:
+    - action: build
+      id: compiled
+    - action: validate_bundle
+      options:
+        apk_path: "{{steps.compiled.apkPath}}"
+```
+
+IDs start with a letter or underscore and may also contain digits and hyphens. Forward references, duplicate IDs and embedded references inside longer strings fail validation. A skipped producer or an absent optional field fails the consuming step. Use IDs only on top-level steps.
+
+See the [generated action result reference](action-results.md).

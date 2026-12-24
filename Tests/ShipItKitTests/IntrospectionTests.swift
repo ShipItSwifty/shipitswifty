@@ -448,7 +448,7 @@ struct IntrospectionTests {
         let config = ResolvedConfig(testWorkflow: "tests", workflows: ["tests": .init(steps: [.init(action: "swift-test")])])
         let session = AISessionBuilder().build(goal: .local, inspection: inspection, hasExistingShipfile: true, configuration: config)
         #expect(session.readiness.isReady)
-        #expect(session.nextAction.command == "shipit test --dry-run --ci --output json")
+        #expect(session.nextAction.command == "shipit plan tests --ci --output json")
         #expect(session.nextQuestion == nil)
     }
 
@@ -483,7 +483,7 @@ struct IntrospectionTests {
         #expect(suggestion.missingValues.isEmpty)
         let config = ResolvedConfig(testWorkflow: "tests", workflows: ["tests": .init(steps: [.init(action: "swift-test")])])
         let session = AISessionBuilder().build(goal: .local, inspection: inspection, hasExistingShipfile: true, configuration: config)
-        #expect(session.nextAction.command == "shipit test --dry-run --ci --output json")
+        #expect(session.nextAction.command == "shipit plan tests --ci --output json")
         #expect(session.agentPrompt.contains("cannot build"))
         #expect(session.agentPrompt.contains("UIThing-Package"))
         #expect(

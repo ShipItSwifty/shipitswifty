@@ -23,6 +23,9 @@ workflows:
         - name: unit-tests
           paths: ["build/ci/{{run_id}}/unit"]
           retention_days: 14
+    # The end-to-end checks of plan, event streaming and run history.
+    - action: swift-test
+      options: { filter: WorkflowPreviewTests }
   ci-linux:
     - action: swift-test
       options:
@@ -35,6 +38,9 @@ workflows:
         - name: unit-tests
           paths: ["build/ci/{{run_id}}/unit"]
           retention_days: 14
+    # The end-to-end checks of plan, event streaming and run history.
+    - action: swift-test
+      options: { filter: WorkflowPreviewTests }
   integration-advisory:
     - action: swift-test
       options:
@@ -70,6 +76,15 @@ workflows:
         options:
           filter: FlutterScriptedE2ETests
           environment: { SHIPIT_E2E: "1" }
+      - action: swift-test
+        options:
+          filter: FlutterE2ETests.buildIOS
+          environment: { SHIPIT_E2E_BUILD: "1" }
+      # Imports a generated certificate into a keychain that the test creates and deletes.
+      - action: swift-test
+        options:
+          filter: KeychainImportTests
+          environment: { SHIPIT_E2E_KEYCHAIN: "1" }
       - action: swift-test
         options:
           filter: ReactNativeScriptedE2ETests

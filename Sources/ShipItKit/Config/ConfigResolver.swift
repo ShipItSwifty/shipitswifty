@@ -269,8 +269,29 @@ public struct ConfigResolver: Sendable {
             rnFallbackProject = nil
         }
 
+        func origin(_ cli: String?, _ file: String?, _ env: String?, _ detected: String? = nil) -> String {
+            if cli != nil { return "cli" }
+            if file != nil { return "shipfile" }
+            if env != nil { return "environment" }
+            return detected == nil ? "unset" : "detected"
+        }
+        var sources = [
+            "platform": selection.sourceDescription,
+            "app.scheme": origin(cliOptions.scheme, effectiveApp?.scheme, environment.appScheme, autoDetectedAppConfig.scheme),
+            "app.bundle_id": origin(nil, effectiveApp?.bundleId, environment.appBundleId, autoDetectedAppConfig.bundleID),
+            "app.team_id": origin(nil, effectiveApp?.teamId, environment.appTeamId, autoDetectedAppConfig.teamID),
+            "build.configuration": origin(cliOptions.configuration, effectiveBuild?.configuration, environment.buildConfiguration),
+            "android.package_name": origin(nil, androidConfig?.packageName, environment.androidPackageName),
+            "android.build_variant": origin(nil, androidConfig?.buildVariant, environment.androidBuildVariant),
+            "android.module": origin(nil, androidConfig?.module, environment.androidModule),
+            "test_workflow": origin(nil, shipfile?.testWorkflow, environment.testWorkflow),
+        ]
+        for key in ["build.configuration", "android.build_variant", "android.module"] where sources[key] == "unset" {
+            sources[key] = "default"
+        }
         return ResolvedConfig(
             processedFiles: processedFiles,
+            sources: sources,
             appWorkspace: resolvePath(
                 effectiveApp?.workspace ?? environment.appWorkspace
                     ?? autoDetectedAppConfig.workspace ?? rnFallbackWorkspace,

@@ -8,7 +8,7 @@ This document covers the planned feature surface, current v1 scope, the long-ter
 
 | Area | Included in v1.0 | Deferred |
 |---|---|---|
-| **CLI** | `generate`, `schema`, `inspect project`, `suggest-config`, `ai session`, `validate` (`yml`, `metadata`, `archive`, `bundle`, `all`), `build`, `test`, `swift-test`, `swift-format`, `test-results`, `coverage`, `ci export`, `ci report`, `ci issues`, `archive`, `lint`, `export`, `sign sync`, `testflight`, `play-store`, `metadata`, `version`, `notify`, `run`, `env`, `doctor` | Advanced git automation, PR creation, sales/finance reporting |
+| **CLI** | `generate`, `schema`, `inspect project`, `suggest-config`, `ai session`, `validate` (`yml`, `metadata`, `archive`, `bundle`, `all`), `build`, `test`, `swift-test`, `swift-format`, `test-results`, `coverage`, `ci export`, `ci report`, `ci issues`, `archive`, `lint`, `export`, `sign sync`, `testflight`, `play-store`, `metadata`, `version`, `notify`, `capabilities`, `plan`, `run`, `runs`, `env`, `doctor` | Advanced git automation, PR creation, sales/finance reporting |
 | **Code signing** | Vault-style sync from Git-backed encrypted storage | S3/GCS backends, certificate lifecycle beyond core sync |
 | **Distribution** | TestFlight upload, metadata push/pull, App Store submission primitives | Full review automation coverage |
 | **Screenshots** | Capture + upload basics | Framing, visual diffing, preview video processing |
@@ -122,7 +122,7 @@ This document covers the planned feature surface, current v1 scope, the long-ter
 | **Certificate Create** | Generate signing certificates via ASC API |
 | **Profile Generate** | Create provisioning profiles via ASC API |
 | **Device Register** | Register new UDIDs via ASC API |
-| **Keychain Management** | Create/unlock temporary keychains on CI (`security` CLI) |
+| **Keychain Management** | Create/unlock temporary keychains on CI (`security` CLI). Without `--ci`, `sign sync` imports into the login keychain and does not set the key partition list, so `codesign` may prompt |
 | **Notarize** | macOS app notarization via `xcrun notarytool` |
 
 ### Screenshots
@@ -470,8 +470,22 @@ Run `shipit ai session --goal beta --compact` to get the version 3 session witho
 
 Use `shipit schema --action archive --output json` for a single action. Omit `--workflow` when selecting an action.
 
-`shipit run beta --dry-run --output json` checks workflow semantics and lists top-level steps in order. It replaces supplied options with `[REDACTED]`. Conditions may depend on earlier results, so the preview cannot predict every skip. Review signing, upload and publication steps before running without `--dry-run`.
+`shipit plan beta --output json` (or `shipit run beta --dry-run --output json`) checks workflow semantics and lists top-level steps in order. It replaces supplied options with `[REDACTED]`. Conditions may depend on earlier results, so the preview cannot predict every skip. Review signing, upload and publication steps before running the workflow.
 
 In iOS workflows, `export` and Flutter `archive` require exactly one new or updated IPA. Automatic upload selection requires a single IPA from the current workflow. Supply an explicit IPA to upload an existing build.
 
+`shipit sign import` is not implemented and fails; add the encrypted certificate and profile to the repository yourself.
+
 Create the remote certificate repository before `shipit sign init`. Clone, commit and push failures stop initialization. Newly generated Android keystores use the store password for the key.
+
+## Inspecting and recovering workflows
+
+Start with `shipit capabilities --output json` to discover actions on this host without loading a project. Filter with `--platform android` or `--platform ios`. Inspect the result fields, credential families and possible effects before selecting an action. These describe what an action can do across configurations. Project scripts and plugins can do more.
+
+Use `shipit doctor --output json` to check local tools and applicable App Store Connect credential presence. Doctor runs tool probes and skips remote authentication. Use `shipit plan beta --output json` to validate and preview the selected workflow. The `sources` map identifies where selected app, platform, build and test settings came from. A preview never executes workflow steps.
+
+After approval, `shipit run beta --output ndjson` emits one JSON object per line. Track `runID` and the one-based step index. Events include `workflow_started`, `step_started`, `step_finished` and `workflow_finished`. A `step_finished` event carries the step `result` when there is one, and `message` for a step that failed. An `error` event carries `code`, `exitCode`, `retryPolicy` and `message`. Handle it and check the exit status. Tool logs go to stderr. See the [event schema](architecture.md#run---output-ndjson-events) and [diagnostic codes](architecture.md#diagnostic-codes-and-retry-policy).
+
+Use `shipit runs list --output json` and `shipit runs show RUN_ID --output json` in the same working directory. The first returns an array and the second returns a single summary. Replace `RUN_ID` with the recorded UUID. A run whose process was killed reads as `interrupted`.
+
+For a failed sequence of local checks, use `shipit runs resume RUN_ID --workflow checks --dry-run --output json` to review the remaining steps. Remove `--dry-run` to start a new run at the failed step. Only `lint`, `swiftlint`, `swift-test` and `test` steps can be resumed. Every step of the workflow must be one of those. Resume requires a run with status `failure` (not `interrupted` or `cancelled`), the same clean Git revision, a matching workflow fingerprint and a successful prefix. A clean revision includes no untracked files, so ignore `build/` in Git. It rejects custom actions, IDs, conditions, artifact declarations, tokens, collect-all workflows and release operations. Review external state manually after a failed upload or publication.

@@ -2,6 +2,7 @@ import ArgumentParser
 import Foundation
 import Logging
 import ShipItKit
+import SwiftyShell
 import SwiftyTerminal
 
 /// The main CLI entry point for ShipItSwifty.
@@ -40,10 +41,11 @@ struct ShipItCLI: AsyncParsableCommand {
 
               Day to day:
                 shipit validate yml                 Check Shipfile.yml against the schema
-                shipit run beta --dry-run --output json   Preview a workflow's resolved steps
+                shipit plan beta --output json      Validate and preview a workflow
                 shipit run beta --ci                Execute a named workflow
 
               For AI agents:
+                shipit capabilities --output json   Actions, their effects and result fields
                 shipit ai session                   Machine-readable project state + next step
                 shipit ai prompt                     Just the recommended system prompt
                 shipit ai instructions              How this CLI expects to be driven
@@ -59,6 +61,9 @@ struct ShipItCLI: AsyncParsableCommand {
         // get started -> inspect/validate -> build & test -> distribute -> workflow orchestration.
         var commands: [ParsableCommand.Type] = [
             AICommand.self,
+            DoctorCommand.self,
+            CapabilitiesCommand.self,
+            PlanCommand.self,
             GenerateCommand.self,
             SchemaCommand.self,
             InspectCommand.self,
@@ -77,11 +82,11 @@ struct ShipItCLI: AsyncParsableCommand {
             PlayStoreCommand.self,
             NotifyCommand.self,
             RunCommand.self,
+            RunsCommand.self,
             AndroidCLICommand.self,
         ]
         #if os(macOS)
         commands.append(contentsOf: [
-            DoctorCommand.self,
             VersionCommand.self,
             ExportCommand.self,
             UploadCommand.self,
@@ -105,7 +110,14 @@ struct ShipItCLI: AsyncParsableCommand {
     static let versionString = "0.7.0-dev"
 
     static func main(_ arguments: [String]?) async {
-        let arguments = arguments ?? Array(CommandLine.arguments.dropFirst())
+        var arguments = arguments ?? Array(CommandLine.arguments.dropFirst())
+        if arguments.first == "run" {
+            if let index = arguments.firstIndex(of: "--output"), arguments.indices.contains(index + 1), arguments[index + 1] == "ndjson" {
+                arguments.replaceSubrange(index...index + 1, with: ["--events"])
+            } else if let index = arguments.firstIndex(of: "--output=ndjson") {
+                arguments[index] = "--events"
+            }
+        }
         if arguments == ["--version"] {
             print(versionString)
             return
@@ -132,10 +144,21 @@ struct ShipItCLI: AsyncParsableCommand {
         } catch {
             let json =
                 arguments.contains("--output=json") || zip(arguments, arguments.dropFirst()).contains { $0 == "--output" && $1 == "json" }
+            if !parsed && arguments.first == "run" && arguments.contains("--events") && exitCode(for: error) != .success {
+                print(
+                    #"{"event":"error","code":"INVALID_CONFIGURATION","exitCode":2,"retryPolicy":"fix_then_retry","message":"#
+                        + #""Invalid arguments. Check the command help."}"#)
+                exit(withError: ExitCode(2))
+            }
             if !parsed && json && exitCode(for: error) != .success {
                 outputError(
                     action: "parse", error: .invalidConfiguration(reason: "Invalid arguments. Check the command help."), format: .json)
                 exit(withError: ExitCode(2))
+            }
+            // Printing a shell error as it is would print its whole command line.
+            if parsed && (error is ShellError) {
+                outputUnexpectedError(action: arguments.first ?? "shipit", error: error, format: json ? .json : .human)
+                exit(withError: ExitCode(1))
             }
             exit(withError: error)
         }

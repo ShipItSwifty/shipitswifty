@@ -9,13 +9,12 @@ import ShipItKit
 /// ```
 /// shipit sign init --git-url git@github.com:myteam/certs.git
 /// shipit sign sync --type appstore
-/// shipit sign import --p12-path cert.p12 --profile-path MyApp.mobileprovision
 /// shipit sign cleanup
 /// ```
 struct SignCommand: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "sign",
-        abstract: "Code signing subcommands (init, sync, import, cleanup)",
+        abstract: "Code signing subcommands (init, sync, cleanup; import is not implemented)",
         subcommands: [
             SignInitCommand.self,
             SignSyncCommand.self,
@@ -103,11 +102,11 @@ struct SignSyncCommand: AsyncParsableCommand {
     }
 }
 
-/// Import an existing certificate into encrypted storage.
+/// Reserved for importing a certificate into encrypted storage. Not implemented: it fails.
 struct SignImportCommand: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "import",
-        abstract: "Import a .p12 certificate and .mobileprovision into storage"
+        abstract: "Not implemented: fails without importing anything"
     )
 
     @OptionGroup var global: GlobalOptions
@@ -123,7 +122,8 @@ struct SignImportCommand: AsyncParsableCommand {
 
     func run() async throws {
         if global.dryRun {
-            try outputDryRun(action: "sign import", message: "Would import signing assets", global: global)
+            try outputDryRun(
+                action: "sign import", message: "sign import is not implemented yet; it fails without --dry-run", global: global)
             return
         }
         do {

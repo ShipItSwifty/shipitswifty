@@ -1,4 +1,3 @@
-#if os(macOS)
 import AndroidCLIKit
 import ArgumentParser
 import FlutterKit
@@ -20,7 +19,7 @@ import XcrunKit
 ///
 /// Checks are scoped to the platform detected from `Shipfile.yml`:
 /// - **iOS**: `git`, Xcode toolchain (`xcode-select`, `xcodebuild`, `security`, `xcrun simctl`),
-///   App Store Connect credentials, and ASC network reachability.
+///   App Store Connect credential presence.
 /// - **Android**: `git`, `java` (required by Gradle). No Xcode or ASC checks.
 struct DoctorCommand: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
@@ -39,6 +38,7 @@ struct DoctorCommand: AsyncParsableCommand {
         "testflight",
         "metadata",
         "provision",
+        "dsym",
     ]
 
     struct ToolCheck: Sendable {
@@ -78,6 +78,29 @@ struct DoctorCommand: AsyncParsableCommand {
             let ascDiagnosticsMode = Self.ascDiagnosticsMode(for: config)
             let platform = config.platform
 
+            if global.output == .json {
+                let checks =
+                    Self.toolCheckCommands(shell: shell, platform: platform)
+                    + Self.buildSystemToolCheckCommands(shell: shell, config: config)
+                var results: [String: JSONValue] = [:]
+                for check in checks {
+                    try Task.checkCancellation()
+                    results[check.name] = .bool((try? await Self.passes(check.probe, shell: shell)) == true)
+                }
+                if platform == .ios && ascDiagnosticsMode != .optionalForLocalOnlyWorkflows {
+                    results["App Store Connect credentials present"] = .bool(hasCompleteASCCredentials(config: config))
+                }
+                let passed = !results.values.contains(.bool(false))
+                let envelope = ActionResultEnvelope(
+                    action: "doctor", status: passed ? "success" : "failure",
+                    payload: .object([
+                        "checks": .object(results), "platform": .string(platform.rawValue),
+                        "sources": .object(config.sources.mapValues(JSONValue.string)),
+                    ]))
+                print(try JSONReporter().encode(envelope))
+                if !passed { throw ExitCode(2) }
+                return
+            }
             formatter.printHeader("ShipItSwifty Doctor")
             let shipfilePath = configuredShipfilePath(from: global)
             let selection = await selectPlatform(
@@ -112,7 +135,6 @@ struct DoctorCommand: AsyncParsableCommand {
                     true
                 } && allPassed
 
-            // ASC and network checks are iOS-only concerns.
             if platform == .ios {
                 let ascCredentialsPresent = hasCompleteASCCredentials(config: config)
                 switch ascDiagnosticsMode {
@@ -145,23 +167,6 @@ struct DoctorCommand: AsyncParsableCommand {
                     }
                 }
 
-                switch ascDiagnosticsMode {
-                case .optionalForLocalOnlyWorkflows:
-                    formatter.printWarning("Skipping App Store Connect reachability check for local-only workflows")
-                case .required, .unknown:
-                    allPassed =
-                        await check(
-                            name: "Network: api.appstoreconnect.apple.com reachable",
-                            formatter: formatter
-                        ) {
-                            guard let url = URL(string: "https://api.appstoreconnect.apple.com/v1/apps") else { return false }
-                            var request = URLRequest(url: url)
-                            request.timeoutInterval = 5
-                            let (_, response) = try await URLSession.shared.data(for: request)
-                            let statusCode = (response as? HTTPURLResponse)?.statusCode ?? 0
-                            return statusCode > 0
-                        } && allPassed
-                }
             }
 
             formatter.printDivider()
@@ -295,8 +300,15 @@ struct DoctorCommand: AsyncParsableCommand {
     }
 
     static func ascDiagnosticsMode(for config: ResolvedConfig) -> ASCDiagnosticsMode {
-        let actions = config.workflows.values.flatMap { workflow in
-            workflow.steps.map { $0.action.lowercased() }
+        var pending = config.workflows.values.flatMap { $0.steps.map(\.action) }
+        var actions: [String] = []
+        var visited: Set<String> = []
+        while let action = pending.popLast() {
+            if let custom = config.customActions[action] {
+                if visited.insert(action).inserted { pending += custom.steps.map(\.action) }
+            } else {
+                actions.append(action.lowercased())
+            }
         }
 
         guard !actions.isEmpty else {
@@ -308,4 +320,3 @@ struct DoctorCommand: AsyncParsableCommand {
             : .optionalForLocalOnlyWorkflows
     }
 }
-#endif

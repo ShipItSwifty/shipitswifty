@@ -130,10 +130,9 @@ public struct AISessionBuilder: Sendable {
             } else if !secrets.isEmpty {
                 nextAction = NextAction(action: "resolve_blocker", reason: "Configure missing credentials before distribution.")
             } else {
-                let command = package == nil ? "run \(goal.rawValue)" : "test"
                 nextAction = NextAction(
                     action: "preview_workflow",
-                    command: "\(commandPrefix) \(command)\(commandFlags) --dry-run --ci --output json",
+                    command: "\(commandPrefix) plan \(workflow)\(commandFlags) --ci --output json",
                     reason: "Review the validated workflow before execution. Remote access has not been verified.")
             }
         } else {
@@ -722,7 +721,10 @@ public struct AISessionBuilder: Sendable {
                 "  shipit validate yml --output json                              # check Shipfile structure",
                 "  shipit validate bundle --aab <path> --output json              # validate AAB before upload",
                 "  shipit generate --goal \(goal.rawValue) --platform android        # generate Shipfile.yml",
-                "  shipit run \(goal.rawValue)\(platformFlag) --dry-run --ci --output json",
+                "  shipit capabilities --platform android --output json          # actions, effects, credentials, results",
+                "  shipit plan \(goal.rawValue)\(platformFlag) --ci --output json            # validate and preview, runs nothing",
+                "  shipit run \(goal.rawValue)\(platformFlag) --ci --output ndjson           # run after approval, one event per line",
+                "  shipit runs list --output json                                 # local run history",
                 "  shipit schema --workflow \(goal.rawValue) --output json        # schema for this goal",
                 "  shipit lint --platform android                                 # run Gradle lint",
                 "  shipit play-store --platform android --aab <path> --track beta # upload to Google Play",
@@ -746,7 +748,10 @@ public struct AISessionBuilder: Sendable {
                 "  shipit validate archive --archive-path <path>   # check xcarchive / IPA before upload",
                 "  shipit validate all --output json                # run all validation stages",
                 "  shipit generate --goal \(goal.rawValue)                 # generate Shipfile.yml",
-                "  shipit run \(goal.rawValue) --dry-run --ci --output json",
+                "  shipit capabilities --output json                # actions, effects, credentials, results",
+                "  shipit plan \(goal.rawValue) --ci --output json       # validate and preview, runs nothing",
+                "  shipit run \(goal.rawValue) --ci --output ndjson      # run after approval, one event per line",
+                "  shipit runs list --output json                   # local run history",
                 "  shipit schema --workflow \(goal.rawValue) --output json # schema for this goal only",
                 "  shipit coverage --first-party-only --targets     # summarize iOS coverage from xcresult",
                 "  shipit test-results --xcresult <path>            # parse xcresult into a structured report",
@@ -972,6 +977,8 @@ public struct AISessionBuilder: Sendable {
             "  shipit ai session --goal local                 # refresh this session state",
             "  shipit generate --goal local                   # generate Shipfile.yml with the `tests` workflow",
             "  shipit validate yml --output json              # check Shipfile structure and semantics",
+            "  shipit plan tests --output json                # validate and preview, runs nothing",
+            "  shipit runs list --output json                 # local run history",
             "  shipit test --output json                      # run the workflow named by test_workflow (`tests`)",
             "  shipit test --workflow <name> --output json    # run another test workflow",
         ]

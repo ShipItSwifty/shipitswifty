@@ -786,6 +786,7 @@ public enum BuiltInSchemaCatalog {
                 .string(
                     "action", required: true, description: "Registered action name.",
                     example: .string("archive")),
+                .string("id", description: "Unique identifier for later step output references."),
                 .array(
                     "artifacts", description: "Evidence collected after success or failure",
                     items: .object(
@@ -1201,7 +1202,7 @@ public enum BuiltInSchemaCatalog {
     private static func signOptions() -> [SchemaField] {
         [
             .string(
-                "operation", required: true, description: "Signing operation.",
+                "operation", required: true, description: "Signing operation. import is not implemented and fails.",
                 allowedValues: ["init", "sync", "import", "cleanup"], example: .string("sync")),
             .string(
                 "type", description: "Provisioning profile type.",
@@ -1212,10 +1213,10 @@ public enum BuiltInSchemaCatalog {
                 "git_url", description: "Git repository URL for signing assets.",
                 example: .string("git@github.com:yourteam/certs.git")),
             .string(
-                "p12_path", description: "Path to the .p12 certificate for import.",
+                "p12_path", description: "Path to a .p12 certificate for import, which is not implemented.",
                 example: .string("./certs/dist.p12")),
             .string(
-                "provisioning_profile_path", description: "Path to the .mobileprovision file for import.",
+                "provisioning_profile_path", description: "Path to a .mobileprovision file for import, which is not implemented.",
                 example: .string("./profiles/AppStore.mobileprovision")),
             .string(
                 "p12_base64", description: "Base64-encoded .p12 certificate for manual sync via code_signing.p12_base64.",
@@ -1398,12 +1399,12 @@ public enum BuiltInSchemaCatalog {
                     .string("channel", description: "Slack channel override.", example: .string("#releases")),
                     .string(
                         "webhook_url", description: "Slack webhook URL override.",
-                        example: .string("${SLACK_WEBHOOK_URL}")),
+                        example: .string("${SLACK_WEBHOOK_URL}"), isSecret: true),
                 ]
             ),
             .string(
                 "webhook_url", description: "Custom webhook URL.",
-                example: .string("https://example.com/webhook")),
+                example: .string("https://example.test/webhook"), isSecret: true),
             .any(
                 "webhook_payload", description: "Arbitrary JSON payload posted to the custom webhook.",
                 example: .object(["build": .string("123")])),

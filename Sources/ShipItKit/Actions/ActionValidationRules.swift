@@ -539,13 +539,18 @@ private func isUnresolvedPlaceholder(_ value: String) -> Bool {
 }
 
 extension ActionValidationContext {
-    /// Returns `true` if a previous step in this workflow was `export`, or if
-    /// an IPA already exists in the configured export output directory.
+    /// Returns `true` if a previous step produces an IPA (`export`, or a Flutter `archive`, directly or inside a custom
+    /// action), or if an IPA already exists in the directory those steps write to.
     var hasExportContext: Bool {
-        if allSteps[..<stepIndex].contains(where: { $0.action.lowercased() == "export" }) {
+        let isFlutter = config.iosBuildSystem == .flutter
+        let producers: Set<String> = isFlutter ? ["archive", "export"] : ["export"]
+        if allSteps[..<stepIndex].contains(where: {
+            WorkflowArtifactLedger.isProducer(
+                action: $0.action.lowercased(), customActions: config.customActions, producers: producers)
+        }) {
             return true
         }
-        let outputDirectory = config.exportOutputDirectory ?? "./build/export"
+        let outputDirectory = isFlutter ? "build/ios/ipa" : config.exportOutputDirectory ?? "./build/export"
         guard let contents = try? FileManager.default.contentsOfDirectory(atPath: outputDirectory) else {
             return false
         }

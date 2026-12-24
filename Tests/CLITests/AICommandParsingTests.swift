@@ -199,14 +199,8 @@ struct AICommandParsingTests {
         let commands = skill.content.split(separator: "`").map { $0.split(whereSeparator: \.isWhitespace).map(String.init) }
             .filter { $0.first == "shipit" && $0.count > 1 }
 
-        #expect(commands.count == 4)
-        #if os(macOS)
-        let parseable = commands
-        #else
-        // `doctor` is macOS-only, so only the cross-platform commands parse on Linux.
-        let parseable = commands.filter { $0[1] != "doctor" }
-        #endif
-        for command in parseable {
+        #expect(commands.count == 5)
+        for command in commands {
             _ = try ShipItCLI.parseAsRoot(Array(command.dropFirst()))
         }
     }
@@ -239,7 +233,7 @@ struct AICommandParsingTests {
         #expect(payload.readiness.isReady)
         let command = try #require(payload.nextAction.command)
         #expect(command.contains(file.path))
-        #expect(command.contains("--dry-run"))
+        #expect(command.contains("shipit plan local "))
         let fields = try #require(aiSessionPayloadJSON(payload, compact: true).objectValue)
         #expect(fields["agentPrompt"] == nil)
         #expect(fields["suggestedShipfile"] == nil)

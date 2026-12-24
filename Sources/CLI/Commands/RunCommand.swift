@@ -1,7 +1,9 @@
 import ArgumentParser
 import Foundation
+import GitCLIKit
 import MobileCore
 import ShipItKit
+import SwiftyShell
 
 /// Execute a named workflow from Shipfile.yml.
 ///
@@ -21,59 +23,128 @@ struct RunCommand: AsyncParsableCommand {
     @Argument(help: "Name of the workflow to run")
     var workflow: String
 
+    @Flag(name: .long, help: "Stream NDJSON events during execution (also --output ndjson)")
+    var events = false
+
+    var operation = "run"
+    var resumeID: String?
+
     func run() async throws {
         do {
+            guard !(events && global.dryRun) else {
+                throw ShipItError.invalidConfiguration(reason: "Use JSON output for previews.")
+            }
             let path = configuredShipfilePath(from: global)
             loadDotEnvIfPresent(directory: (path as NSString).deletingLastPathComponent)
             let config = try await ShipfileValidator().validatedConfiguration(
                 shipfilePath: path, cliOptions: CLIOptions(ci: global.ci, dryRun: global.dryRun, platform: global.platform))
             try await execute(config: config)
         } catch let error as ShipItError {
-            outputError(action: "run", error: error, format: global.output, colorMode: global.effectiveColorMode)
+            if events {
+                Self.stream(
+                    Self.errorEvent(
+                        code: error.diagnosticCode, exitCode: error.exitCode, retryPolicy: error.retryPolicy,
+                        message: ArgumentRedactor().sanitize(error.errorDescription ?? "")))
+            } else {
+                outputError(action: operation, error: error, format: global.output, colorMode: global.effectiveColorMode)
+            }
             throw ExitCode(error.exitCode)
+        } catch let exit as ExitCode {
+            throw exit
+        } catch {
+            if events {
+                Self.stream(
+                    Self.errorEvent(
+                        code: diagnosticCode(forUnexpected: error), exitCode: 1, retryPolicy: "review_before_retry",
+                        message: ArgumentRedactor().describe(error)))
+            } else {
+                outputUnexpectedError(action: operation, error: error, format: global.output, colorMode: global.effectiveColorMode)
+            }
+            throw ExitCode(1)
         }
+    }
+
+    private static func errorEvent(code: String, exitCode: Int32, retryPolicy: String, message: String) -> JSONValue {
+        .object([
+            "event": .string("error"), "code": .string(code), "exitCode": .int(Int(exitCode)),
+            "retryPolicy": .string(retryPolicy), "message": .string(message),
+        ])
+    }
+
+    private static func stream<T: Encodable>(_ event: T) {
+        guard var line = try? JSONEncoder().encode(event) else { return }
+        line.append(10)
+        FileHandle.standardOutput.write(line)
+    }
+
+    /// The commits of the project and of the directory the workflow runs in, or `nil` unless both are clean. Relative
+    /// paths in a workflow resolve against the current directory, which can be another repository.
+    private static func cleanRevision(projectRoot: String) async -> String? {
+        var heads: [String] = []
+        for directory in [projectRoot, FileManager.default.currentDirectoryPath] {
+            let git = GitCLI(context: ShellContext(workingDirectory: directory))
+            guard let status = try? await git.status(porcelain: true).run(), status.stdout.isEmpty,
+                let head = try? await git.revParse("HEAD").run()
+            else { return nil }
+            heads.append(head.stdout.trimmingCharacters(in: .whitespacesAndNewlines))
+        }
+        return heads.joined(separator: "+")
     }
 
     /// Runs the workflow with configuration that is already resolved, so a caller that has resolved it
     /// (`shipit test` selecting `test_workflow`) does not read the Shipfile a second time.
     func execute(config: ResolvedConfig) async throws {
         let plan = try await WorkflowPlan(named: workflow, config: config)
-        let steps = plan.workflow.steps
+        let previous = try resumeID.map(WorkflowRun.load)
+        let revision = global.dryRun && previous == nil ? nil : await Self.cleanRevision(projectRoot: config.projectRoot)
+        let offset = try previous?.resumeIndex(plan: plan, config: config, revision: revision) ?? 0
+        let steps = Array(plan.workflow.steps.dropFirst(offset))
         let formatter = makeHumanFormatter(global: global)
 
         if global.dryRun {
+            let w = plan.workflow
+            let effective = config.overriding(
+                buildVariant: w.buildVariant, flavor: w.flavor, app: w.app, build: w.build, archive: w.archive, export: w.export,
+                codeSigning: w.codeSigning)
             switch global.output {
             case .json:
                 let reporter = JSONReporter()
                 let envelope = ActionResultEnvelope(
-                    action: "run",
+                    action: operation,
                     status: "dry_run",
                     payload: .object([
                         "workflow": .string(workflow),
                         "mode": .string("dry_run"),
                         "stepCount": .int(steps.count),
-                        "steps": .array(dryRunStepValues(steps)),
+                        "steps": .array(dryRunStepValues(steps, custom: config.customActions, offset: offset)),
+                        "sources": .object(effective.sources.mapValues(JSONValue.string)),
                     ])
                 )
                 print(try reporter.encode(envelope))
             case .human:
                 formatter.print("DRY RUN: Would execute workflow '\(workflow)' with \(steps.count) step(s):")
                 for (i, step) in steps.enumerated() {
-                    formatter.print("  \(i + 1). \(step.action)")
+                    let effects = ActionCapabilities(step.action, custom: config.customActions).effects.sorted().joined(separator: ", ")
+                    formatter.print("  \(offset + i + 1). \(step.action) [\(effects)]")
                 }
             }
             return
         }
 
         let context = try await buildActionContext(
-            config: config, verbose: global.verbose, jsonOutput: global.output == .json)
-        let result = try await plan.run(context: context)
+            config: config, verbose: global.verbose, jsonOutput: events || global.output == .json)
+        if events {
+            let result = try await plan.run(context: context, revision: revision, resuming: previous, onEvent: { Self.stream($0) })
+            if !result.succeeded { throw ExitCode(1) }
+            return
+        }
+        let result = try await plan.run(context: context, revision: revision, resuming: previous)
 
         switch global.output {
         case .json:
             let reporter = JSONReporter()
             let envelope = ActionResultEnvelope(
-                action: "run",
+                action: operation,
                 status: result.succeeded ? "success" : "failure",
                 payload: .object([
                     "workflow": .string(workflow),
@@ -86,7 +157,11 @@ struct RunCommand: AsyncParsableCommand {
             print(try reporter.encode(envelope))
         case .human:
             for (i, stepResult) in result.stepResults.enumerated() {
-                let stepName = steps[i].action
+                let stepName = stepResult.action
+                if i < offset {
+                    formatter.print("  \(stepName): previously completed")
+                    continue
+                }
                 let summary = humanStepSummary(action: stepName, payload: stepResult.payload)
                 let timing = stepResult.durationSeconds.map { " (\(formatDurationSeconds($0)))" } ?? ""
                 if stepResult.status == "failure" {
@@ -122,11 +197,13 @@ func stepTimingValues(_ stepResults: [ActionResultEnvelope]) -> [JSONValue] {
     }
 }
 
-func dryRunStepValues(_ steps: [WorkflowStep]) -> [JSONValue] {
+func dryRunStepValues(_ steps: [WorkflowStep], custom: [String: CustomActionConfig] = [:], offset: Int = 0) -> [JSONValue] {
     steps.enumerated().map { index, step in
         .object([
-            "index": .int(index + 1),
+            "index": .int(offset + index + 1),
             "action": .string(step.action),
+            "id": step.id.map(JSONValue.string) ?? .null,
+            "capabilities": ActionCapabilities(step.action, custom: custom).json,
             "options": step.options == nil ? .null : .string("[REDACTED]"),
             "when": step.when.map(JSONValue.string) ?? .null,
         ])

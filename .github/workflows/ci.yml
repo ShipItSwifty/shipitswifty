@@ -37,6 +37,12 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-spm-
 
+      - name: Verify action contracts
+        working-directory: ShipItSwifty
+        run: |
+          python3 scripts/generate-action-contracts.py
+          git diff --exit-code -- Sources/ShipItKit/Introspection/ActionOutputs.swift docs/action-results.md
+
       - name: Build ShipIt and run format workflow
         working-directory: ShipItSwifty
         run: |
@@ -95,7 +101,7 @@ jobs:
 
       - name: Install Android SDK components
         run: |
-          $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager \
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
             "platforms;android-35" \
             "build-tools;35.0.0"
 
@@ -115,6 +121,10 @@ jobs:
           SHIPIT_BIN="$(swift build --show-bin-path)/shipit"
           "$SHIPIT_BIN" run integration-advisory --ci
         continue-on-error: true
+
+      - name: Build an external package that consumes ShipItKit
+        working-directory: ShipItSwifty
+        run: ./scripts/verify-consumer.sh
 
       - name: Upload test evidence
         if: always()

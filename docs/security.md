@@ -13,7 +13,7 @@
 
 ## Principles
 
-- **Never log secrets** — the logger redacts any value from env vars matching `*KEY*`, `*SECRET*`, `*TOKEN*`, `*PASSWORD*`
+- **Never log secrets** — actions keep credentials out of their own log lines. Error output, both human and JSON, masks URL credentials, webhook URLs, private keys, bearer tokens and `name=value` pairs with a sensitive name, and a failed tool is reported by name and exit status without its command line. Output that a tool prints itself is not filtered.
 - **Evidence arguments are redacted** — `command.json` in test evidence stores recorded command arguments with secret values replaced by `[REDACTED]`; the command itself runs unchanged. Logs (`stdout.log`, `stderr.log`), device logs, screenshots and result bundle attachments are stored as produced and can contain sensitive content, so treat evidence artifacts as sensitive.
 - **Temporary keychains** — CI runs create and destroy ephemeral keychains scoped to the process
 - **Minimal token scope** — JWT `scope` claim limits API surface per operation
@@ -35,4 +35,10 @@
 
 Certificates and provisioning profiles are stored encrypted in a shared Git repository. The AES-256 encryption key is derived from the `VAULT_PASSWORD` passphrase with scrypt and a random per-file salt stored in the file header. Only teammates who know the passphrase can decrypt assets.
 
-`shipit sign sync --ci` creates a temporary keychain for the CI process lifetime and removes it on `shipit sign cleanup`.
+`shipit sign sync --ci` creates a temporary keychain for the CI process lifetime and removes it on `shipit sign cleanup`. Without `--ci`, certificates are imported into the login keychain and the key partition list is not set, so macOS may prompt before `codesign` can use the key.
+
+`shipit sign import` is not implemented and fails without changing anything.
+
+## Local run records
+
+The CLI records step names, status and duration under `build/workflow-artifacts/<UUID>`. Run summaries omit action payloads. Protect the directory and restrict CI artifact access. Declared files, test reports and tool output can still contain sensitive data. Treat run records as local diagnostics. Only resume from a trusted checkout after reviewing changes to ignored files, credentials and external tools. Git revision and workflow matching cannot detect all environment changes.

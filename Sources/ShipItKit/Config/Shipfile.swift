@@ -80,7 +80,7 @@ public struct Shipfile: Codable, Sendable {
     ///       - action: archive
     ///       - action: export
     ///         options:
-    ///           method: "{{param.method}}"
+    ///           export_method: "{{param.method}}"
     /// ```
     public var customActions: [String: CustomActionConfig]?
 
@@ -907,6 +907,7 @@ public struct WorkflowConfig: Codable, Sendable {
 public struct WorkflowStepConfig: Codable, Sendable {
     /// The registered action name to execute.
     public let artifacts: [ArtifactDeclaration]?
+    public let id: String?
     public let action: String
 
     /// Options to pass to the action, as a JSON-compatible dictionary.
@@ -927,8 +928,10 @@ public struct WorkflowStepConfig: Codable, Sendable {
     ///   - options: Optional JSON options passed to the action.
     ///   - when: Optional truthy-token condition; when falsy the step is skipped.
     ///   - artifacts: Evidence to collect after the step, even when it fails.
-    public init(action: String, options: JSONValue? = nil, when: String? = nil, artifacts: [ArtifactDeclaration]? = nil) {
+    public init(action: String, id: String? = nil, options: JSONValue? = nil, when: String? = nil, artifacts: [ArtifactDeclaration]? = nil)
+    {
         self.artifacts = artifacts
+        self.id = id
         self.action = action
         self.options = options
         self.when = when

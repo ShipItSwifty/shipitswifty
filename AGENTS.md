@@ -63,7 +63,8 @@ make test-linux
 # Try the CLI
 swift run shipit --help
 swift run shipit ai session --goal beta
-swift run shipit run beta --dry-run --output json
+swift run shipit capabilities --output json
+swift run shipit plan beta --output json
 ```
 
 Requires network access to the remote package dependencies on first build. The full command surface is in
@@ -133,6 +134,7 @@ Layout: `Sources/ShipItKit/{Actions, Config, Introspection, Plugin, Utilities, V
 CodeSigning, Firebase, AppStoreConnect, GooglePlay, Notifications}`, `Sources/CLI/{Commands, Formatters}`.
 One `Action` per file in `Actions/`, one command per file in `Commands/`, models in `Models/` next to their module.
 Every subcommand inherits `GlobalOptions`: `--shipfile`, `--output (human|json)`, `--verbose`, `--ci`, `--dry-run`.
+`shipit run` also accepts `--output ndjson` (one event per line).
 
 Plugins are statically linked Swift packages conforming to `ShipItPlugin`, registered at CLI bootstrap.
 
@@ -205,7 +207,8 @@ surface agrees.
 
 | Change | Also update, in the same change |
 |---|---|
-| New or changed action `Options` / `Result` | `BuiltInSchemaCatalog` `*Options()` helper, `docs/features.md`, tests, `AISessionBuilder` if agent workflow changes |
+| New or changed action `Options` / `Result` | `BuiltInSchemaCatalog` `*Options()` helper, `docs/features.md`, tests, `AISessionBuilder` if agent workflow changes. After a `Result` change run `python3 scripts/generate-action-contracts.py` (never edit `ActionOutputs.swift` or `docs/action-results.md` by hand) |
+| New action, or a change to what one can write or which credentials it needs | `Introspection/ActionCapabilities.swift`; `platformRestrictions` in `BuiltInActions.swift` if it is single-platform |
 | New CLI command or flag | `docs/features.md`, the website CLI reference, `AISessionBuilder` if agents need it |
 | Shipfile schema | `Shipfile.swift`, `BuiltInSchemaCatalog`, `docs/configuration-reference.md` |
 | Exit code or error type | `ShipItError`, `CLIHelpers.errorSuggestions`, `docs/architecture.md` exit-code table |

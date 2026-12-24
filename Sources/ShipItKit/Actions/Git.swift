@@ -168,7 +168,7 @@ public struct GitAction: Action {
 
     private func push(options: Options, context: ActionContext) async throws -> Result {
         let remote = options.remote ?? "origin"
-        logger.info("Pushing to \(remote)")
+        logger.info("Pushing to \(ArgumentRedactor().sanitize(remote))")
 
         let git = GitCLI(context: context.shell)
         let pushOutput = try await git.push(remote: remote).run()

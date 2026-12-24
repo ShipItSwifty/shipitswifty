@@ -55,7 +55,8 @@ struct ValidateYmlCommand: AsyncParsableCommand {
         loadDotEnvIfPresent(directory: (configuredShipfilePath(from: global) as NSString).deletingLastPathComponent)
         let report = await ShipfileValidator().validate(
             shipfilePath: configuredShipfilePath(from: global),
-            actionDescriptors: validationActionDescriptors()
+            actionDescriptors: validationActionDescriptors(),
+            cliOptions: .init(ci: global.ci, dryRun: global.dryRun, platform: global.platform)
         )
 
         switch global.output {
@@ -371,7 +372,8 @@ struct ValidateAllCommand: AsyncParsableCommand {
         if global.output == .human { formatter.print("Stage 1/3: validate yml") }
         let ymlReport = await ShipfileValidator().validate(
             shipfilePath: configuredShipfilePath(from: global),
-            actionDescriptors: validationActionDescriptors()
+            actionDescriptors: validationActionDescriptors(),
+            cliOptions: .init(ci: global.ci, dryRun: global.dryRun, platform: global.platform)
         )
 
         if !ymlReport.isValid {

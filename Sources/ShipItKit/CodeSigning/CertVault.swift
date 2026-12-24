@@ -120,7 +120,7 @@ public struct CertVault: Sendable {
         let tmpDir = NSTemporaryDirectory() + "shipit-certs-\(Int(Date().timeIntervalSince1970))"
         defer { try? FileManager.default.removeItem(atPath: tmpDir) }
 
-        logger.info("Syncing \(profileType) certs from \(url)")
+        logger.info("Syncing \(profileType) certs")
 
         // Command.run() throws ShellError.exitFailure on non-zero exit.
         do {
@@ -128,17 +128,18 @@ public struct CertVault: Sendable {
                 .clone(url: url, path: tmpDir, depth: 1)
                 .run()
         } catch {
-            throw ShipItError.signingResourceNotFound(description: "Failed to clone certificate repository: \(error.localizedDescription)")
+            if error is CancellationError { throw error }
+            throw ShipItError.signingResourceNotFound(
+                description: "Failed to clone certificate repository. Check the repository URL and your Git credentials.")
         }
 
         let keychain = KeychainHelper()
-        if ciMode {
-            try await keychain.createTemporaryKeychain(context: context)
-        }
+        let keychainPassword = ciMode ? try await keychain.createTemporaryKeychain(context: context) : nil
 
         // Decrypt and install certificates
         let certsDir = profileType == "development" ? "\(tmpDir)/certs/development" : "\(tmpDir)/certs/distribution"
-        try await installEncryptedCerts(from: certsDir, keychain: keychain, context: context)
+        try await installEncryptedCerts(
+            from: certsDir, keychain: keychain, keychainPassword: keychainPassword, context: context)
 
         // Decrypt and install profiles
         let profilesDir = "\(tmpDir)/profiles/\(profileType)"
@@ -158,10 +159,8 @@ public struct CertVault: Sendable {
         provisioningProfilePath: String,
         context: ActionContext
     ) async throws {
-        logger.info("Importing certificate into encrypted storage")
-        // Encrypt the p12 and add it to the repository
-        // This is a placeholder implementation
-        logger.warning("Certificate import is a placeholder in this version")
+        throw ShipItError.invalidConfiguration(
+            reason: "sign import is not implemented yet. Add the encrypted certificate and profile to the repository yourself.")
     }
 
     // MARK: - Private
@@ -169,6 +168,7 @@ public struct CertVault: Sendable {
     private func installEncryptedCerts(
         from directory: String,
         keychain: KeychainHelper,
+        keychainPassword: String?,
         context: ActionContext
     ) async throws {
         guard FileManager.default.fileExists(atPath: directory),
@@ -197,6 +197,8 @@ public struct CertVault: Sendable {
                 try await keychain.installCertificate(
                     p12Path: decPath,
                     password: vaultPassword,
+                    keychainName: keychainPassword == nil ? "login.keychain-db" : KeychainHelper.temporaryKeychainName,
+                    keychainPassword: keychainPassword,
                     context: context
                 )
             }

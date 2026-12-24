@@ -445,7 +445,11 @@ await plugins.register(StaticExamplePlugin.self)
 try await plugins.registerAll(into: registry)
 ```
 
-After registration, `shipit run <workflow>` resolves your action names from `Shipfile.yml` exactly like the built-ins.
+After registration, running the workflow with that registry resolves your action names exactly like the built-ins.
+
+Plugin actions have no published contract: their effects are reported as `unknown` (so `reviewBeforeExecution` is true),
+they list no result fields, and a `{{steps.<id>.<field>}}` reference to a plugin step fails validation. A plugin step
+cannot take part in `shipit runs resume`.
 
 ## Testing
 

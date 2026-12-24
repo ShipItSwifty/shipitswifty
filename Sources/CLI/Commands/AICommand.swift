@@ -132,8 +132,12 @@ struct AIInstructionsCommand: ParsableCommand {
         after one.
         3. Use `shipit schema --output json` (optionally `--workflow <goal>`) to get the exact \
         options each action accepts — do not guess option names or types from memory.
-        4. Prefer `--dry-run --output json` on `shipit run <workflow>` to preview the resolved step \
-        list before executing anything that builds, signs, or uploads.
+        4. Before executing anything that builds, signs, or uploads, check `shipit capabilities \
+        --output json` for what each action can do and `shipit plan <workflow> --output json` to \
+        validate and preview the steps without running them. After approval, `shipit run <workflow> \
+        --output ndjson` streams progress; `shipit runs list` and `shipit runs show <id>` read the \
+        local history. On a failure, read `code` and `retryPolicy`, and check the remote state \
+        before repeating a release operation.
         5. If the project's own `AGENTS.md` exists, its guidance for that specific codebase takes \
         precedence over general assumptions about ShipItSwifty's defaults.
         6. For a common job (React Native/Expo setup, Firebase distribution, migrating a \

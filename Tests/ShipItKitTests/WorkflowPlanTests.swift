@@ -25,3 +25,41 @@ struct WorkflowPlanTests {
         }
     }
 }
+
+extension WorkflowPlanTests {
+    @Test func catalogCoversAvailableActions() {
+        for action in builtInActionDescriptors() {
+            #expect(ActionOutputs.fields[action.name]?.isEmpty == false)
+            #expect(!ActionCapabilities(action.name).effects.contains("unknown"))
+        }
+    }
+
+    @Test func stepOutputsPreserveTypes() throws {
+        var outputs = StepOutputs()
+        #expect(throws: ShipItError.self) { try outputs.resolve(.string("{{steps.first.sent}}")) }
+        try outputs.declare("first", action: "notify")
+        #expect(throws: ShipItError.self) { try outputs.declare("first", action: "notify") }
+        outputs.record("first", result: .init(action: "notify", status: "success", payload: .object(["sent": .bool(true)])))
+        #expect(try outputs.resolve(.array([.string("{{steps.first.sent}}")])) == .array([.bool(true)]))
+        #expect(throws: ShipItError.self) { try outputs.resolve(.string("prefix {{steps.first.sent}}")) }
+        #expect(throws: ShipItError.self) { try outputs.resolve(.string("{{steps.first.unknown}}")) }
+    }
+
+    @Test func resumeRequiresSameRevisionAndLocalSteps() async throws {
+        for action in ["swiftlint", "coverage", "notify"] {
+            let config = ResolvedConfig(workflows: ["checks": .init(steps: [.init(action: action), .init(action: action)])])
+            let plan = try await WorkflowPlan(named: "checks", config: config)
+            let record = WorkflowRun(
+                id: "example", workflow: "checks", revision: "original", started: "2026-01-01T00:00:00.000Z",
+                fingerprint: try WorkflowRun.fingerprint(config: config, name: "checks"),
+                steps: [.init(action: action, status: "success", payload: nil), .init(action: action, status: "failure", payload: nil)],
+                status: "failure", resumedFrom: nil)
+            #expect(throws: ShipItError.self) { try record.resumeIndex(plan: plan, config: config, revision: "changed") }
+            if action == "swiftlint" {
+                #expect(try record.resumeIndex(plan: plan, config: config, revision: "original") == 1)
+            } else {
+                #expect(throws: ShipItError.self) { try record.resumeIndex(plan: plan, config: config, revision: "original") }
+            }
+        }
+    }
+}

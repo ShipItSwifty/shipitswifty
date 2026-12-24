@@ -75,6 +75,9 @@ public struct WorkflowArtifactLedger: Sendable, Equatable {
         !incompleteIPA && ipaPaths.count == 1 ? ipaPaths.first : nil
     }
 
+    /// Whether any step in this workflow tried to produce an IPA, successfully or not.
+    var attemptedIPA: Bool { incompleteIPA || !ipaPaths.isEmpty }
+
     public init() {}
 
     // MARK: - Recording
@@ -133,7 +136,8 @@ public struct WorkflowArtifactLedger: Sendable, Equatable {
 
         if action == "export" || action == "archive" {
             if status == "success", let path = object["ipaPath"]?.stringValue, path.hasSuffix(".ipa") {
-                ipaPaths.append(CrossPlatformArtifactPaths.absolute(path, relativeTo: workingDirectory))
+                let absolute = CrossPlatformArtifactPaths.absolute(path, relativeTo: workingDirectory)
+                if !ipaPaths.contains(absolute) { ipaPaths.append(absolute) }
             } else if action == "export" || status != "success" {
                 incompleteIPA = true
             }

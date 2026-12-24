@@ -4,6 +4,7 @@ import GoogleAuthKit
 import GooglePlayKit
 import MobileCore
 import SwiftyShell
+import Synchronization
 import TestCommons
 import Testing
 
@@ -235,6 +236,63 @@ struct PlayStoreActionTests {
         let message = error?.errorDescription ?? ""
         #expect(message.contains("version code 99") && message.contains("'internal'"))
         #expect(message.contains("commit outcome unknown (edit edit-123)"))
+    }
+
+    @Test("A dropped connection or a duplicate version code never commits the edit", arguments: [true, false])
+    func failedBundleUpload(droppedConnection: Bool) async throws {
+        let scratch = try TemporaryDirectory(prefix: "PlayStoreTests")
+        defer { try? scratch.remove() }
+        let aab = scratch.url.appendingPathComponent("app.aab")
+        try Data("fake-aab".utf8).write(to: aab)
+
+        let stub = try StubbedURLSession { request in
+            let path = request.url?.path ?? ""
+            if path.contains("/bundles") {
+                if droppedConnection { throw URLError(.networkConnectionLost) }
+                return .error(statusCode: 403, body: "Version code 99 has already been used.")
+            }
+            if path.hasSuffix("/edits") { return .json(["id": "edit-123"]) }
+            if request.httpMethod == "DELETE" { return .empty() }
+            return .json(["track": "internal"])
+        }
+        defer { stub.invalidate() }
+        let context = makeAndroidContext(
+            workingDirectory: scratch.url.path, googlePlay: makeGooglePlayClient(session: stub.session))
+
+        await #expect(throws: ShipItError.self) {
+            _ = try await PlayStoreAction().run(with: .init(aabPath: aab.path, track: "internal"), context: context)
+        }
+
+        #expect(!stub.requests.contains { $0.url?.path.hasSuffix(":commit") == true })
+        #expect(stub.requests.filter { $0.url?.path.contains("/bundles") == true }.count == 1)
+    }
+
+    @Test("A staged rollout sends the new version code, fraction and notes to the track")
+    func stagedTrackUpdate() async throws {
+        let scratch = try TemporaryDirectory(prefix: "PlayStoreTests")
+        defer { try? scratch.remove() }
+        let aab = scratch.url.appendingPathComponent("app.aab")
+        try Data("fake-aab".utf8).write(to: aab)
+        let body = Mutex<String>("")
+
+        let stub = try StubbedURLSession { request in
+            let path = request.url?.path ?? ""
+            if request.httpMethod == "PUT" { body.withLock { $0 = String(decoding: (try? request.bodyData()) ?? Data(), as: UTF8.self) } }
+            if path.hasSuffix("/edits") || path.hasSuffix(":commit") { return .json(["id": "edit-123"]) }
+            if path.contains("/bundles") { return .json(["versionCode": 99]) }
+            return .json(["track": "production"])
+        }
+        defer { stub.invalidate() }
+        let context = makeAndroidContext(
+            workingDirectory: scratch.url.path, googlePlay: makeGooglePlayClient(session: stub.session))
+
+        _ = try await PlayStoreAction().run(
+            with: .init(aabPath: aab.path, track: "production", rolloutFraction: 0.1), context: context)
+
+        let sent = body.withLock { $0 }
+        #expect(sent.contains("\"99\""))
+        #expect(sent.contains("\"inProgress\""))
+        #expect(sent.contains("\"userFraction\":0.1"))
     }
 
     @Test("A rollout in progress stops the upload unless the step says to replace it", arguments: [false, true])

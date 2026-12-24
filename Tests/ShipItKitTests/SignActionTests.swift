@@ -371,22 +371,21 @@ struct SignActionTests {
         }
     }
 
-    @Test("import returns success when all required options are provided")
-    func importSucceedsWithAllOptions() async throws {
+    @Test("import reports that it is not implemented instead of claiming success")
+    func importIsNotImplemented() async throws {
         let executor = MockExecutor { _, _ in ShellOutput(stdout: "", stderr: "", exitCode: 0) }
 
-        let result = try await SignAction().run(
-            with: .init(
-                operation: .`import`,
-                gitUrl: "git@github.com:team/certs.git",
-                p12Path: "/tmp/cert.p12",
-                provisioningProfilePath: "/tmp/profile.mobileprovision"
-            ),
-            context: ActionContext.mock(executor: executor)
-        )
-
-        #expect(result.operation == "import")
-        #expect(result.success == true)
+        await #expect(throws: ShipItError.self) {
+            try await SignAction().run(
+                with: .init(
+                    operation: .`import`,
+                    gitUrl: "git@github.com:team/certs.git",
+                    p12Path: "/tmp/cert.p12",
+                    provisioningProfilePath: "/tmp/profile.mobileprovision"
+                ),
+                context: ActionContext.mock(executor: executor)
+            )
+        }
     }
 }
 #endif
