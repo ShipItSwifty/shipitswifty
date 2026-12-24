@@ -37,6 +37,16 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-spm-
 
+      - name: Resolve Swift dependencies
+        working-directory: ShipItSwifty
+        run: |
+          for delay in 10 30; do
+            swift package resolve && exit 0
+            echo "Dependency resolution failed. Retrying in ${delay}s."
+            sleep "$delay"
+          done
+          swift package resolve
+
       - name: Build ShipIt and run format workflow
         working-directory: ShipItSwifty
         run: |
@@ -98,6 +108,16 @@ jobs:
           $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager \
             "platforms;android-35" \
             "build-tools;35.0.0"
+
+      - name: Resolve Swift dependencies
+        working-directory: ShipItSwifty
+        run: |
+          for delay in 10 30; do
+            swift package resolve && exit 0
+            echo "Dependency resolution failed. Retrying in ${delay}s."
+            sleep "$delay"
+          done
+          swift package resolve
 
       - name: Build
         working-directory: ShipItSwifty
@@ -165,6 +185,16 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-spm-
 
+      - name: Resolve Swift dependencies
+        working-directory: ShipItSwifty
+        run: |
+          for delay in 10 30; do
+            swift package resolve && exit 0
+            echo "Dependency resolution failed. Retrying in ${delay}s."
+            sleep "$delay"
+          done
+          swift package resolve
+
       - name: Build
         working-directory: ShipItSwifty
         run: swift build
@@ -220,6 +250,16 @@ jobs:
           key: ${{ runner.os }}-spm-${{ hashFiles('ShipItSwifty/Package.resolved') }}
           restore-keys: |
             ${{ runner.os }}-spm-
+
+      - name: Resolve Swift dependencies
+        working-directory: ShipItSwifty
+        run: |
+          for delay in 10 30; do
+            swift package resolve && exit 0
+            echo "Dependency resolution failed. Retrying in ${delay}s."
+            sleep "$delay"
+          done
+          swift package resolve
 
       - name: Build
         working-directory: ShipItSwifty
