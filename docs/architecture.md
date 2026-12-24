@@ -127,7 +127,7 @@ dependencies: [
     // App Store Connect + Xcode Cloud client (ES256 JWT lives here)
     .package(url: "https://github.com/ShipItSwifty/app-store-connect-mcp.git", from: "0.6.0"),
     // Google service-account auth + Google Play Developer API
-    .package(url: "https://github.com/ShipItSwifty/google-play-store-mcp.git", from: "0.5.0"),
+    .package(url: "https://github.com/ShipItSwifty/google-play-store-mcp.git", from: "0.5.1"),
     // YAML config
     .package(url: "https://github.com/jpsim/Yams", from: "6.2.1"),
     // Code signing
@@ -288,6 +288,7 @@ public enum ShipItError: Error, Sendable {
 
     // Config/General — exit 2
     case invalidConfiguration(reason: String)
+    case unfinishedPlayRelease(track: String, reason: String)
     case duplicateAction(name: String)
     case missingTool(name: String)
 }
@@ -368,7 +369,7 @@ GLOBAL OPTIONS:
 |---|---|
 | `0` | Success |
 | `1` | General error, including an action that completed but whose result could not be encoded |
-| `2` | Invalid arguments / config, including missing Shipfile.yml |
+| `2` | Invalid arguments / config, including missing Shipfile.yml, and a Play upload stopped by an unfinished release |
 | `10` | Build failed |
 | `11` | Test failed |
 | `12` | Archive/export failed |

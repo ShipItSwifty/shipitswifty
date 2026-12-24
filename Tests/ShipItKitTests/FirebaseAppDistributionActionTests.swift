@@ -24,6 +24,26 @@ struct FirebaseAppDistributionActionTests {
         FirebaseAppDistributionClient(tokenProvider: { "test-token" }, session: session)
     }
 
+    @Test("A refused token request surfaces as a ShipItError")
+    func tokenFailureIsMapped() async throws {
+        let stub = try makeQueuedSession([])
+        defer { stub.invalidate() }
+        let client = FirebaseAppDistributionClient(
+            tokenProvider: { throw GoogleAPIError.apiError(statusCode: 403, body: "denied") }, session: stub.session)
+        let appID = try FirebaseAppID(Self.iosAppID)
+
+        let error = await #expect(throws: ShipItError.self) {
+            _ = try await client.uploadRelease(appID: appID, fileName: "App.ipa", data: Data("ipa".utf8))
+        }
+
+        guard case .apiError(let status, _)? = error else {
+            Issue.record("expected apiError, got \(String(describing: error))")
+            return
+        }
+        #expect(status == 403)
+        #expect(stub.requests.isEmpty)
+    }
+
     /// Creates a mock session that replays a fixed response queue in order.
     private func makeQueuedSession(_ responses: [MockHTTPResponse]) throws -> StubbedURLSession {
         try StubbedURLSession(

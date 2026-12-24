@@ -262,7 +262,12 @@ struct PlayStoreActionTests {
             let error = await #expect(throws: ShipItError.self) {
                 _ = try await PlayStoreAction().run(with: options, context: context)
             }
-            #expect(error?.errorDescription?.contains("98") == true)
+            guard case .unfinishedPlayRelease(let track, let reason)? = error else {
+                Issue.record("expected unfinishedPlayRelease, got \(String(describing: error))")
+                return
+            }
+            #expect(track == "internal")
+            #expect(reason.contains("inProgress (version codes 98)"))
             #expect(!stub.requests.contains { $0.url?.path.contains("/bundles") == true })
         }
     }

@@ -10,7 +10,7 @@ ShipItKit uses a single error enum, ``ShipItError``, for every failure surface. 
 
 | Exit | Cases | Domain |
 |---|---|---|
-| **2** | `invalidConfiguration`, `duplicateAction`, `missingTool` | Configuration / general |
+| **2** | `invalidConfiguration`, `unfinishedPlayRelease`, `duplicateAction`, `missingTool` | Configuration / general |
 | **10** | `buildFailed` | Build |
 | **11** | `testFailed` | Test |
 | **12** | `archiveFailed` | Archive / export |

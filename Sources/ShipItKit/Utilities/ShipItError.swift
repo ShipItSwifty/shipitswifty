@@ -38,7 +38,8 @@ public enum ShipItError: Error, Sendable {
 
     // MARK: - API / Upload (exit 30)
 
-    /// App Store Connect API returned an unexpected HTTP status.
+    /// A service API (App Store Connect, Google, GitHub) returned an unexpected HTTP status. A status
+    /// of zero means no HTTP answer.
     case apiError(statusCode: Int, body: String)
 
     /// App Store Connect returned a response that could not be decoded.
@@ -69,6 +70,10 @@ public enum ShipItError: Error, Sendable {
     /// Shipfile is missing, unreadable, or contains invalid YAML.
     case invalidConfiguration(reason: String)
 
+    /// A Google Play upload stopped because `track` has a release that is not completed. Nothing was
+    /// uploaded.
+    case unfinishedPlayRelease(track: String, reason: String)
+
     /// An action name collision was detected during plugin registration.
     case duplicateAction(name: String)
 
@@ -93,7 +98,7 @@ extension ShipItError: LocalizedError {
         case .keychainError(let underlying):
             return "Keychain error: \(underlying.localizedDescription)"
         case .apiError(let statusCode, let body):
-            return "App Store Connect API error (\(statusCode)): \(body)"
+            return "API error (\(statusCode)): \(body)"
         case .apiDecodingFailed(let path, let type, let underlying):
             return "App Store Connect response decoding failed for \(path) as \(type): \(underlying.localizedDescription)"
         case .jwtGenerationFailed(let underlying):
@@ -109,7 +114,7 @@ extension ShipItError: LocalizedError {
             return "Precheck failed with violations:\n" + violations.joined(separator: "\n")
         case .validateArchiveFailed(let issues):
             return "Archive validation failed:\n" + issues.joined(separator: "\n")
-        case .invalidConfiguration(let reason):
+        case .invalidConfiguration(let reason), .unfinishedPlayRelease(_, let reason):
             return "Invalid configuration: \(reason)"
         case .duplicateAction(let name):
             return "Duplicate action registered: \(name)"
@@ -130,7 +135,7 @@ extension ShipItError: LocalizedError {
         case .screenshotCaptureFailed: return 40
         case .precheckFailed: return 50
         case .validateArchiveFailed: return 50
-        case .invalidConfiguration, .duplicateAction, .missingTool: return 2
+        case .invalidConfiguration, .unfinishedPlayRelease, .duplicateAction, .missingTool: return 2
         }
     }
 }

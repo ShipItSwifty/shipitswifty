@@ -447,12 +447,18 @@ func errorSuggestions(for error: ShipItError) -> [String] {
     switch error {
     case .invalidConfiguration(let reason):
         invalidConfigurationSuggestions(for: reason)
+    case .unfinishedPlayRelease:
+        [
+            "Finish or delete that release in Play Console, then upload again. Halting it is not enough.",
+            "To upload anyway, pass --replace-unfinished-release or set replace_unfinished_release: true on the step.",
+        ]
     case .uploadFailed(_, let reason):
         uploadFailureSuggestions(for: reason)
     case .jwtGenerationFailed:
         [
             "Verify ASC credentials are set: ASC_KEY_ID, ASC_ISSUER_ID, and exactly one of ASC_PRIVATE_KEY or ASC_PRIVATE_KEY_PATH.",
             "If you use ASC_PRIVATE_KEY_PATH, check that the .p8 file exists and the filepath is correct.",
+            "For Google Play or Firebase, check that the service-account JSON holds the complete, unedited private_key.",
         ]
     case .keychainError(let underlying):
         keychainErrorSuggestions(for: underlying)
@@ -488,13 +494,6 @@ private func invalidConfigurationSuggestions(for reason: String) -> [String] {
         return [
             "Check that the filepath is correct: \(shipfilePath).",
             "If your config lives elsewhere, rerun with --shipfile /path/to/Shipfile.yml.",
-        ]
-    }
-
-    if normalizedReason.contains("has a release that is not completed") {
-        return [
-            "Finish or delete that release in Play Console, then upload again. Halting it is not enough.",
-            "To upload anyway, pass --replace-unfinished-release or set replace_unfinished_release: true on the step.",
         ]
     }
 
