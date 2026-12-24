@@ -14,10 +14,10 @@ struct UploadCommand: AsyncParsableCommand {
     @Option(name: .long, help: "Path to the .ipa file to upload")
     var ipa: String?
 
-    @Flag(name: .long, help: "Submit for App Review after upload")
+    @Flag(name: .long, help: "Submit the uploaded build for App Review once Apple has processed it")
     var submitForReview: Bool = false
 
-    @Flag(name: .long, help: "Enable phased release")
+    @Flag(name: .long, help: "Roll out in phases once the version is released")
     var phasedRelease: Bool = false
 
     func run() async throws {

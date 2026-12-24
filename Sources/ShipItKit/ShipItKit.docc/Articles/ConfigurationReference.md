@@ -179,9 +179,9 @@ App Store metadata settings.
 | Key | Type | Default | Description |
 |---|---|---|---|
 | `directory` | string | `./metadata` | Local metadata directory |
-| `submit_for_review` | bool | `false` | Submit for review after `upload`. A `metadata` push submits only when its own step sets it |
-| `automatic_release` | bool | `false` | Release automatically after approval |
-| `phased_release` | bool | `false` | Use phased release |
+| `submit_for_review` | bool | `false` | Submit the build for review after `upload`, once Apple has processed it. A `metadata` push submits only when its own step sets it, with the build already attached |
+| `automatic_release` | bool | `false` | Release automatically after approval. When `false`, someone releases the version by hand, also with `phased_release` |
+| `phased_release` | bool | `false` | Roll the version out in phases once it is released; it does not release the version |
 
 ## `versioning`
 

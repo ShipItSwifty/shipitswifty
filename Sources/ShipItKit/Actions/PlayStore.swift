@@ -77,8 +77,8 @@ public struct PlayStoreAction: Action {
         /// If nil, Google Play defaults to showing the versionCode.
         public var releaseName: String?
 
-        /// Upload even when the track has a draft, staged or halted release, which the new release is sent
-        /// in place of. When `false` or `nil`, such a track stops the upload before the artifact is sent.
+        /// Upload even when the track has a draft, staged or halted release. A full rollout replaces
+        /// every release on the track, a staged one only a staged or halted release. When `false` or `nil`, such a track stops the upload before the artifact is sent.
         public var replaceUnfinishedRelease: Bool?
 
         /// Creates `Options` for the Play Store action.

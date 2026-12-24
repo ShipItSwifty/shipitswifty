@@ -40,6 +40,11 @@ extension ShipItError {
                 asset: "version code \(unconfirmed.versionCode) of \(unconfirmed.packageName) on track '\(unconfirmed.track)'",
                 reason: "commit outcome unknown (edit \(unconfirmed.editID)): \(unconfirmed.underlying.localizedDescription)"
             )
+        case let unconfirmed as GooglePlayEditCommitUnconfirmedError:
+            self = .uploadFailed(
+                asset: "changes to \(unconfirmed.packageName)",
+                reason: "commit outcome unknown (edit \(unconfirmed.editID)): \(unconfirmed.underlying.localizedDescription)"
+            )
         case let unfinished as GooglePlayUnfinishedReleaseError:
             var reason = unfinished.localizedDescription
             if case .invalidConfiguration(let detail) = unfinished.googleAPIError { reason = detail }

@@ -140,6 +140,7 @@ shipit play-store --platform android --track production --rollout 0.1
 
 A staged release stays unfinished until you complete it in Play Console, so the next `play-store` upload to
 that track stops unless you pass `--replace-unfinished-release` (`replace_unfinished_release: true` on the step).
+Another staged release then replaces it and keeps the completed release users already have; a full rollout replaces both.
 
 ## Platform auto-detection
 

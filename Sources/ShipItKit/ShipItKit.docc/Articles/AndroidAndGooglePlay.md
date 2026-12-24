@@ -127,9 +127,10 @@ shipit play-store \
 A failure before the commit discards the edit, so the track is unchanged. Two cases need your attention:
 
 - **Unfinished release.** The upload stops with exit code 2, before the artifact is sent, when the track has a
-  draft, staged or halted release, because the new release would be sent in its place. A staged rollout
+  draft, staged or halted release, because the new release can take its place. A staged rollout
   leaves such a release until you complete it in Play Console. `--replace-unfinished-release`
-  (`replace_unfinished_release: true` on the step) uploads anyway.
+  (`replace_unfinished_release: true` on the step) uploads anyway: a full rollout replaces every release on the
+  track, a staged one only a staged or halted release.
 - **Unknown commit outcome.** If the commit is sent but the answer does not say whether it applied (a lost
   response, a timeout or a server error), the run exits with code 30. The release may already be on the
   track, so check Play Console before uploading again.

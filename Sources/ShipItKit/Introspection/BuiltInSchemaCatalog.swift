@@ -218,13 +218,15 @@ public enum BuiltInSchemaCatalog {
                     .boolean(
                         "submit_for_review",
                         description:
-                            "Submit for review after `upload`. A `metadata` push submits only when its own step sets submit_for_review.",
+                            "Submit the build for review after `upload`, once Apple has processed it. A `metadata` push submits only when its own step sets submit_for_review.",
                         defaultValue: .bool(false), example: .bool(false)),
                     .boolean(
-                        "automatic_release", description: "Automatically release after approval.",
+                        "automatic_release",
+                        description:
+                            "Release automatically after approval. When false, someone releases the version by hand, also with phased_release.",
                         defaultValue: .bool(false), example: .bool(false)),
                     .boolean(
-                        "phased_release", description: "Use phased release after approval.",
+                        "phased_release", description: "Roll the version out in phases once it is released. Does not release it.",
                         defaultValue: .bool(false), example: .bool(true)),
                 ]
             ),
@@ -1232,10 +1234,12 @@ public enum BuiltInSchemaCatalog {
                     "Path to the IPA file. Optional when a prior export step writes to the configured export directory.",
                 example: .string("./build/export/MyApp.ipa")),
             .boolean(
-                "submit_for_review", description: "Submit the uploaded build for review.",
+                "submit_for_review",
+                description: "Wait up to 30 minutes for Apple to process the uploaded build, then submit it for review.",
                 example: .bool(true)),
             .boolean(
-                "phased_release", description: "Use phased release after approval.", example: .bool(true)),
+                "phased_release", description: "Roll the version out in phases once it is released. Does not release it.",
+                example: .bool(true)),
         ]
     }
 
@@ -1338,13 +1342,16 @@ public enum BuiltInSchemaCatalog {
             .boolean(
                 "submit_for_review",
                 description:
-                    "Submit the version the push synced for review. Off unless this step sets it; metadata.submit_for_review is not inherited. An error on a pull, and before an `upload` or `testflight` step.",
+                    "Submit the version the push synced for review, with the build already attached to it. Off unless this step sets it; metadata.submit_for_review is not inherited. An error on a pull, and before an `upload` or `testflight` step.",
                 example: .bool(true)),
             .boolean(
-                "automatic_release", description: "Automatically release after approval.",
+                "automatic_release",
+                description:
+                    "Release automatically after approval. When false, someone releases the version by hand, also with phased_release.",
                 example: .bool(false)),
             .boolean(
-                "phased_release", description: "Use phased release after approval.", example: .bool(true)),
+                "phased_release", description: "Roll the version out in phases once it is released. Does not release it.",
+                example: .bool(true)),
         ]
     }
 
@@ -1797,7 +1804,7 @@ public enum BuiltInSchemaCatalog {
             .boolean(
                 "replace_unfinished_release",
                 description:
-                    "Upload even when the track has a draft, staged or halted release, which the new release is sent in place of. Off by default: such a track stops the upload.",
+                    "Upload even when the track has a draft, staged or halted release. A full rollout replaces every release on the track, a staged one only a staged or halted release. Off by default: such a track stops the upload.",
                 defaultValue: .bool(false)),
         ]
     }

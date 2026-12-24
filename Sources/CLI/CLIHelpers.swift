@@ -781,6 +781,13 @@ private func uploadFailureSuggestions(for reason: String) -> [String] {
         ]
     }
 
+    if normalizedReason.contains("do not upload it again") {
+        return [
+            "The build is already in App Store Connect, which refuses the same build number twice.",
+            "Check the build in App Store Connect and finish the release there.",
+        ]
+    }
+
     if normalizedReason.contains("not found") {
         return [
             "Check that the filepath exists and is correct.",

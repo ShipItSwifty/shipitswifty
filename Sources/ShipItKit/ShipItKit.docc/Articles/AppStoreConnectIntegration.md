@@ -78,6 +78,8 @@ print("Build ID: \(result.buildID)")
 - Toggle phased release / automatic release.
 - Submit for App Review, either the editable version or, after a metadata push, exactly the version that was synced.
 
+`upload` waits up to 30 minutes for Apple to process the build, attaches it to the version and submits it. A metadata push submits the build that is attached to the version already. A phased release starts when the version is released: with `automatic_release` that is after approval, otherwise when someone releases it by hand.
+
 ```bash
 shipit upload --submit-for-review --phased-release
 ```
@@ -87,6 +89,8 @@ shipit upload --submit-for-review --phased-release
 ASC failures throw ``ShipItError/apiError(statusCode:body:)`` (HTTP 4xx/5xx) or ``ShipItError/uploadFailed(asset:reason:)`` (asset chunk failures). Both map to CLI exit code **30**. A connection that fails is an `apiError` with status `0`. An unknown bundle ID, or a store state that blocks the operation (no editable version, a version in review), is ``ShipItError/invalidConfiguration(reason:)``, exit code **2**.
 
 A metadata push or review submission is several requests and is not rolled back. Its error names the step that failed and what was already changed, so you can tell what to check before running it again. See <doc:ErrorHandling>.
+
+Once a build is uploaded, every later failure (the build is not listed, is not processed in time, or cannot be submitted) is an `uploadFailed` that says not to upload it again: App Store Connect refuses a build number it already has.
 
 ## Testing
 

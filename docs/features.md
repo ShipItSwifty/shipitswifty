@@ -190,11 +190,11 @@ For iOS projects that use spec-driven project tools (XcodeGen, Tuist, etc.), Shi
 
 | Feature | Description |
 |---|---|
-| **Upload to App Store** | IPA upload + optional review submission |
+| **Upload to App Store** | IPA upload + optional review submission of that build, after waiting up to 30 minutes for Apple to process it. A failure after the upload exits 30 and says not to upload the build again |
 | **Upload to TestFlight** | Binary upload + distribution to existing groups. An unknown group fails before the upload; a build Apple rejects, or has not processed in 30 minutes when groups are set, fails the step. Groups cannot be combined with `skip_waiting_for_build_processing` |
 | **Manage Beta Groups** | Existing group lookup and distribution |
-| **Submit for Review** | Via `shipit upload` and `shipit metadata --push`. Creates a review submission (or reuses the app's draft), adds the version and submits it. A draft that holds other items stops the submit (exit 2); submit or remove it in App Store Connect first |
-| **Phased Release** | Primitive support when review submission is requested |
+| **Submit for Review** | Via `shipit upload`, which attaches the build it uploaded, and `shipit metadata --push`, which submits the build already attached to the version. Creates a review submission (or reuses the app's draft), adds the version and submits it. A draft that holds other items stops the submit (exit 2); submit or remove it in App Store Connect first |
+| **Phased Release** | Created when review submission is requested. It starts when the version is released: after approval with `automatic_release: true`, otherwise when someone releases it by hand |
 
 ### Notifications
 

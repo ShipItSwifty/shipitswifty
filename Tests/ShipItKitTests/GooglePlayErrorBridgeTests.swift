@@ -58,6 +58,25 @@ struct GooglePlayErrorBridgeTests {
         #expect(reason.hasPrefix("commit outcome unknown (edit edit-1)"))
     }
 
+    @Test("An edit whose commit was not confirmed is never reported as safe to retry")
+    func unconfirmedEditCommit() async throws {
+        let causes: [any Error] = [
+            URLError(.timedOut), GoogleAPIError.apiError(statusCode: 503, body: "busy"),
+            GoogleAPIError.invalidConfiguration(reason: "x"),
+        ]
+        for cause in causes {
+            let error = GooglePlayEditCommitUnconfirmedError(packageName: "com.example.app", editID: "edit-1", underlying: cause)
+            let result = try #require(await bridged(error) as? ShipItError)
+            guard case .uploadFailed(let asset, let reason) = result else {
+                Issue.record("expected uploadFailed, got \(result)")
+                continue
+            }
+            #expect(asset.contains("com.example.app"))
+            #expect(reason.hasPrefix("commit outcome unknown (edit edit-1)"))
+            #expect(result.retryPolicy == "verify_remote_state_first")
+        }
+    }
+
     @Test("An unfinished release is its own case, with the package's explanation")
     func unfinishedRelease() async throws {
         let error = GooglePlayUnfinishedReleaseError(

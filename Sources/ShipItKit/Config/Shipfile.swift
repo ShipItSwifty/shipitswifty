@@ -552,13 +552,13 @@ public struct MetadataConfig: Codable, Sendable {
     /// Local directory containing metadata files.
     public var directory: String?
 
-    /// Whether to submit for review after metadata push.
+    /// Whether `upload` submits the build for review.
     public var submitForReview: Bool?
 
     /// Whether to release automatically after approval.
     public var automaticRelease: Bool?
 
-    /// Whether to use phased release.
+    /// Whether to use phased release. It starts when the version is released, and does not release it.
     public var phasedRelease: Bool?
 
     /// Creates a `MetadataConfig`.

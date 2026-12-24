@@ -13,8 +13,15 @@ extension ShipItError {
     /// keeps its own message, which can name the failed step and what was already completed. One
     /// without such a cause, or with a cause added in a later release of the package, becomes
     /// ``apiError(statusCode:body:)`` with status `0`.
+    ///
+    /// A build that was uploaded but not found afterwards is always ``uploadFailed(asset:reason:)``: its cause only
+    /// says why the lookup failed, and must not make a second upload look safe.
     init(asc error: any AppStoreConnectError) {
         let message = error.localizedDescription
+        if let uploaded = error as? ASCUploadedBuildError {
+            self = .uploadFailed(asset: "build \(uploaded.version) (\(uploaded.buildNumber))", reason: message)
+            return
+        }
         let isWrapped = !(error is ASCError)
         switch error.ascError {
         case .apiError(let statusCode, let body):
