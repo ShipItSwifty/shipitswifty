@@ -326,4 +326,69 @@ struct TestActionAndroidRerunTests {
         #expect(commands().filter { $0.contains("testDebugUnitTest") }.count == 4)
     }
 
+    /// Runs the unit tests of a module that sets `ignoreFailures`, so Gradle exits 0 whatever its report says.
+    private func ignoringFailures(
+        output: String, xml: String? = nil, rerunXML: String? = nil
+    ) async throws -> (result: TestAction.Result?, error: ShipItError?, report: TestRunReport) {
+        let scratch = try TemporaryDirectory(prefix: "AndroidIgnoreFailures")
+        defer { try? scratch.remove() }
+        let reports = scratch.url.appendingPathComponent("app/build/test-results/testDebugUnitTest")
+        let reportPath = scratch.url.appendingPathComponent("report.json").path
+        let (executor, _) = makeCaptureExecutor { command, _ in
+            if let content = command.description.contains("--tests") ? rerunXML : xml {
+                try FileManager.default.createDirectory(at: reports, withIntermediateDirectories: true)
+                try content.write(to: reports.appendingPathComponent("TEST-example.xml"), atomically: true, encoding: .utf8)
+            }
+            return ShellOutput(stdout: output, stderr: "", exitCode: 0)
+        }
+        var result: TestAction.Result?
+        var failure: ShipItError?
+        do {
+            result = try await TestAction().run(
+                with: rerunOptions(reportPath: reportPath, enabled: rerunXML != nil),
+                context: makeContext(executor: executor, projectDir: scratch.url.path))
+        } catch let error as ShipItError {
+            failure = error
+        }
+        let report = try JSONDecoder().decode(TestRunReport.self, from: Data(contentsOf: URL(fileURLWithPath: reportPath)))
+        return (result, failure, report)
+    }
+
+    private static let failingXML = """
+        <testsuite tests="2" failures="1" errors="0" skipped="0"><testcase classname="com.example.FeatureTests" name="testHappyPath"/><testcase classname="com.example.FeatureTests" name="testOfflineMode"><failure message="boom"/></testcase></testsuite>
+        """
+
+    @Test("A failing test in the report fails the step although Gradle exited 0")
+    func reportedFailureWithExitZero() async throws {
+        let run = try await ignoringFailures(output: "BUILD SUCCESSFUL\n", xml: Self.failingXML)
+        guard case .testFailed(_, let failureCount, _)? = run.error else {
+            Issue.record("Expected testFailed, got \(String(describing: run.error))")
+            return
+        }
+        #expect(failureCount == 1)
+        #expect(run.report.summary.failed == 1)
+        #expect(run.report.persistentFailedTests.count == 1)
+    }
+
+    @Test("A failure counted without a name fails the step although Gradle exited 0")
+    func unnamedFailureWithExitZero() async throws {
+        let run = try await ignoringFailures(output: "3 tests completed, 1 failed\nBUILD SUCCESSFUL\n")
+        guard case .testFailed(_, let failureCount, _)? = run.error else {
+            Issue.record("Expected testFailed, got \(String(describing: run.error))")
+            return
+        }
+        #expect(failureCount == 1)
+        #expect(run.report.summary.errored == 1)
+    }
+
+    @Test("A test that passes when re-run is flaky, also when Gradle exited 0 for its failure")
+    func rerunRecoversWithExitZero() async throws {
+        let passing = """
+            <testsuite tests="1" failures="0" errors="0" skipped="0"><testcase classname="com.example.FeatureTests" name="testOfflineMode"/></testsuite>
+            """
+        let run = try await ignoringFailures(output: "BUILD SUCCESSFUL\n", xml: Self.failingXML, rerunXML: passing)
+        #expect(run.error == nil)
+        #expect(run.result?.failCount == 0)
+        #expect(run.report.flakyTests.count == 1)
+    }
 }

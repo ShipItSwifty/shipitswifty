@@ -255,6 +255,35 @@ struct TestActionKMPTests {
         #expect(report.summary.errored == 1)
     }
 
+    @Test("Failures a KMP task reports fail the step although Gradle exited 0", arguments: [true, false])
+    func kmpReportedFailureWithExitZero(xml: Bool) async throws {
+        let scratch = try TemporaryDirectory()
+        defer { try? scratch.remove() }
+        let (executor, _) = makeCaptureExecutor { _, _ in
+            guard xml else { return ShellOutput(stdout: "3 tests completed, 1 failed\n", stderr: "", exitCode: 0) }
+            let directory = scratch.url.appendingPathComponent("shared/build/test-results/iosSimulatorArm64Test")
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            try """
+            <testsuite name="SharedTests" tests="1" failures="1" errors="0" skipped="0"><testcase classname="SharedTests" name="greets"><failure message="boom"/></testcase></testsuite>
+            """.write(to: directory.appendingPathComponent("TEST-SharedTests.xml"), atomically: true, encoding: .utf8)
+            return ShellOutput(stdout: "BUILD SUCCESSFUL\n", stderr: "", exitCode: 0)
+        }
+        let reportPath = scratch.url.appendingPathComponent("report.json").path
+        let context = makeTestActionContext(
+            executor: executor, config: ResolvedConfig(platform: .ios, iosBuildSystem: .kmp, gradleProjectDir: scratch.url.path),
+            platform: .ios)
+        await #expect {
+            _ = try await TestAction().run(with: .init(reportPath: reportPath), context: context)
+        } throws: { error in
+            guard case ShipItError.testFailed(_, let failureCount, _) = error else { return false }
+            return failureCount == 1
+        }
+        let report = try JSONDecoder().decode(TestRunReport.self, from: Data(contentsOf: URL(fileURLWithPath: reportPath)))
+        // A failure the console only counts names no test, so it is an error of the run.
+        #expect(report.summary.failed == (xml ? 1 : 0))
+        #expect(report.summary.errored == (xml ? 0 : 1))
+    }
+
     @Test("Gradle NO-SOURCE is a legitimate empty KMP run")
     func kmpNoSourceIsNotAFailure() async throws {
         let scratch = try TemporaryDirectory()

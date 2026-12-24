@@ -477,7 +477,8 @@ Rules every change to test execution, results or reporting must keep:
   `TestRunReport` is schema version 2.
 - `report.json` always describes the whole run; an unfinished run gets a provisional report from the reconciled
   attempts plus one `errored`. Exiting 0 with no results fails (Flutter, KMP, Android) unless Gradle reported
-  `NO-SOURCE` / `SKIPPED` for that exact task. Saving evidence is best effort and never replaces an outcome.
+  `NO-SOURCE` / `SKIPPED` for that exact task. Results that hold failures fail a Gradle step (Android, KMP) also when
+  Gradle exited 0, as with `ignoreFailures`. Saving evidence is best effort and never replaces an outcome.
 - Prefer explicit `test-results --input` for saved artifacts. Export into a new directory, preserving original
   evidence and relative index links.
 - Coverage reads SwiftPM LLVM JSON, LCOV (pass `runner`, since the file doesn't say which) and JaCoCo/Kover XML.
@@ -489,8 +490,8 @@ Rules every change to test execution, results or reporting must keep:
   `platform=iOS Simulator,id=<udid>` (no `arch`/`variant`), generic, Mac and device rows are never auto-selected, and a
   named destination must resolve to one simulator or fail. User-supplied `destinations` pass to `xcodebuild` unchanged.
   A listing that fails with no destinations is `invalidConfiguration`, not a test failure.
-- Failures a native result bundle counts without naming the tests are `errored`; a rerun of the named ones cannot
-  recover them.
+- Failures a native result bundle or Gradle's output counts without naming the tests are `errored`; a rerun of the
+  named ones cannot recover them.
 - Simulator claims share Amoo's lease format. Never reap another tool's lease (only one a dead ShipIt run left) or erase an already booted simulator;
   tear down only devices the run booted.
 - This repo's `Shipfile.yml` defines `format`, `ci-macos`, `ci-linux`, `fixtures` and `integration-advisory`.

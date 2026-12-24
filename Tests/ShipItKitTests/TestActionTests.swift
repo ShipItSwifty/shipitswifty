@@ -1614,7 +1614,7 @@ struct TestActionTests {
                 atomically: true,
                 encoding: .utf8
             )
-            return ShellOutput(stdout: "", stderr: "", exitCode: 0)
+            return ShellOutput(stdout: "", stderr: "", exitCode: 1)
         }
         let config = ResolvedConfig(
             platform: .android,
@@ -1627,15 +1627,16 @@ struct TestActionTests {
         let context = makeTestActionContext(
             shell: ShellContext(executor: executor, environment: ["AMOO_LEASE_DIR": claims.url.path]), config: config, platform: .android)
 
-        let result = try await TestAction().run(
-            with: .init(legacyCombinedTest: true, kind: .unit),
-            context: context
-        )
+        let reportPath = tempDirectory.appendingPathComponent("report.json").path
+        await #expect(throws: ShipItError.self) {
+            try await TestAction().run(
+                with: .init(legacyCombinedTest: true, reportPath: reportPath, kind: .unit), context: context)
+        }
 
-        #expect(result.passCount == 1)
-        #expect(result.failCount == 1)
-        #expect(result.passedTests == ["FeatureTests.testHappyPath"])
-        #expect(result.failedTests == ["FeatureTests.testOfflineMode"])
+        let report = try JSONDecoder().decode(TestRunReport.self, from: Data(contentsOf: URL(fileURLWithPath: reportPath)))
+        #expect(report.summary.passed == 1)
+        #expect(report.summary.failed == 1)
+        #expect(report.persistentFailedTests.map(\.name) == ["testOfflineMode"])
     }
 
     @Test("Android unit rerun uses --tests filters and writes report")
