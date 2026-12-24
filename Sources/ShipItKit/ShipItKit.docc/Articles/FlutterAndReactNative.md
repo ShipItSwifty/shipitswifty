@@ -73,8 +73,9 @@ clear message rather than silently invoking the package manager.
 
 | Marker file | Detected value |
 |---|---|
-| `pubspec.yaml` containing `flutter:` | `.flutter` |
-| `package.json` containing `react-native` | `.reactNative` |
+| `pubspec.yaml` of an app: a `flutter:` key or the Flutter SDK dependency | `.flutter` |
+| `package.json` depending on `react-native` or `expo` | `.reactNative` |
+| A Gradle module that applies the Kotlin Multiplatform plugin or has `src/commonMain` | `.kmp` |
 
 You can also set it explicitly to opt in regardless of project structure:
 

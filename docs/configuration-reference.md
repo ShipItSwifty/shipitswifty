@@ -560,7 +560,7 @@ Workflow notes:
 - `export` can write an IPA into `export.output_directory`.
 - `testflight` and `upload` can reuse that exported IPA automatically when they run after `export` in the same workflow and no explicit `ipa` / `ipa_path` is set.
 - `validate` reports an error when `testflight` or `upload` has no explicit IPA and no prior export context, or follows an `archive` that no `export` turned into an IPA. An IPA from an earlier run is never used after an `archive` step.
-- An Android `archive` returns the AAB this build wrote. It fails when there is none, or when several cannot be told apart (for example a project with several flavors built without `flavor`).
+- An Android `archive` returns the AAB this build wrote. It fails when there is none, when several cannot be told apart, or when the output holds bundles of several flavors and no `flavor` is set, even if this build rewrote only one of them.
 - An Android `build` that produces APKs of several variants, such as a flavored project built without `flavor`, reports no `apkPath` and logs a warning that lists them.
 
 ## `custom_actions`
@@ -855,9 +855,9 @@ When `build_system` is unset, ShipItSwifty inspects the project root and resolve
 
 | Project marker | Detected value |
 |---|---|
-| `pubspec.yaml` containing a `flutter:` key | `flutter` — activates Flutter runtime build paths |
-| `package.json` declaring `react-native` in `dependencies` or `devDependencies` | `react_native` — activates RN runtime build paths |
-| `build.gradle.kts` applying `kotlin("multiplatform")` or `org.jetbrains.kotlin.multiplatform` | `kmp` |
+| `pubspec.yaml` of an app: a `flutter:` key or the Flutter SDK dependency (a plugin package does not count) | `flutter` — activates Flutter runtime build paths |
+| `package.json` declaring `react-native` or `expo` in `dependencies` or `devDependencies` | `react_native` — activates RN runtime build paths |
+| A Gradle module (the root, a first-level directory or one `settings.gradle(.kts)` includes) that applies the Kotlin Multiplatform plugin, directly or by a version-catalog alias, or has `src/commonMain`. Declaring the plugin with `apply false` does not count | `kmp` |
 | none of the above | `native` |
 
 You can override the resolved value via `--platform` plus the `SHIPIT_IOS__BUILD_SYSTEM` / `SHIPIT_ANDROID__BUILD_SYSTEM` environment variables, or by setting `build_system:` explicitly under the relevant Shipfile block.

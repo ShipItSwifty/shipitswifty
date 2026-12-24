@@ -107,8 +107,9 @@ How ShipIt resolves build systems and versioning, and what agents should suggest
 `.native` / `.flutter` / `.reactNative` / `.kmp`, set with `ios.build_system` / `android.build_system` or
 `SHIPIT_IOS__BUILD_SYSTEM` / `SHIPIT_ANDROID__BUILD_SYSTEM`) selects how the native artifact is compiled.
 
-- Detection (`FrameworkDetector.detect(in:)`, `MobileProject`): `pubspec.yaml` with `flutter:` → Flutter;
-  `package.json` with a `react-native` dependency → React Native; a root, first-level or
+- Detection (`FrameworkDetector.detect(in:)`, `MobileProject`): `pubspec.yaml` of an app (a top-level
+  `flutter:` key or the Flutter SDK dependency; not a plugin package) → Flutter; `package.json` depending on
+  `react-native` or `expo` → React Native; a root, first-level or
   `settings.gradle(.kts)` module that applies the KMP plugin (directly or by a version-catalog alias) or has
   `src/commonMain` → KMP; otherwise native. Declaring the plugin without applying it does not count.
 - Platform detection (`PlatformDetection.detect(in:)`) is shared by config resolution and every inspecting command;
