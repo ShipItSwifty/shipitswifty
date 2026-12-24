@@ -6,6 +6,7 @@ import MobileBuild
 import MobileCore
 import MobileDevices
 import MobileTesting
+import NodeCLIKit
 import SwiftyShell
 import XcodeBuildKit
 import XcrunKit
@@ -749,7 +750,7 @@ public struct TestAction: Action {
         var flaky: [ParsedTestCase] = []
         var lastOutput: ShellOutput?
         for number in 1...limit {
-            var arguments = usesJest ? ["--json", "--outputFile", outputFile.path] : []
+            var jestOptions: [JestOption] = usesJest ? [.json, .outputFile(outputFile.path)] : []
             if number > 1 {
                 let selected = remaining.compactMap { test -> (file: String, name: String)? in
                     guard case .jest(let file?, let fullName) = test.rerunSelector else { return nil }
@@ -757,13 +758,13 @@ public struct TestAction: Action {
                 }
                 // Nothing selectable (a failure recovered from console output only): the failures stay as they are.
                 guard !selected.isEmpty else { break }
-                arguments += ["--runTestsByPath"] + Array(Set(selected.map(\.file))).sorted()
-                arguments += [
-                    "--testNamePattern",
-                    "^(?:" + selected.map { NSRegularExpression.escapedPattern(for: $0.name) }.joined(separator: "|") + ")$",
+                jestOptions += [
+                    .runTestsByPath(Array(Set(selected.map(\.file))).sorted()),
+                    .testNamePattern(
+                        "^(?:" + selected.map { NSRegularExpression.escapedPattern(for: $0.name) }.joined(separator: "|") + ")$"),
                 ]
             }
-            let runArguments = arguments
+            let runArguments = jestOptions.flatMap(\.arguments)
             let output = try await InfrastructureRetryScheduler.executeIfConfigured(
                 options: options.infrastructureRetry,
                 classifier: ReactNativeInfrastructureClassifier(),

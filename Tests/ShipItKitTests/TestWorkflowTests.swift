@@ -1,4 +1,5 @@
 import Foundation
+import MobileDevices
 import SwiftyShell
 import Synchronization
 import TestCommons
@@ -130,6 +131,48 @@ struct TestWorkflowTests {
     }
 
     #if os(macOS)
+    @Test("Failures the result bundle declares without naming are not erased by a rerun of the named ones")
+    func undisclosedNativeFailure() async throws {
+        let scratch = try TemporaryDirectory()
+        defer { try? scratch.remove() }
+        let count = Mutex(0)
+        let executor = MockExecutor { command, _ in
+            let args = command.arguments
+            if args.contains("test-without-building") {
+                writeResultBundle(for: args)
+                let number = count.withLock {
+                    $0 += 1
+                    return $0
+                }
+                return .init(stdout: "", stderr: "", exitCode: number == 1 ? 65 : 0)
+            }
+            let isFirst = count.withLock { $0 } == 1
+            if args.contains("summary") { return .init(stdout: isFirst ? "{\"failedTests\":3}" : "{}", stderr: "", exitCode: 0) }
+            if args.contains("tests") {
+                return .init(
+                    stdout:
+                        "{\"testNodes\":[{\"nodeType\":\"Test Case\",\"nodeIdentifier\":\"AppTests/C/named()\",\"result\":\"\(isFirst ? "Failed" : "Passed")\"}]}",
+                    stderr: "", exitCode: 0)
+            }
+            return .init(stdout: "", stderr: "", exitCode: 0)
+        }
+        let reportPath = scratch.url.appendingPathComponent("report.json")
+        let error = await #expect(throws: ShipItError.self) {
+            _ = try await TestAction().run(
+                with: .init(
+                    scheme: "App", destination: "platform=macOS",
+                    rerunFailedTests: .init(enabled: true, maxAttempts: 2), reportPath: reportPath.path), context: .mock(executor: executor)
+            )
+        }
+        guard case .testFailed? = error else {
+            Issue.record("Expected testFailed, got \(String(describing: error))")
+            return
+        }
+        let report = try JSONDecoder().decode(TestRunReport.self, from: Data(contentsOf: reportPath))
+        #expect(report.summary.flaky == 1)
+        #expect(report.summary.errored == 2, "the two failures the bundle did not name")
+    }
+
     @Test("An unreadable native rerun retains the original failures and passing counts")
     func unreadableNativeRerun() async throws {
         let scratch = try TemporaryDirectory()
@@ -408,6 +451,51 @@ struct TestWorkflowTests {
         }
         lease.release()
         #expect(!FileManager.default.fileExists(atPath: lease.file.path))
+    }
+
+    /// A pid no process has: the one of a child that has exited and been reaped.
+    private func deadPID() throws -> Int32 {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/true")
+        try process.run()
+        process.waitUntilExit()
+        return process.processIdentifier
+    }
+
+    @Test("A simulator is free again after a ShipIt run crashed, but never after another tool did")
+    func abandonedSimulatorClaims() async throws {
+        let scratch = try TemporaryDirectory()
+        defer { try? scratch.remove() }
+        let shell = ShellContext(executor: MockExecutor { _, _ in .init(stdout: "", stderr: "", exitCode: 0) })
+        let store = DeviceClaimStore(directory: scratch.url)
+        let dead = try deadPID()
+        _ = try store.acquire(platform: .ios, deviceID: "crashed", owner: "shipit pid \(dead)", holderPID: dead)
+        let other = try store.acquire(platform: .ios, deviceID: "foreign", owner: "another tool", holderPID: dead)
+
+        let lease = try await SimulatorLease.acquire(device: "crashed", shell: shell, directory: scratch.url)
+        defer { lease.release() }
+        await #expect(throws: ShipItError.self) {
+            _ = try await SimulatorLease.acquire(device: "foreign", shell: shell, directory: scratch.url)
+        }
+        #expect(store.allIncludingExpired().contains(other))
+    }
+
+    @Test("A simulator another xcodebuild test run uses is refused by pid, without its arguments")
+    func simulatorHeldByXcodebuild() async throws {
+        let scratch = try TemporaryDirectory()
+        defer { try? scratch.remove() }
+        let listing = """
+              41 /usr/bin/xcodebuild build -destination id=SIM-1
+              42 /usr/bin/xcodebuild test -scheme Hidden -destination platform=iOS Simulator,id=SIM-1
+            """
+        let shell = ShellContext(executor: MockExecutor { _, _ in .init(stdout: listing, stderr: "", exitCode: 0) })
+        let error = await #expect(throws: ShipItError.self) {
+            _ = try await SimulatorLease.acquire(device: "SIM-1", shell: shell, directory: scratch.url)
+        }
+        #expect(error?.localizedDescription.contains("pid 42") == true)
+        #expect(error?.localizedDescription.contains("Hidden") == false)
+        let free = try await SimulatorLease.acquire(device: "SIM-2", shell: shell, directory: scratch.url)
+        free.release()
     }
 
     @Test("Native success without result data is an execution failure, not a passing zero-test run")

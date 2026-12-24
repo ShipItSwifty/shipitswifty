@@ -65,12 +65,23 @@ struct AndroidArchiveSelectionTests {
         #expect(error?.errorDescription?.contains("app-1.3.0-release.aab") == true)
     }
 
-    @Test("A flavored project built without a flavor fails instead of reporting success without a bundle")
+    @Test("Several flavors built without choosing one is an error that asks for the flavor")
     func missingFlavor() async throws {
         let error = await #expect(throws: ShipItError.self) {
-            _ = try await archive(fresh: ["app/build/outputs/bundle/freeRelease/app-free-release.aab"])
+            _ = try await archive(fresh: [
+                "app/build/outputs/bundle/freeRelease/app-free-release.aab",
+                "app/build/outputs/bundle/paidRelease/app-paid-release.aab",
+            ])
         }
-        #expect(error?.errorDescription?.contains("flavor") == true)
+        #expect(error?.errorDescription?.contains("set flavor") == true)
+        #expect(error?.errorDescription?.contains("app-paid-release.aab") == true)
+    }
+
+    @Test("The only flavor's bundle is found without naming the flavor")
+    func singleFlavor() async throws {
+        let result = try await archive(fresh: ["app/build/outputs/bundle/freeRelease/app-free-release.aab"])
+        defer { try? result.scratch.remove() }
+        #expect(result.path?.hasSuffix("app-free-release.aab") == true)
     }
 
     @Test("Flutter and React Native archives fail when no bundle was written", arguments: [AppFramework.flutter, .reactNative])

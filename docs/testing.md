@@ -351,10 +351,13 @@ Simulator claims use amoo's `AMOO_LEASE_DIR` / `~/.amoo/leases` protocol. ShipIt
 devices and releases its own leases on completion/error/cancellation. It shuts down only
 simulators it booted and refuses to erase an already booted simulator. Shutdown is best effort
 when cancellation interrupts the shell; its own lease is still released. Known Xcode processes
-holding an explicit UDID are reported with their PID and command. Runners that neither use a
+holding an explicit UDID are reported with their PID. Runners that neither use a
 lease nor expose their destination in their command cannot be detected reliably. Failure
 screenshots and bounded device logs are best effort; unavailable device state is recorded as
 `unknown`, and native attachment associations are retained.
+
+On both platforms a claim left by a ShipIt run whose process is gone, such as after a crash, is replaced by the
+next run. Another tool's claim is never taken over, even when it has expired or its process is gone.
 
 Inspect saved results without running tests or requiring a Shipfile:
 
@@ -418,13 +421,15 @@ project needs `--build-system kmp`, and a bare `swift test` report needs `--runn
 JUnit XML keeps a failure's `message` and `stackTrace` apart (a body-only failure uses its first line
 as the message), plus the `failure_type`. Every test reports `attempts`, how many times the runner
 executed it, so a test that passes after retrying is visible rather than looking like an ordinary pass.
-Retry plugins (Gradle `test-retry`) write one `testcase` per attempt; when a repeated name includes a
-failure, the attempts are folded into one test: the last attempt decides the status, `attempts` counts
+Retry plugins (Gradle `test-retry`) write one `testcase` per attempt. When the project's build scripts, version
+catalog or convention plugins configure such retries and every entry of a repeated name but the last failed, the
+attempts are folded into one test: the last attempt decides the status, `attempts` counts
 them all, `durationSeconds` is the deciding attempt and `totalDurationSeconds` is what every attempt
 cost, `first_failure` keeps why it first failed, and a test that passed after a failure is marked
 `flaky` (and counted in `summary.flaky`). Surefire `flakyFailure` / `rerunFailure` elements are
-counted the same way, and a retry's own message and output never replace the final result. A name that
-repeats with every occurrence passing is a genuine duplicate, not a retry: each keeps its own ID (the
+counted the same way, and a retry's own message and output never replace the final result. Any other
+repeated name is a parameterized or dynamic test, not a retry, so a failure in it stays a failure. That includes
+retries configured outside the project, such as by an init script. Each entry keeps its own ID (the
 first the plain ID, later ones `#<n>`, with an `occurrence` of `n/total`). Each case records its
 `report` location and, from the Gradle layout and the properties AGP writes for connected runs, its
 `module`, `gradle_task`, `device`, `flavor` and `project`, so the same test on two devices stays distinct. When
@@ -484,7 +489,9 @@ Rules every change to test execution, results or reporting must keep:
   `platform=iOS Simulator,id=<udid>` (no `arch`/`variant`), generic, Mac and device rows are never auto-selected, and a
   named destination must resolve to one simulator or fail. User-supplied `destinations` pass to `xcodebuild` unchanged.
   A listing that fails with no destinations is `invalidConfiguration`, not a test failure.
-- Simulator claims share Amoo's lease format. Never reap another tool's lease or erase an already booted simulator;
+- Failures a native result bundle counts without naming the tests are `errored`; a rerun of the named ones cannot
+  recover them.
+- Simulator claims share Amoo's lease format. Never reap another tool's lease (only one a dead ShipIt run left) or erase an already booted simulator;
   tear down only devices the run booted.
 - This repo's `Shipfile.yml` defines `format`, `ci-macos`, `ci-linux`, `fixtures` and `integration-advisory`.
   Keep their exclusions, the advisory integration policy, and the separate initial coverage upload for Codecov.

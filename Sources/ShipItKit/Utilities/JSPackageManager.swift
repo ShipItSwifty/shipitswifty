@@ -3,6 +3,7 @@ import Logging
 import MobileBuild
 import MobileCore
 import MobileTesting
+import NodeCLIKit
 import SwiftyShell
 
 /// Runs a JavaScript project's `package.json` scripts with the project's own package manager
@@ -51,9 +52,8 @@ public struct JSScriptRunner: Sendable {
         if let evidence {
             // Evidence never changes the outcome: if it cannot be saved, the run still stands.
             if let (index, directory) = try? await evidence.allocate() {
-                let path = arguments.firstIndex(of: "--outputFile").flatMap { index in
-                    index + 1 < arguments.count ? arguments[index + 1] : nil
-                }
+                let outputOption = JestOption.outputFile("").arguments.joined()
+                let path = arguments.first { $0.hasPrefix(outputOption) }.map { String($0.dropFirst(outputOption.count)) }
                 var run: ParsedTestRun?
                 var parseFailure: String?
                 if let path {
@@ -62,7 +62,7 @@ public struct JSScriptRunner: Sendable {
                     }
                     if run == nil && parseFailure == nil { parseFailure = "no Jest results were written" }
                 }
-                let command = [project.packageManager.rawValue, "run", script] + (arguments.isEmpty ? [] : ["--"] + arguments)
+                let command = project.runCommand(script: script, arguments: arguments)
                 try? await evidence.record(
                     run, index: index, directory: directory, output: output, arguments: Array(command.dropFirst()), reason: reason,
                     parseFailure: parseFailure)

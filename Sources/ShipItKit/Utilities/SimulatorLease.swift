@@ -9,7 +9,8 @@ import SwiftyShell
 ///
 /// ShipIt's policy on top of the store: refuse a simulator an uncooperative `xcodebuild test`
 /// already uses, hold the claim for a day, and never take over another tool's claim, even an
-/// expired one, because its companion may still be running.
+/// expired one, because its companion may still be running. A claim left by a ShipIt run whose
+/// process is gone is replaced.
 struct SimulatorLease: Sendable {
     let id: String
     let file: URL
@@ -20,18 +21,17 @@ struct SimulatorLease: Sendable {
         let store = DeviceClaimStore(
             directory: directory ?? DeviceClaimStore.sharedDirectory(environment: shell.environment), ttl: 86_400)
         // Uncooperative runners do not use a lease. Refuse an explicit destination held by xcodebuild.
-        let processes = try await Command("ps").args(["-axo", "pid=,args="]).run(in: shell)
-        if processes.stdout.components(separatedBy: .newlines).first(where: {
-            $0.contains("xcodebuild") && $0.contains(device) && ($0.contains(" test") || $0.contains("test-without-building"))
-        }) != nil {
-            throw ShipItError.invalidConfiguration(reason: "Simulator \(device) is held by an active xcodebuild test process.")
+        if let run = try await SimulatorManager(shell: shell).xcodebuildTestRuns(udid: device).first {
+            throw ShipItError.invalidConfiguration(
+                reason: "Simulator \(device) is held by an active xcodebuild test process (pid \(run.processIdentifier)).")
         }
-        if let existing = store.allIncludingExpired().first(where: { $0.deviceID == device }) {
+        if let existing = store.blockingClaim(forDevice: device) {
             throw ShipItError.invalidConfiguration(reason: refusal(existing, file: store.fileURL(deviceID: device)))
         }
         let pid = ProcessInfo.processInfo.processIdentifier
         do {
-            let claim = try store.acquire(platform: .ios, deviceID: device, owner: "shipit pid \(pid)", holderPID: pid)
+            let claim = try store.acquire(
+                platform: .ios, deviceID: device, owner: "\(DeviceClaimStore.shipItOwner) pid \(pid)", holderPID: pid)
             return Self(id: claim.id, file: store.fileURL(deviceID: device), claim: claim, store: store)
         } catch MobileKitError.deviceClaimed(_, let holder) {
             throw ShipItError.invalidConfiguration(

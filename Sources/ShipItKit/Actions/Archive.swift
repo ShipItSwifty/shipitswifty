@@ -347,7 +347,7 @@ public struct ArchiveAction: Action {
         let reason =
             candidates.isEmpty
             ? "The build reported success but left no AAB for variant '\(variant)'. Check build_variant and module, and set flavor if the project has product flavors."
-            : "The build output holds \(candidates.count) AABs for variant '\(variant)' and none can be singled out: \(candidates.joined(separator: ", ")). Delete the old ones or run a clean build."
+            : "The build output holds \(candidates.count) AABs for variant '\(variant)' and none can be singled out: \(candidates.joined(separator: ", ")). If they are different flavors, set flavor. Otherwise delete the old ones or run a clean build."
         logger.error("\(reason)")
         throw ShipItError.archiveFailed(exitCode: 0, log: reason)
     }
@@ -507,6 +507,7 @@ public struct ArchiveAction: Action {
         // Always surface the build summary at info level (not gated on --verbose) so the
         // cache-effectiveness signal is visible in CI. Best-effort: missing lines are skipped.
         logBuildSummary(from: outcome.output.stdout)
+        for note in outcome.diagnostics { logger.warning("\(note)") }
 
         var aabPath = try singleBundle(
             recordedBundles(from: outcome, module: module), startedAt: started,

@@ -1,10 +1,11 @@
-// A stand-in for Jest (the `jest` in its path is what makes ShipIt pass Jest's JSON flags) that writes what `jest --json --outputFile <path>` writes (absolute suite paths, one entry per
-// test), so the fast fixture tier exercises ShipIt's Jest path without installing React Native.
+// A stand-in for Jest (the `jest` in its path is what makes ShipIt pass Jest's JSON flags) that writes what `jest --json --outputFile=<path>` writes (absolute suite paths, one entry
+// per test), so the fast fixture tier exercises ShipIt's Jest path without installing React Native.
 const fs = require('fs');
 const path = require('path');
 
 const args = process.argv.slice(2);
-const flag = args.indexOf('--outputFile');
+const option = '--outputFile=';
+const output = args.find((argument) => argument.startsWith(option))?.slice(option.length);
 const titles = ['one', 'two', 'three', 'four', 'five'];
 const result = {
   numFailedTestSuites: 0,
@@ -31,7 +32,7 @@ const result = {
     },
   ],
 };
-if (flag !== -1 && args[flag + 1]) {
-  fs.writeFileSync(args[flag + 1], JSON.stringify(result));
+if (output) {
+  fs.writeFileSync(output, JSON.stringify(result));
 }
 console.log(`Tests: ${titles.length} passed, ${titles.length} total`);
