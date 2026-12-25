@@ -130,7 +130,7 @@ A failure before the commit discards the edit, so the track is unchanged. Two ca
   draft, staged or halted release, because the new release can take its place. A staged rollout
   leaves such a release until you complete it in Play Console. `--replace-unfinished-release`
   (`replace_unfinished_release: true` on the step) uploads anyway: a full rollout replaces every release on the
-  track, a staged one only a staged or halted release.
+  track, a staged one every unfinished release (drafts included) while keeping the completed one.
 - **Unknown commit outcome.** If the commit is sent but the answer does not say whether it applied (a lost
   response, a timeout or a server error), the run exits with code 30. The release may already be on the
   track, so check Play Console before uploading again.
@@ -180,6 +180,8 @@ shipit android-cli skills list --long
 To use the `android-*` actions in workflows, opt in explicitly:
 
 ```yaml
+platform: android
+
 android:
   cli:
     enabled: true

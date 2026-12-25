@@ -1,4 +1,4 @@
-$ shipit version bump --component build
+$ shipit version --bump build
 
 [ShipIt] Current version: 1.0.0, build: 1 (source: kmp)
 [ShipIt] Set versionCode to '2' in 'gradle.properties'

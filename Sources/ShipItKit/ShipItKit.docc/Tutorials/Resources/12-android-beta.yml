@@ -12,7 +12,7 @@ workflows:
     - action: lint
     - action: test
     - action: archive
-    - action: validate-bundle
+    - action: validate_bundle
     - action: play-store
       options:
         track: internal

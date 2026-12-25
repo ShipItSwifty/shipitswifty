@@ -127,7 +127,7 @@ ShipItKit refuses to read secrets like `VAULT_PASSWORD` from a Shipfile field â€
 |---|---|
 | `fastlane beta` | `shipit run beta` |
 | `fastlane test` | `shipit test` |
-| `fastlane match appstore` | `shipit sign sync --profile-type appstore` |
+| `fastlane match appstore` | `shipit sign sync --type appstore` |
 | `fastlane deliver` | `shipit metadata && shipit upload` |
 | `fastlane snapshot` | `shipit snapshot` |
 | `fastlane supply --track beta` | `shipit play-store --track beta` |

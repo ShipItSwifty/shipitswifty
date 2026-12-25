@@ -135,7 +135,9 @@ public struct UploadAction: Action {
     private func checkSubmittable(version: String?, ipaPath: String, bundleID: String, context: ActionContext) async throws {
         guard let version else {
             throw ShipItError.invalidConfiguration(
-                reason: "Could not read the version of \(ipaPath), which has to match the App Store version it is submitted with. Nothing was uploaded.")
+                reason:
+                    "Could not read the version of \(ipaPath), which has to match the App Store version it is submitted with. Nothing was uploaded."
+            )
         }
         do {
             _ = try await SubmissionTarget.find(forBuildOf: version, bundleID: bundleID, client: context.appStoreConnect)

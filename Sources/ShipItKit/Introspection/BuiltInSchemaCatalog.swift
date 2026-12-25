@@ -176,14 +176,18 @@ public enum BuiltInSchemaCatalog {
                         defaultValue: .bool(false),
                         example: .bool(false)),
                     .boolean(
-                        "distribute_external", description: "Distribute to external beta testers.",
+                        "distribute_external",
+                        description:
+                            "Submit the build for beta app review and distribute it to external testers. Needs an external group in groups, and an external group needs this.",
                         defaultValue: .bool(false), example: .bool(true)),
                     .array(
                         "groups", description: "Default beta group names.", defaultValue: .array([]),
                         example: .array([.string("Internal QA")]),
                         items: .string("group", description: "Beta group name.")),
                     .string(
-                        "changelog", description: "Default TestFlight release notes.",
+                        "changelog",
+                        description:
+                            "What testers read as \"What to Test\", set in the app's primary language. At most 4000 characters.",
                         example: .string("Bug fixes and improvements")),
                 ]
             ),
@@ -1235,7 +1239,8 @@ public enum BuiltInSchemaCatalog {
                 example: .string("./build/export/MyApp.ipa")),
             .boolean(
                 "submit_for_review",
-                description: "Wait up to 30 minutes for Apple to process the uploaded build, then submit it for review.",
+                description:
+                    "Wait up to 30 minutes for App Store Connect to list the uploaded build and up to 30 more for Apple to process it, then submit exactly that build. The IPA's version must match the version being prepared; that is checked before the upload.",
                 example: .bool(true)),
             .boolean(
                 "phased_release", description: "Roll the version out in phases once it is released. Does not release it.",
@@ -1255,13 +1260,17 @@ public enum BuiltInSchemaCatalog {
                 example: .array([.string("Internal QA")]),
                 items: .string("group", description: "Beta group name.")),
             .string(
-                "changelog", description: "Release notes for testers.",
+                "changelog",
+                description: "What testers read as \"What to Test\", set in the app's primary language. At most 4000 characters.",
                 example: .string("Bug fixes and improvements")),
             .boolean(
                 "skip_waiting_for_build_processing",
                 description: "Skip waiting for Apple's processing state. Cannot be combined with groups.", example: .bool(false)),
             .boolean(
-                "distribute_external", description: "Distribute to external testers.", example: .bool(true)),
+                "distribute_external",
+                description:
+                    "Submit the build for beta app review, unless Apple approved it or is reviewing it, and distribute it to external testers. Needs an external group in groups, and an external group needs this.",
+                example: .bool(true)),
         ]
     }
 
@@ -1342,7 +1351,7 @@ public enum BuiltInSchemaCatalog {
             .boolean(
                 "submit_for_review",
                 description:
-                    "Submit the version the push synced for review, with the build already attached to it. Off unless this step sets it; metadata.submit_for_review is not inherited. An error on a pull, and before an `upload` or `testflight` step; a warning after one, because the build it uploads is not the attached one.",
+                    "Submit the version the push synced for review. After one `upload` or `testflight` step in the same run it submits the build that step uploaded; with no such step, the build already attached to the version. Off unless this step sets it; metadata.submit_for_review is not inherited. An error on a pull, before an `upload` or `testflight` step, and after several of them.",
                 example: .bool(true)),
             .boolean(
                 "automatic_release",
@@ -1809,7 +1818,7 @@ public enum BuiltInSchemaCatalog {
             .boolean(
                 "replace_unfinished_release",
                 description:
-                    "Upload even when the track has a draft, staged or halted release. A full rollout replaces every release on the track, a staged one only a staged or halted release. Off by default: such a track stops the upload.",
+                    "Upload even when the track has a draft, staged or halted release. A full rollout replaces every release on the track; a staged one replaces every unfinished release and keeps the completed one. Off by default: such a track stops the upload.",
                 defaultValue: .bool(false)),
         ]
     }

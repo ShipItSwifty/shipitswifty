@@ -4,7 +4,7 @@ Complete reference for all `Shipfile.yml` keys and environment variables.
 
 ## Overview
 
-ShipItSwifty is configured via a `Shipfile.yml` at your project root. All string values support `${ENV_VAR}` expansion. CLI flags override everything; environment variables (`SHIPIT_*`) override the file.
+ShipItSwifty is configured via a `Shipfile.yml` at your project root. All string values support `${ENV_VAR}` expansion. CLI flags override everything, then the Shipfile, then `SHIPIT_*` environment variables, then a `.env` file next to the Shipfile.
 
 ## Top-level Structure
 
@@ -157,9 +157,9 @@ TestFlight distribution settings.
 | Key | Type | Default | Description |
 |---|---|---|---|
 | `skip_waiting_for_build_processing` | bool | `false` | Skip Apple's processing wait |
-| `distribute_external` | bool | `false` | Distribute to external testers |
+| `distribute_external` | bool | `false` | Submit the build for beta app review and distribute it to external testers. Needs an external group in `groups`, and an external group needs this |
 | `groups` | list | `[]` | Beta group names |
-| `changelog` | string | — | Release notes for this build |
+| `changelog` | string | — | What testers read as "What to Test", in the app's primary language |
 
 ## `screenshots`
 
@@ -179,7 +179,7 @@ App Store metadata settings.
 | Key | Type | Default | Description |
 |---|---|---|---|
 | `directory` | string | `./metadata` | Local metadata directory |
-| `submit_for_review` | bool | `false` | Submit the build for review after `upload`, once Apple has processed it. A `metadata` push submits only when its own step sets it, with the build already attached |
+| `submit_for_review` | bool | `false` | Submit the build for review after `upload`, once Apple has processed it. A `metadata` push submits only when its own step sets it: the build this run uploaded, or the attached one when it uploaded none |
 | `automatic_release` | bool | `false` | Release automatically after approval. When `false`, someone releases the version by hand, also with `phased_release` |
 | `phased_release` | bool | `false` | Roll the version out in phases once it is released; it does not release the version |
 
@@ -205,7 +205,7 @@ Per-platform overrides merged on top of the shared config when the resolved plat
 | `kmp_archive_target` (iOS) | string | `IosArm64` | KMP framework target used before archives. |
 | `kmp_test_task` (iOS) | string | `iosSimulatorArm64Test` | KMP Gradle task used for iOS-side Kotlin tests. |
 | `module` / `build_variant` / `build_type` (Android) | string | varies | Override the Gradle module name and variant. |
-| `test_scope` (Android) | string | `module` | Default test task scope: `module` or `root`. |
+| `scope` (Android) | string | `module` | Default test task scope: `module` or `root`. |
 | `test_kind` (Android) | string | `unit` | Default test kind: `unit`, `instrumented`, or `e2e`. |
 | `test_devices` (Android) | object | `{strategy: none}` | Default device config for instrumented tests. See below. |
 | `gradlew_path` / `gradle_project_dir` (Android) | string | Shipfile directory | Controls local Gradle wrapper and working directory. |
@@ -241,7 +241,7 @@ android:
   build_system: kmp
   module: androidApp
   gradle_project_dir: .
-  test_scope: root
+  scope: root
   test_kind: instrumented
   test_devices:
     strategy: named_emulators
@@ -317,16 +317,18 @@ workflows:
 
 ## Environment Variables
 
-All config values can be set via `SHIPIT_*` environment variables. The mapping follows the YAML key path with dots replaced by underscores and prefixed with `SHIPIT_`:
+Common config values can be set via `SHIPIT_*` environment variables, used when the Shipfile does not set the key. The mapping follows the YAML key path with dots replaced by two underscores and prefixed with `SHIPIT_`:
 
 | Env Var | Equivalent Shipfile Key |
 |---|---|
-| `SHIPIT_SCHEME` | `app.scheme` |
-| `SHIPIT_BUNDLE_ID` | `app.bundle_id` |
-| `SHIPIT_TEAM_ID` | `app.team_id` |
+| `SHIPIT_APP__SCHEME` | `app.scheme` |
+| `SHIPIT_APP__BUNDLE_ID` | `app.bundle_id` |
+| `SHIPIT_APP__TEAM_ID` | `app.team_id` |
 | `ASC_KEY_ID` | `app_store_connect.key_id` |
 | `ASC_ISSUER_ID` | `app_store_connect.issuer_id` |
 | `ASC_PRIVATE_KEY` | `app_store_connect.private_key` |
 | `ASC_PRIVATE_KEY_PATH` | `app_store_connect.key_path` |
+| `SHIPIT_ANDROID__KEYSTORE_PASSWORD` | Android keystore password (no Shipfile key) |
+| `SHIPIT_ANDROID__KEY_PASSWORD` | Android signing key password (no Shipfile key) |
 | `VAULT_PASSWORD` | Code signing vault passphrase |
 | `SLACK_WEBHOOK_URL` | `notifications.slack.webhook_url` |

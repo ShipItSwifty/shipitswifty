@@ -42,8 +42,8 @@ Use the exact encoded field name in a step reference. A trailing question mark m
 | `swiftlint` | `exitCode` (Int), `fileCount` (Int?), `reportPath` (String?) |
 | `test` | `passCount` (Int), `failCount` (Int), `skipCount` (Int), `passedTests` ([String]), `failedTests` ([String]), `resultBundlePath` (String?), `report` (TestRunReport?), `outputDirectory` (String?), `testProductsPath` (String?) |
 | `test-results` | `exportManifest` (EvidenceManifest?), `parsedRun` (ParsedTestRun), `report` (TestRunReport), `reportPath` (String?) |
-| `testflight` | `buildID` (String?), `version` (String?), `distributedGroups` ([String]), `processingComplete` (Bool) |
-| `upload` | `buildID` (String?), `reviewSubmissionID` (String?), `message` (String) |
+| `testflight` | `buildID` (String?), `version` (String?), `distributedGroups` ([String]), `processingComplete` (Bool), `changelogLocale` (String?), `betaReviewSubmissionID` (String?) |
+| `upload` | `buildID` (String?), `version` (String?), `reviewSubmissionID` (String?), `message` (String) |
 | `validate_archive` | `validated_path` (String), `bundle_id` (String?), `issues` ([ArchiveIssue]), `passed` (Bool) |
 | `validate_bundle` | `validated_path` (String), `is_aab` (Bool), `issues` ([BundleIssue]), `passed` (Bool) |
 | `version` | `version` (String), `buildNumber` (String), `versionChanged` (Bool), `files` ([String]) |

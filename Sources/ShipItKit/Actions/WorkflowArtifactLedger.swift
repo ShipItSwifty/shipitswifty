@@ -255,7 +255,8 @@ public struct WorkflowArtifactLedger: Sendable, Equatable {
         }
         guard let build = uploadedBuilds.last else { return nil }
         guard uploadedBuilds.count == 1 else {
-            throw unclear("this run uploaded \(uploadedBuilds.count) builds (\(uploadedBuilds.map(\.producer.label).joined(separator: ", "))).")
+            throw unclear(
+                "this run uploaded \(uploadedBuilds.count) builds (\(uploadedBuilds.map(\.producer.label).joined(separator: ", "))).")
         }
         guard let id = build.id, let version = build.version else {
             throw unclear("\(build.producer.label) uploaded a build without waiting for its ID.")

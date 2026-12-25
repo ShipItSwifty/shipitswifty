@@ -93,7 +93,7 @@ Shipfile.yml / CLI flags / env vars / .env file
                        ┌────────────────────────────────────────────┐
                        │  Distribution actions (sign · archive ·    │
                        │  export · testflight · play-store · upload │
-                       │  · dsym · frame · screenshot)              │
+                       │  · dsym · frame · snapshot)                │
                        │                                            │
                        │  Artifact-path driven — unchanged across   │
                        │  build systems.                            │

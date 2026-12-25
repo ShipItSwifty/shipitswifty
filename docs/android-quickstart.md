@@ -53,9 +53,7 @@ android:
   build_variant: release
   package_name: com.example.myapp
   keystore_path: ./certs/release.keystore
-  keystore_password: ${ANDROID_KEYSTORE_PASSWORD}
   keystore_alias: release
-  key_password: ${ANDROID_KEY_PASSWORD}
 
 workflows:
   beta:
@@ -69,9 +67,11 @@ workflows:
 
 ## 4. Set credentials
 
+Keystore passwords come only from the environment or `.env`; a Shipfile that contains them fails validation.
+
 ```bash
-export ANDROID_KEYSTORE_PASSWORD=...
-export ANDROID_KEY_PASSWORD=...
+export SHIPIT_ANDROID__KEYSTORE_PASSWORD=...
+export SHIPIT_ANDROID__KEY_PASSWORD=...
 export GOOGLE_PLAY_SERVICE_ACCOUNT_JSON="$(cat service-account.json)"
 ```
 
@@ -140,7 +140,8 @@ shipit play-store --platform android --track production --rollout 0.1
 
 A staged release stays unfinished until you complete it in Play Console, so the next `play-store` upload to
 that track stops unless you pass `--replace-unfinished-release` (`replace_unfinished_release: true` on the step).
-Another staged release then replaces it and keeps the completed release users already have; a full rollout replaces both.
+Another staged release then replaces every unfinished release, drafts included, and keeps the completed release users
+already have; a full rollout replaces them all.
 
 ## Platform auto-detection
 

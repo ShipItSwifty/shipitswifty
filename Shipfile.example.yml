@@ -37,7 +37,8 @@ export:
 
 testflight:
   skip_waiting_for_build_processing: false
-  distribute_external: true
+  # Set to true, with an external group in groups, to submit the build for beta app review.
+  distribute_external: false
   groups:
     - Internal QA
   changelog: Bug fixes and improvements
@@ -115,7 +116,7 @@ workflows:
     - action: export
       options: { output_directory: ./build/export }
     - action: upload
-      # Waits up to 30 minutes for Apple to process the build, then submits it.
+      # Waits for Apple to list and process the build (up to 60 minutes), then submits it.
       options: { submit_for_review: true }
     # Commit the version bump, then tag the released version and push.
     # `{{version}}` / `{{build_number}}` resolve from the version step above;

@@ -233,9 +233,12 @@ public enum ActionOutputs {
             "version": "String?",
             "distributedGroups": "[String]",
             "processingComplete": "Bool",
+            "changelogLocale": "String?",
+            "betaReviewSubmissionID": "String?",
         ],
         "upload": [
             "buildID": "String?",
+            "version": "String?",
             "reviewSubmissionID": "String?",
             "message": "String",
         ],

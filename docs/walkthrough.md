@@ -51,7 +51,7 @@ If your project is ambiguous (e.g., multiple runnable schemes), resolve those fi
 If you want to hand the project off to an agent after generation, `ai session` is still available as a secondary, agent-focused command:
 
 ```bash
-shipit ai session --goal beta --output json
+shipit ai session --goal beta
 ```
 
 Manual setup is still available if you prefer to start from the example file:
@@ -246,7 +246,7 @@ workflows:
       options: { operation: push, push_tags: true }
 ```
 
-The `upload` step waits up to 30 minutes for Apple to process the build before it submits it. After approval someone releases the version by hand, unless you set `metadata.automatic_release: true`. `phased_release: true` rolls the version out in phases once it is released; it does not release it.
+The `upload` step checks that the IPA's version matches the App Store version, then waits up to 30 minutes for App Store Connect to list the build and up to 30 more for Apple to process it before it submits it. After approval someone releases the version by hand, unless you set `metadata.automatic_release: true`. `phased_release: true` rolls the version out in phases once it is released; it does not release it.
 
 > `shipit generate --goal release` scaffolds this commit/tag/push tail automatically. See the "Workflow tokens & step conditions" section of [`docs/configuration-reference.md`](configuration-reference.md) for the full token list.
 
@@ -467,7 +467,7 @@ This keeps secrets out of the file — they resolve from your shell exports at r
 ### Resolution priority
 
 ```
-CLI flags > SHIPIT_* env vars > .env file > Shipfile.yml > built-in defaults
+CLI flags > Shipfile.yml > SHIPIT_* env vars > .env file > built-in defaults
 ```
 
 `Shipfile.yml` supports `${ENV_VAR}` expansion. `.env` expansion (`${VAR}` inside `.env` values) resolves from the process environment at load time.
@@ -609,8 +609,11 @@ Contrast this with bumping first (which leaves a committed version if a later st
 # Avoid: version first means a failed archive leaves a stranded bump
 workflows:
   beta:
-    - action: version   # ← written to disk before anything else
-    - action: archive   # ← if this fails, version is stuck at n+1
+    # Written to disk before anything else
+    - action: version
+      options: { bump: build }
+    # If this fails, the version is stuck at n+1
+    - action: archive
 ```
 
 ### Recovering a stranded version bump with git

@@ -40,7 +40,8 @@ struct IPAUpload: Sendable {
     /// Uploads the IPA and, with `resolveBuildID`, waits until App Store Connect lists the build.
     func callAsFunction(resolveBuildID: Bool = true) async throws -> IPAUploadService.Result {
         logger.info("Uploading \(url.path)")
-        return try await withProgressLog("uploading \(url.lastPathComponent) and waiting for App Store Connect to list it", logger: logger) {
+        return try await withProgressLog("uploading \(url.lastPathComponent) and waiting for App Store Connect to list it", logger: logger)
+        {
             try await mappingASCErrors {
                 try await IPAUploadService(
                     client: context.appStoreConnect, pollMaxAttempts: listingWait.attempts, pollDelaySeconds: listingWait.delaySeconds

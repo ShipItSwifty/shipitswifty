@@ -38,7 +38,9 @@ private struct Store: Sendable {
         func version(_ index: Int) -> [String: Any] {
             [
                 "id": "version-\(versions[index].0)",
-                "attributes": ["versionString": versions[index].0, "appVersionState": versions[index].1, "createdDate": "2026-01-0\(index + 1)"],
+                "attributes": [
+                    "versionString": versions[index].0, "appVersionState": versions[index].1, "createdDate": "2026-01-0\(index + 1)",
+                ],
             ]
         }
         switch route {
@@ -224,7 +226,8 @@ struct MetadataSubmissionAfterUploadTests {
     func submitsUploadedBuild(uploader: String) async throws {
         let run = try await submit(after: [(uploader, build)])
         #expect(run.error == nil)
-        #expect(run.writes.contains { $0.hasPrefix("PATCH /v1/appStoreVersions/version-2.0/relationships/build") && $0.contains("build-1") })
+        #expect(
+            run.writes.contains { $0.hasPrefix("PATCH /v1/appStoreVersions/version-2.0/relationships/build") && $0.contains("build-1") })
     }
 
     @Test("Without an upload in the run the attached build is submitted, and none is attached")
@@ -238,7 +241,9 @@ struct MetadataSubmissionAfterUploadTests {
     @Test("When it is unclear which build is meant, nothing changes")
     func ambiguous() async throws {
         let other: [String: JSONValue] = ["buildID": .string("build-2"), "version": .string("2.0")]
-        for uploads in [[("upload", build), ("testflight", other)], [("testflight", ["version": .string("2.0")])], [nil], [("upload", build), nil]]
+        for uploads in [
+            [("upload", build), ("testflight", other)], [("testflight", ["version": .string("2.0")])], [nil], [("upload", build), nil],
+        ]
             as [[(action: String, payload: [String: JSONValue])?]]
         {
             let run = try await submit(after: uploads)
@@ -249,7 +254,9 @@ struct MetadataSubmissionAfterUploadTests {
 
     @Test("A build that cannot be submitted stops the push before it changes anything")
     func checkedBeforePush() async throws {
-        for store in [Store(versions: [("3.0", "PREPARE_FOR_SUBMISSION")]), Store(processingState: "INVALID"), Store(processingState: "PROCESSING")] {
+        for store in [
+            Store(versions: [("3.0", "PREPARE_FOR_SUBMISSION")]), Store(processingState: "INVALID"), Store(processingState: "PROCESSING"),
+        ] {
             let run = try await submit(store, after: [("upload", build)])
             #expect(run.error?.localizedDescription.contains("build-1") == true)
             #expect((run.error as? ShipItError)?.retryPolicy == "verify_remote_state_first")
@@ -264,7 +271,8 @@ struct TestFlightDistributionTests {
         _ store: Store = Store(), _ options: TestFlightAction.Options, config: ((ActionContext) -> ActionContext)? = nil
     ) async throws -> (run: Store.Run, result: TestFlightAction.Result?) {
         nonisolated(unsafe) var result: TestFlightAction.Result?
-        let run = try await store.run(customize: { if let config { $0 = config($0) } }) { context, ipa, _ in
+        let customize: (inout ActionContext) -> Void = { if let config { $0 = config($0) } }
+        let run = try await store.run(customize: customize) { context, ipa, _ in
             var options = options
             options.ipa = ipa
             result = try await TestFlightAction(processingWait: quickWait).run(with: options, context: context)
@@ -272,7 +280,9 @@ struct TestFlightDistributionTests {
         return (run, result)
     }
 
-    @Test("The changelog becomes What to Test in the app's primary language, before anyone gets the build", arguments: [[], ["en-US", "de-DE"]])
+    @Test(
+        "The changelog becomes What to Test in the app's primary language, before anyone gets the build",
+        arguments: [[], ["en-US", "de-DE"]])
     func changelog(existing: [String]) async throws {
         let (run, result) = try await distribute(Store(localizations: existing), .init(groups: ["Staff"], changelog: "Try the cart"))
         #expect(run.error == nil)

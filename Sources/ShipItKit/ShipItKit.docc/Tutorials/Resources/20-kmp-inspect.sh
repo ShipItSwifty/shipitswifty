@@ -1,4 +1,4 @@
-$ shipit inspect
+$ shipit inspect project
 
 rootPath: /Users/you/projects/MyKMP
 detectedPlatform: ios

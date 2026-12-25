@@ -23,7 +23,7 @@
             }
 
             @Step {
-                Build the Android target. Same Shipfile, different platform.
+                Build the Android target. It has its own Shipfile.
 
                 @Code(name: "Terminal — Android", file: 21-kmp-build-android.sh)
             }
@@ -55,17 +55,23 @@
 
         @Steps {
             @Step {
-                Define two workflows: one per store. Add them to your
-                Shipfile.
+                A Shipfile targets one platform, so each store has its own
+                `beta` workflow. Start with iOS.
 
                 @Code(name: "Shipfile.yml", file: 21-kmp-workflow.yml)
+            }
+
+            @Step {
+                Add the Android workflow to its Shipfile.
+
+                @Code(name: "Shipfile.android.yml", file: 21-kmp-workflow-android.yml)
             }
 
             @Step {
                 Run each workflow. The iOS run produces `.ipa` + TestFlight
                 upload; the Android run produces `.aab` + Play Store upload.
 
-                @Code(name: "Terminal", file: 04-build.sh)
+                @Code(name: "Terminal", file: 21-kmp-run.sh)
             }
         }
     }

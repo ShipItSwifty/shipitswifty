@@ -30,7 +30,8 @@ extension ParsedTestRun {
             let json = try JSONDecoder().decode(JSONValue.self, from: Data(output.stdout.utf8))
             declared = json.objectValue?["failedTests"]?.intValue ?? 0
         } catch {
-            logger.warning("Could not compare the failures the result bundle declares with the ones it names: \(error.localizedDescription)")
+            logger.warning(
+                "Could not compare the failures the result bundle declares with the ones it names: \(error.localizedDescription)")
             return self
         }
         let unnamed = declared - Set(failures.map(\.identifierWithoutEnvironment)).count

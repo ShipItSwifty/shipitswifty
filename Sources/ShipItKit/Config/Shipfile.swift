@@ -482,13 +482,15 @@ public struct TestFlightConfig: Codable, Sendable {
     /// Skip waiting for Apple's processing before distribution.
     public var skipWaitingForBuildProcessing: Bool?
 
-    /// Whether to distribute to external beta groups.
+    /// Whether to submit the build for beta app review and distribute it to external groups.
+    ///
+    /// Needs an external group in ``groups``, and an external group needs this.
     public var distributeExternal: Bool?
 
     /// Beta group names to distribute to.
     public var groups: [String]?
 
-    /// Release notes / changelog for this build.
+    /// What testers read as "What to Test", set in the app's primary language. At most 4000 characters.
     public var changelog: String?
 
     /// Creates a `TestFlightConfig`.

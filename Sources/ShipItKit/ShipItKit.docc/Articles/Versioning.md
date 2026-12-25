@@ -130,6 +130,7 @@ workflows:
       options: { bump: build }
     - action: archive
     - action: play-store
+      options: { track: internal }
 ```
 
 Google Play rejects an upload whose `versionCode` is not strictly greater than every prior upload — `bump: build` enforces that automatically.

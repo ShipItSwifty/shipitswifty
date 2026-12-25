@@ -39,7 +39,7 @@ struct TestResultsCommandTests {
 
     @Test("Test-results takes what repeated JUnit names are, and rejects anything else")
     func parsesRepeatedCases() throws {
-        let command = try TestResultsCommand.parseAsRoot(["--input", "a.xml", "--repeated-cases", "attempts"]) as! TestResultsCommand
+        let command = try TestResultsCommand.parse(["--input", "a.xml", "--repeated-cases", "attempts"])
         #expect(command.repeatedCases == "attempts")
         #expect(throws: Error.self) { try TestResultsCommand.parseAsRoot(["--input", "a.xml", "--repeated-cases", "retries"]) }
         let markdown = TestResultsCommand.markdown(source: "a.xml", summary: .init(failed: 1), warnings: ["cannot tell"])

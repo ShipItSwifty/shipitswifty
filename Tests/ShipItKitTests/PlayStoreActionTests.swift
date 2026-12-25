@@ -372,7 +372,8 @@ struct PlayStoreActionTests {
         let sent = try body.withLock { $0 }.map { try JSONSerialization.jsonObject(with: $0) as? [String: Any] }
         return (
             failure, sent??["releases"] as? [[String: Any]],
-            stub.requests.map { "\($0.httpMethod ?? "") \($0.url?.lastPathComponent ?? "")" })
+            stub.requests.map { "\($0.httpMethod ?? "") \($0.url?.lastPathComponent ?? "")" }
+        )
     }
 
     @Test("Replacing unfinished releases leaves none of them, staged or not", arguments: [0.1, nil])

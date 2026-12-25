@@ -116,7 +116,7 @@ Every action also has a matching `shipit` subcommand. Run `shipit help <subcomma
 
 ```bash
 shipit build --scheme MyApp
-shipit testflight --changelog "Bug fixes."
+shipit testflight --changelog "Bug fixes." --groups "Internal QA"
 shipit play-store --track internal
 ```
 

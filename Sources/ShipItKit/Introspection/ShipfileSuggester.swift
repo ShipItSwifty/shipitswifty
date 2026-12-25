@@ -675,7 +675,7 @@ public struct ShipfileSuggester: Sendable {
                     "    - action: metadata",
                     "      options: { push: true }",
                     "    - action: upload",
-                    "      # Waits up to 30 minutes for Apple to process the build, then submits it.",
+                    "      # Waits for Apple to list and process the build (up to 60 minutes), then submits it.",
                     "      options: { submit_for_review: true }",
                     "    # Commit the version bump, then tag the released marketing version and push.",
                     "    # The tag step is skipped on build-only bumps (when version_changed is false).",

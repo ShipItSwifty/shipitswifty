@@ -184,7 +184,8 @@ public struct TestFlightAction: Action {
 
         if let notes {
             guard let buildID else {
-                throw unfinished(ipaPath, "App Store Connect returned no build ID, so the changelog was not set. Set it in App Store Connect")
+                throw unfinished(
+                    ipaPath, "App Store Connect returned no build ID, so the changelog was not set. Set it in App Store Connect")
             }
             try await setWhatToTest(notes.text, locale: notes.locale, buildID: buildID, context: context)
         }
@@ -262,7 +263,8 @@ public struct TestFlightAction: Action {
             group.attributes?.isInternalGroup == false && resolved.contains { $0.id == group.id }
         }.compactMap { $0.attributes?.name }
         if external, externalNames.isEmpty {
-            throw ShipItError.invalidConfiguration(reason: "\(Self.externalWithoutGroups) All of these are internal: \(names.joined(separator: ", ")). Nothing was uploaded.")
+            throw ShipItError.invalidConfiguration(
+                reason: "\(Self.externalWithoutGroups) All of these are internal: \(names.joined(separator: ", ")). Nothing was uploaded.")
         }
         if !external, !externalNames.isEmpty {
             throw ShipItError.invalidConfiguration(
@@ -280,7 +282,8 @@ public struct TestFlightAction: Action {
         }
         guard let locale = app.attributes?.primaryLocale else {
             throw ShipItError.invalidConfiguration(
-                reason: "App Store Connect names no primary language for \(bundleID), so the changelog has no locale. Nothing was uploaded.")
+                reason: "App Store Connect names no primary language for \(bundleID), so the changelog has no locale. Nothing was uploaded."
+            )
         }
         return locale
     }
@@ -327,7 +330,8 @@ public struct TestFlightAction: Action {
             case "READY_FOR_BETA_SUBMISSION":
                 logger.info("Submitting build \(buildID) for beta app review")
                 let submission: ASCResponse<BetaReviewSubmission> = try await mappingASCErrors {
-                    try await context.appStoreConnect.post("/v1/betaAppReviewSubmissions", body: BetaReviewSubmissionRequest(buildID: buildID))
+                    try await context.appStoreConnect.post(
+                        "/v1/betaAppReviewSubmissions", body: BetaReviewSubmissionRequest(buildID: buildID))
                 }
                 return submission.data.id
             case "WAITING_FOR_BETA_REVIEW", "IN_BETA_REVIEW", "BETA_APPROVED", "READY_FOR_BETA_TESTING", "IN_BETA_TESTING":
@@ -340,13 +344,15 @@ public struct TestFlightAction: Action {
                 )
             default:
                 throw unfinished(
-                    buildID, "Apple does not take it for external testing (state \(state ?? "unknown")). \(pending). Check it in App Store Connect")
+                    buildID,
+                    "Apple does not take it for external testing (state \(state ?? "unknown")). \(pending). Check it in App Store Connect")
             }
         } catch ShipItError.uploadFailed(let asset, let reason) {
             throw ShipItError.uploadFailed(asset: asset, reason: reason)
         } catch let error as ShipItError {
             throw unfinished(
-                buildID, "submitting it for beta app review failed: \(error.localizedDescription) \(pending). Finish it in App Store Connect")
+                buildID,
+                "submitting it for beta app review failed: \(error.localizedDescription) \(pending). Finish it in App Store Connect")
         }
     }
 

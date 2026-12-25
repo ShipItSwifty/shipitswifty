@@ -98,12 +98,13 @@ Registration is typically done once at process startup via `registerBuiltInActio
 
 ## Configuration Resolution
 
-``ConfigResolver`` merges configuration from four sources in priority order:
+``ConfigResolver`` merges configuration from five sources in priority order:
 
 1. **CLI flags** — highest priority
-2. **Environment variables** — `SHIPIT_*` prefix
-3. **Shipfile.yml** — YAML file, supports `${ENV_VAR}` expansion
-4. **Built-in defaults** — lowest priority
+2. **Shipfile.yml** — YAML file, supports `${ENV_VAR}` expansion
+3. **Environment variables** — `SHIPIT_*` prefix
+4. **`.env`** — next to the Shipfile; fills in variables the environment does not set
+5. **Built-in defaults** — lowest priority
 
 The result is a ``ResolvedConfig`` struct that actions read from. This means actions never parse CLI flags or YAML themselves — they only see clean, typed values.
 
