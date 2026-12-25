@@ -33,6 +33,8 @@ public struct TestResultsAction: Action {
         public var inputFormat: TestInputFormat?
         public var runner: TestRunner?
         public var buildSystem: AppFramework?
+        /// What several entries with one name in JUnit XML are.
+        public var repeatedCases: RepeatedTestEntries?
         public var coverageInputs: [String]?
         public var coverageFormat: CoverageInputFormat?
         public var evidencePaths: [String]?
@@ -50,6 +52,7 @@ public struct TestResultsAction: Action {
             inputFormat: TestInputFormat? = nil,
             runner: TestRunner? = nil,
             buildSystem: AppFramework? = nil,
+            repeatedCases: RepeatedTestEntries? = nil,
             coverageInputs: [String]? = nil,
             coverageFormat: CoverageInputFormat? = nil,
             evidencePaths: [String]? = nil,
@@ -66,6 +69,7 @@ public struct TestResultsAction: Action {
             self.inputFormat = inputFormat
             self.runner = runner
             self.buildSystem = buildSystem
+            self.repeatedCases = repeatedCases
             self.coverageInputs = coverageInputs
             self.coverageFormat = coverageFormat
             self.evidencePaths = evidencePaths
@@ -122,7 +126,8 @@ public struct TestResultsAction: Action {
         for path in paths {
             runs.append(
                 try await ResultInspection(shell: context.shell).read(
-                    path, format: options.inputFormat, runner: options.runner, buildSystem: options.buildSystem))
+                    path, format: options.inputFormat, runner: options.runner, buildSystem: options.buildSystem,
+                    repeatedEntries: options.repeatedCases ?? .automatic))
         }
         let parsedRun = ParsedTestRun.merging(runs, source: paths.joined(separator: ", "))
         var coverage: [CoverageAction.Result] = []
@@ -161,7 +166,7 @@ public struct TestResultsAction: Action {
             flakyTests: [],
             persistentFailedTests: parsedRun.testCases.filter { $0.status == .failed || $0.status == .errored },
             summary: parsedRun.summary, testCases: parsedRun.testCases
-        )
+        ).unifyingFlaky()
 
         if let reportOutputPath = options.reportOutputPath {
             try writeReport(report, to: reportOutputPath)

@@ -34,7 +34,7 @@ struct PlayStoreCommand: AsyncParsableCommand {
     )
     var notes: [String] = []
 
-    @Flag(name: .long, help: "Upload even when the track has a draft, staged or halted release")
+    @Flag(name: .long, help: "Upload even when the track has a draft, staged or halted release, and replace it")
     var replaceUnfinishedRelease: Bool = false
 
     func run() async throws {

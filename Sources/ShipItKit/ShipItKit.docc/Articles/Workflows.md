@@ -169,7 +169,7 @@ workflows:
       options: { operation: push, push_tags: true }
 ```
 
-The `upload` step waits up to 30 minutes for Apple to process the build before it submits it. After approval someone releases the version by hand, unless you set `metadata.automatic_release: true`. `phased_release: true` rolls the version out in phases once it is released; it does not release it.
+The `upload` step waits up to 30 minutes for App Store Connect to list the build and up to 30 more for Apple to process it before it submits it. After approval someone releases the version by hand, unless you set `metadata.automatic_release: true`. `phased_release: true` rolls the version out in phases once it is released; it does not release it.
 
 The commit holds only the files the `version` step wrote, unless you set `paths`. The push sends only the tag created here. On a detached HEAD, as in many CI jobs, add `branch: main` to the push.
 
@@ -254,12 +254,14 @@ workflows:
 The Android equivalent uses `build_variant` in place of the iOS groups:
 
 ```yaml
+platform: android
+
 workflows:
   staging:
     build_variant: qaRelease
     steps:
       - action: build
-        options: { build_variant: qaRelease, build_type: apk }
+        options: { build_variant: qaRelease }
       - action: firebase-app-distribution
         options:
           app_id: ${FIREBASE_ANDROID_QA_APP_ID}

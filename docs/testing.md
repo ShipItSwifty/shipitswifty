@@ -357,7 +357,9 @@ screenshots and bounded device logs are best effort; unavailable device state is
 `unknown`, and native attachment associations are retained.
 
 On both platforms a claim left by a ShipIt run whose process is gone, such as after a crash, is replaced by the
-next run. Another tool's claim is never taken over, even when it has expired or its process is gone.
+next run on the same host. A claim names its host, because a pid says nothing in another host or container that
+shares the claim directory: a ShipIt claim from elsewhere, or from a version that named no host, stands until it
+expires after a day. On Linux a reboot counts as another host. Another tool's claim is never taken over, even when it has expired or its process is gone.
 
 Inspect saved results without running tests or requiring a Shipfile:
 
@@ -365,6 +367,7 @@ Inspect saved results without running tests or requiring a Shipfile:
 shipit test-results --input results.xcresult --export-directory artifacts/ios
 shipit test-results --input app/build/test-results/testDebugUnitTest --runner gradle
 shipit test-results --input shared/build/test-results --runner gradle --build-system kmp
+shipit test-results --input downloaded/TEST-CartTest.xml --repeated-cases attempts
 shipit test-results --input flutter-events.jsonl --input-format flutter
 shipit test-results --input swift-events.jsonl --input-format swift
 shipit test-results --input artifacts/ios/manifest.json --format markdown
@@ -429,7 +432,9 @@ cost, `first_failure` keeps why it first failed, and a test that passed after a 
 `flaky` (and counted in `summary.flaky`). Surefire `flakyFailure` / `rerunFailure` elements are
 counted the same way, and a retry's own message and output never replace the final result. Any other
 repeated name is a parameterized or dynamic test, not a retry, so a failure in it stays a failure. That includes
-retries configured outside the project, such as by an init script. Each entry keeps its own ID (the
+retries configured outside the project, such as by an init script, and a report read without its project, such as
+one downloaded from CI. Pass `--repeated-cases attempts` (`repeated_cases` on the step) for those; without it a
+failed repeat in a report that has no project adds a warning diagnostic. Each entry keeps its own ID (the
 first the plain ID, later ones `#<n>`, with an `occurrence` of `n/total`). Each case records its
 `report` location and, from the Gradle layout and the properties AGP writes for connected runs, its
 `module`, `gradle_task`, `device`, `flavor` and `project`, so the same test on two devices stays distinct. When
@@ -490,9 +495,10 @@ Rules every change to test execution, results or reporting must keep:
   `platform=iOS Simulator,id=<udid>` (no `arch`/`variant`), generic, Mac and device rows are never auto-selected, and a
   named destination must resolve to one simulator or fail. User-supplied `destinations` pass to `xcodebuild` unchanged.
   A listing that fails with no destinations is `invalidConfiguration`, not a test failure.
-- Failures a native result bundle or Gradle's output counts without naming the tests are `errored`; a rerun of the
-  named ones cannot recover them.
-- Simulator claims share Amoo's lease format. Never reap another tool's lease (only one a dead ShipIt run left) or erase an already booted simulator;
+- Failures that any runner's results or output count without naming the tests are `errored`, whatever the exit code;
+  a rerun of the named ones cannot recover them. A result bundle counts a failing test once however many
+  configurations it failed in, so compare tests, not cases.
+- Simulator claims share Amoo's lease format. Never reap another tool's lease (only an expired ShipIt one, or one a dead ShipIt run left on this host) or erase an already booted simulator;
   tear down only devices the run booted.
 - This repo's `Shipfile.yml` defines `format`, `ci-macos`, `ci-linux`, `fixtures` and `integration-advisory`.
   Keep their exclusions, the advisory integration policy, and the separate initial coverage upload for Codecov.

@@ -52,10 +52,10 @@ shipit sign sync
 
 ### Provisioning lifecycle
 
-For new devices, missing App IDs, or expired profiles, use ``ProvisionAction``:
+To create an App ID or register devices, use ``ProvisionAction``:
 
 ```bash
-shipit provision --app-identifier com.acme.MyApp --profile-type appstore
+shipit provision --operation create-app-id --bundle-id com.acme.MyApp --app-name MyApp
 ```
 
 This drives the App Store Connect REST API directly via ``AppStoreConnectClient`` — no `fastlane match`, no Ruby, no shelling out.
@@ -97,8 +97,8 @@ build:
 
 | Symptom | Likely cause | Fix |
 |---|---|---|
-| `signingResourceNotFound: certificate` | Cert missing from vault | Run `shipit provision --recreate-certificate` |
-| `signingResourceNotFound: profile` | Profile missing or expired | `shipit provision --profile-type appstore` |
+| `signingResourceNotFound: certificate` | Cert missing from vault | Add the certificate to the certificate repository, then run `shipit sign sync` |
+| `signingResourceNotFound: profile` | Profile missing or expired | Add a current profile to the certificate repository, then run `shipit sign sync --type appstore` |
 | `keychainError` on CI | Login Keychain locked | Use `vault` mode (creates a temp Keychain) |
 | `archiveFailed`: "no profile matches" | Wrong `profile_type` | Match `profile_type` to your `export_method` |
 

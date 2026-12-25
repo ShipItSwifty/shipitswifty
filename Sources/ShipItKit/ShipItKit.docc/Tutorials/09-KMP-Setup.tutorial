@@ -15,7 +15,7 @@
 
         @Steps {
             @Step {
-                Run `shipit inspect` from the project root. Confirm
+                Run `shipit inspect project` from the project root. Confirm
                 `detectedBuildSystem: kmp`.
 
                 @Code(name: "Terminal", file: 20-kmp-inspect.sh)
@@ -26,8 +26,8 @@
     @Section(title: "Configure build_system on both platforms") {
         @ContentAndMedia {
             Because KMP produces both an iOS framework and an Android module,
-            set `build_system: kmp` under **both** the `ios:` and `android:`
-            blocks. The same value applies on each side of the pipeline.
+            set `build_system: kmp` under `ios:` in the iOS Shipfile and under
+            `android:` in the Android one.
         }
 
         @Steps {
@@ -36,6 +36,12 @@
                 and points versioning at `gradle.properties`.
 
                 @Code(name: "Shipfile.yml", file: 20-kmp-shipfile.yml)
+            }
+
+            @Step {
+                A Shipfile targets one platform, so give Android its own.
+
+                @Code(name: "Shipfile.android.yml", file: 20-kmp-shipfile-android.yml)
             }
 
             @Step {

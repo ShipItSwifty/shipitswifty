@@ -1,2 +1,2 @@
 #!/bin/sh
-shipit run beta-android --ci --output json
+shipit run beta --shipfile Shipfile.android.yml --ci --output json

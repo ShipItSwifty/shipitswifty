@@ -82,10 +82,17 @@ extension ExportAction {
                     ctx.config.exportArchivePath == nil,
                     ctx.config.archiveOutputPath == nil
                 else { return nil }
+                // Without a configured path both actions use ./build/<app.scheme>.xcarchive, unless the archive step sets its own.
+                let archiveStep = ctx.allSteps.prefix(ctx.stepIndex).last { $0.action == "archive" }
+                let archiveOptions = archiveStep?.options?.objectValue ?? [:]
+                let archivesElsewhere = archiveOptions["output_path"] != nil || archiveOptions["scheme"] != nil
+                guard ctx.config.appScheme == nil || archivesElsewhere else { return nil }
                 return ValidationIssue(
                     severity: .error,
                     path: ".options.archive_path",
-                    message: "Export requires an archive path or archive.output_path.")
+                    message:
+                        "Export requires an archive path: archive_path on the step, export.archive_path, archive.output_path or app.scheme."
+                )
             }
         ]
     }
@@ -146,6 +153,34 @@ extension TestFlightAction {
                         : "TestFlight needs `ipa`, a previous export step, or an IPA already present in the export output directory.")
             },
             .submissionFollowsUpload,
+            ActionValidationRule(platforms: [.ios]) { ctx in
+                let changelog: String?
+                switch ctx.options["changelog"] {
+                case nil, .null?: changelog = ctx.config.testFlightChangelog
+                case .string(let text)?: changelog = text
+                default: return nil
+                }
+                guard let changelog, !isUnresolvedPlaceholder(changelog),
+                    let reason = TestFlightAction.changelogError(changelog)
+                else { return nil }
+                return ValidationIssue(severity: .error, path: ".options.changelog", message: reason)
+            },
+            ActionValidationRule(platforms: [.ios]) { ctx in
+                let external: Bool
+                switch ctx.options["distribute_external"] {
+                case nil, .null?: external = ctx.config.distributeExternal
+                case .bool(let value)?: external = value
+                default: return nil
+                }
+                let hasGroups: Bool
+                switch ctx.options["groups"] {
+                case nil, .null?: hasGroups = !ctx.config.testFlightGroups.isEmpty
+                case .array(let groups)?: hasGroups = !groups.isEmpty
+                default: return nil
+                }
+                guard external, !hasGroups else { return nil }
+                return ValidationIssue(severity: .error, path: ".options", message: TestFlightAction.externalWithoutGroups)
+            },
             // Apple only distributes a processed build, so the two settings contradict each other.
             ActionValidationRule(platforms: [.ios]) { ctx in
                 let skips: Bool
@@ -194,7 +229,7 @@ extension MetadataAction {
                 else { return nil }
                 return ValidationIssue(severity: .error, path: ".options", message: reason)
             },
-            .submissionUsesAttachedBuild,
+            .submissionHasOneBuild,
             .phasedReleaseNeedsRelease(inheritsSubmission: false),
         ]
     }
@@ -585,19 +620,43 @@ extension ActionValidationRule {
         )
     }
 
-    /// Warns about a `metadata` step that submits after this run uploaded a build: it submits the build that is attached
-    /// to the version already, which is not the new one.
-    static let submissionUsesAttachedBuild = ActionValidationRule(platforms: [.ios]) { ctx in
-        guard
-            ctx.options["submit_for_review"] == .bool(true),
-            let uploader = ctx.precedingSteps.last(where: { ["upload", "testflight"].contains($0.action) })?.action
-        else { return nil }
-        return ValidationIssue(
-            severity: .warning,
-            path: ".options.submit_for_review",
-            message:
-                "This submits the build already attached to the version in App Store Connect, not the one the earlier \(uploader) step uploads. To submit the new build, set submit_for_review on an upload step and remove it here."
-        )
+    /// Rejects a `metadata` step that submits after earlier steps of the workflow left it unclear which build is meant, or
+    /// submitted it already. With one uploaded build it submits that one.
+    static let submissionHasOneBuild = ActionValidationRule(platforms: [.ios]) { ctx in
+        guard ctx.options["submit_for_review"] == .bool(true) else { return nil }
+        func error(_ message: String) -> ValidationIssue {
+            ValidationIssue(severity: .error, path: ".options.submit_for_review", message: message)
+        }
+        // Whether a step with a condition runs is known only at run time, where the action checks again.
+        let uploads = ctx.precedingSteps.filter { ["upload", "testflight"].contains($0.action) && $0.when == nil }
+        guard uploads.count < 2 else {
+            return error(
+                "Earlier steps upload \(uploads.count) builds, so it is not clear which one to submit. Set submit_for_review on the upload step whose build App Review should get, and remove it here."
+            )
+        }
+        guard let upload = uploads.first else { return nil }
+        let options = upload.options?.objectValue ?? [:]
+        func isOn(_ key: String, default fallback: Bool) -> Bool {
+            switch options[key] {
+            case nil, .null?: fallback
+            case .bool(let value)?: value
+            default: false
+            }
+        }
+        if upload.action == "upload", isOn("submit_for_review", default: ctx.config.submitForReview) {
+            return error(
+                "The earlier upload step submits the version for App Review already. Push the metadata before it, and remove submit_for_review here."
+            )
+        }
+        let changelog = options["changelog"]?.stringValue ?? ctx.config.testFlightChangelog
+        if upload.action == "testflight", changelog == nil,
+            isOn("skip_waiting_for_build_processing", default: ctx.config.skipWaitingForBuildProcessing)
+        {
+            return error(
+                "The earlier testflight step skips waiting for the build, so its ID is not known and it cannot be submitted. Remove skip_waiting_for_build_processing there, or upload with an upload step that sets submit_for_review."
+            )
+        }
+        return nil
     }
 
     /// Warns about a phased release that starts only once someone releases the approved version.

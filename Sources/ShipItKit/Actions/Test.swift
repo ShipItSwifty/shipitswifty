@@ -617,6 +617,7 @@ public struct TestAction: Action {
         var remaining: [ParsedTestCase] = []
         var flaky: [ParsedTestCase] = []
         var lastOutput: ShellOutput?
+        var unnamedFailures = 0
         for number in 1...limit {
             let names =
                 number == 1
@@ -677,7 +678,8 @@ public struct TestAction: Action {
                     exitCode: Int(output.exitCode == 0 ? 1 : output.exitCode), failureCount: 0,
                     log: "Flutter test produced no test results.\n" + output.stdout + output.stderr)
             }
-            let failures = run.testCases.filter { $0.status == .failed || $0.status == .errored }
+            let failures = run.failures
+            unnamedFailures = max(unnamedFailures, run.unnamedFailures)
             attempts.append(
                 .init(attemptNumber: number, reason: number == 1 ? "initial" : "failed_tests", summary: run.summary, failedTests: failures))
             if initial == nil {
@@ -692,7 +694,10 @@ public struct TestAction: Action {
             if remaining.isEmpty { break }
         }
         guard let initial else { throw ShipItError.invalidConfiguration(reason: "Flutter produced no results") }
-        let executionError = remaining.isEmpty && lastOutput?.exitCode != 0
+        if unnamedFailures > 0 {
+            logger.error("The results count \(unnamedFailures) failure(s) that they do not name")
+        }
+        let executionError = remaining.isEmpty && unnamedFailures == 0 && lastOutput?.exitCode != 0
         let report = TestRunReport(
             runner: .flutterTest, buildSystem: .flutter, source: context.testEvidence?.root.path ?? "flutter",
             destinations: [destination], attempts: attempts,
@@ -701,15 +706,15 @@ public struct TestAction: Action {
             summary: .init(
                 passed: initial.summary.passed + flaky.count,
                 failed: remaining.filter { $0.status == .failed }.count, skipped: initial.summary.skipped, flaky: flaky.count,
-                errored: remaining.filter { $0.status == .errored }.count + (executionError ? 1 : 0)),
+                errored: remaining.filter { $0.status == .errored }.count + unnamedFailures + (executionError ? 1 : 0)),
             testCases: finalTestCases(initial.testCases, remaining: remaining, flaky: flaky, attempts: attempts)
         ).unifyingFlaky()
         try writeTestReportIfNeeded(report, to: options.reportPath)
         if let root = context.testEvidence?.root { try writeJSON(report, to: root.appendingPathComponent("report.json")) }
-        if !remaining.isEmpty || executionError {
+        if !remaining.isEmpty || unnamedFailures > 0 || executionError {
             throw ShipItError.testFailed(
-                exitCode: Int(lastOutput?.exitCode ?? 1),
-                failureCount: max(1, remaining.count, initial.summary.failed + initial.summary.errored),
+                exitCode: max(1, Int(lastOutput?.exitCode ?? 1)),
+                failureCount: max(1, remaining.count + unnamedFailures),
                 log: lastOutput.map { $0.stdout + $0.stderr } ?? "Flutter tests failed")
         }
         let named = legacyNamedResults(from: initial)
@@ -754,6 +759,7 @@ public struct TestAction: Action {
         var remaining: [ParsedTestCase] = []
         var flaky: [ParsedTestCase] = []
         var lastOutput: ShellOutput?
+        var unnamedFailures = 0
         for number in 1...limit {
             var jestOptions: [JestOption] = usesJest ? [.json, .outputFile(outputFile.path)] : []
             if number > 1 {
@@ -814,11 +820,13 @@ public struct TestAction: Action {
                     runner: .jest, buildSystem: .reactNative, source: context.testEvidence?.root.path ?? projectRoot,
                     destinations: [destination], attempts: attempts, summary: .init(errored: 1))
                 try writeTestReportIfNeeded(report, to: options.reportPath)
+                if let root = context.testEvidence?.root { try writeJSON(report, to: root.appendingPathComponent("report.json")) }
                 throw ShipItError.testFailed(
                     exitCode: Int(output.exitCode == 0 ? 1 : output.exitCode), failureCount: 0,
                     log: "Jest produced no test results.\n" + output.stdout + output.stderr)
             }
-            let failures = run.testCases.filter { $0.status == .failed || $0.status == .errored }
+            let failures = run.failures
+            unnamedFailures = max(unnamedFailures, run.unnamedFailures)
             attempts.append(
                 .init(
                     attemptNumber: number, reason: number == 1 ? "initial" : "failed_tests", summary: run.summary, failedTests: failures))
@@ -834,7 +842,10 @@ public struct TestAction: Action {
             if remaining.isEmpty { break }
         }
         guard let initial else { throw ShipItError.invalidConfiguration(reason: "Jest produced no results") }
-        let executionError = remaining.isEmpty && lastOutput?.exitCode != 0
+        if unnamedFailures > 0 {
+            logger.error("The results count \(unnamedFailures) failure(s) that they do not name")
+        }
+        let executionError = remaining.isEmpty && unnamedFailures == 0 && lastOutput?.exitCode != 0
         let report = TestRunReport(
             runner: .jest, buildSystem: .reactNative, source: context.testEvidence?.root.path ?? outputFile.path,
             destinations: [destination], attempts: attempts,
@@ -843,16 +854,17 @@ public struct TestAction: Action {
             summary: .init(
                 passed: initial.summary.passed + flaky.count, failed: remaining.filter { $0.status == .failed }.count,
                 skipped: initial.summary.skipped, flaky: flaky.count,
-                errored: remaining.filter { $0.status == .errored }.count + (executionError ? 1 : 0)),
+                errored: remaining.filter { $0.status == .errored }.count + unnamedFailures + (executionError ? 1 : 0)),
             testCases: finalTestCases(initial.testCases, remaining: remaining, flaky: flaky, attempts: attempts)
         ).unifyingFlaky()
         try writeTestReportIfNeeded(report, to: options.reportPath)
+        if let root = context.testEvidence?.root { try writeJSON(report, to: root.appendingPathComponent("report.json")) }
         logger.info(
             "React Native tests complete — pass: \(report.summary.passed), fail: \(report.summary.failed), skip: \(report.summary.skipped)")
-        if !remaining.isEmpty || executionError {
+        if !remaining.isEmpty || unnamedFailures > 0 || executionError {
             throw ShipItError.testFailed(
-                exitCode: Int(lastOutput?.exitCode ?? 1),
-                failureCount: max(1, remaining.count, initial.summary.failed + initial.summary.errored),
+                exitCode: max(1, Int(lastOutput?.exitCode ?? 1)),
+                failureCount: max(1, remaining.count + unnamedFailures),
                 log: lastOutput.map { $0.stdout + $0.stderr } ?? "React Native tests failed")
         }
         let named = legacyNamedResults(from: initial)
@@ -1051,7 +1063,7 @@ public struct TestAction: Action {
                 let failureCount = parsedRun.summary.failed + parsedRun.summary.errored
                 if failureCount > 0 {
                     if let root = context.testEvidence?.root { try writeJSON(report, to: root.appendingPathComponent("report.json")) }
-                    try self.failOnReportedFailures(failureCount, names: named.failedTests, task: task.name)
+                    try self.failOnReportedFailures(failureCount, names: named.failedTests, step: "Gradle task '\(task.name)'")
                 }
                 return Result(
                     passCount: parsedRun.summary.passed, failCount: parsedRun.summary.failed + parsedRun.summary.errored,
@@ -1085,7 +1097,7 @@ public struct TestAction: Action {
                 try self.writeTestReportIfNeeded(report, to: options.reportPath)
                 if let root = context.testEvidence?.root { try writeJSON(report, to: root.appendingPathComponent("report.json")) }
                 try self.failOnReportedFailures(
-                    named.count + snapshot.unnamedFailures, names: parsed.failedTests, task: task.name)
+                    named.count + snapshot.unnamedFailures, names: parsed.failedTests, step: "Gradle task '\(task.name)'")
             }
             self.logger.info("KMP iOS tests complete — pass: \(pass), fail: \(fail), skip: \(skip)")
             return Result(
@@ -1197,6 +1209,7 @@ public struct TestAction: Action {
 
         var flakyTests: [ParsedTestCase] = []
         var persistentFailedTests = initialSnapshot.failedParsedTests
+        var unnamedFailures = initialSnapshot.unnamedFailures
 
         if canRerunFailedTests {
             for attemptNumber in 2...maxAttempts {
@@ -1233,6 +1246,7 @@ public struct TestAction: Action {
                     previousFailures: persistentFailedTests, snapshot: rerunSnapshot, failure: lastFailure)
                 flakyTests += reconciled.passed
                 persistentFailedTests = reconciled.failed
+                unnamedFailures = max(unnamedFailures, rerunSnapshot.unnamedFailures)
             }
         }
 
@@ -1245,7 +1259,7 @@ public struct TestAction: Action {
             persistentFailedTests.isEmpty
             ? initialSnapshot.summary.passed + flakyTests.count
             : initialSnapshot.summary.passed
-        let finalFailCount = persistentFailedTests.count
+        let finalFailCount = persistentFailedTests.count + unnamedFailures
 
         let report = TestRunReport(
             runner: .xcodebuild,
@@ -1258,16 +1272,17 @@ public struct TestAction: Action {
             persistentFailedTests: persistentFailedTests,
             summary: TestSummary(
                 passed: finalPassCount,
-                failed: finalFailCount,
+                failed: persistentFailedTests.filter { $0.status == .failed }.count,
                 skipped: initialSnapshot.summary.skipped,
                 flaky: flakyTests.count,
-                errored: 0
+                errored: persistentFailedTests.filter { $0.status == .errored }.count + unnamedFailures
             )
         )
 
         try writeTestReportIfNeeded(report, to: options.reportPath)
         try Self.rethrowPersistentFailure(
             lastFailure ?? (finalFailCount > 0 ? initialFailure : nil), persistentFailureCount: finalFailCount)
+        try failOnReportedFailures(finalFailCount, names: finalFailedTests, step: "xcodebuild")
 
         logger.info("Tests complete — pass: \(finalPassCount), fail: \(finalFailCount), skip: \(initialSnapshot.summary.skipped)")
 
@@ -1332,7 +1347,7 @@ public struct TestAction: Action {
                     context: context
                 )
             }
-            parsedRun = try? await IOSXCResultTestParser(shell: context.shell, logger: logger).parse(xcresultPath: resultBundlePath)
+            parsedRun = try? await parseResultBundle(resultBundlePath, context: context)
         } else {
             parsedRun = nil
         }
@@ -1340,13 +1355,7 @@ public struct TestAction: Action {
         if let parsedRun {
             let named = legacyNamedResults(from: parsedRun)
             return TestExecutionSnapshot(
-                summary: TestSummary(
-                    passed: parsedRun.summary.passed,
-                    failed: parsedRun.summary.failed + parsedRun.summary.errored,
-                    skipped: parsedRun.summary.skipped,
-                    flaky: parsedRun.summary.flaky,
-                    errored: parsedRun.summary.errored
-                ),
+                summary: parsedRun.summary,
                 passedTests: named.passedTests,
                 failedTests: named.failedTests,
                 parsedRun: parsedRun
@@ -1365,23 +1374,22 @@ public struct TestAction: Action {
     /// Returns `nil` when there is no bundle or it records no failed tests (e.g. a build error).
     private func iosFailureSnapshot(resultBundlePath: String?, context: ActionContext) async -> TestExecutionSnapshot? {
         guard let resultBundlePath,
-            let parsedRun = try? await IOSXCResultTestParser(shell: context.shell, logger: logger).parse(xcresultPath: resultBundlePath),
+            let parsedRun = try? await parseResultBundle(resultBundlePath, context: context),
             parsedRun.summary.failed + parsedRun.summary.errored > 0
         else { return nil }
 
         let named = legacyNamedResults(from: parsedRun)
         return TestExecutionSnapshot(
-            summary: TestSummary(
-                passed: parsedRun.summary.passed,
-                failed: parsedRun.summary.failed + parsedRun.summary.errored,
-                skipped: parsedRun.summary.skipped,
-                flaky: parsedRun.summary.flaky,
-                errored: parsedRun.summary.errored
-            ),
+            summary: parsedRun.summary,
             passedTests: named.passedTests,
             failedTests: named.failedTests,
             parsedRun: parsedRun
         )
+    }
+
+    private func parseResultBundle(_ path: String, context: ActionContext) async throws -> ParsedTestRun {
+        try await IOSXCResultTestParser(shell: context.shell, logger: logger).parse(xcresultPath: path)
+            .countingDeclaredFailures(inResultBundle: path, shell: context.shell, logger: logger)
     }
 
     private func indexedResultBundlePath(basePath: String, index: Int) -> String {
@@ -1711,7 +1719,7 @@ public struct TestAction: Action {
 
             try Self.rethrowPersistentFailure(
                 lastFailure ?? (finalFailCount > 0 ? initialFailure : nil), persistentFailureCount: finalFailCount)
-            try failOnReportedFailures(finalFailCount, names: finalFailedTests, task: scopedTask.name)
+            try failOnReportedFailures(finalFailCount, names: finalFailedTests, step: "Gradle task '\(scopedTask.name)'")
 
             if let deviceRun { await provisioner.teardown(deviceRun) }
             return Result(
@@ -1865,14 +1873,16 @@ public struct TestAction: Action {
         throw failure
     }
 
-    /// Fails a Gradle test step whose results hold failures although Gradle exited 0, as it does when the build sets
+    /// Fails a test step whose results hold failures although the tool exited 0, as Gradle does when the build sets
     /// `ignoreFailures` on the test task. Call it after the report is written.
-    private func failOnReportedFailures(_ count: Int, names: [String], task: String) throws {
+    ///
+    /// - Parameter step: What ran, as it starts a sentence.
+    private func failOnReportedFailures(_ count: Int, names: [String], step: String) throws {
         guard count > 0 else { return }
-        logger.error("Gradle task '\(task)' exited 0, but its results hold \(count) failure(s)")
+        logger.error("\(step) exited 0, but its results hold \(count) failure(s)")
         throw ShipItError.testFailed(
             exitCode: 1, failureCount: count,
-            log: (["Gradle task '\(task)' exited 0, but its test results hold \(count) failure(s)."] + names).joined(separator: "\n"))
+            log: (["\(step) exited 0, but its test results hold \(count) failure(s)."] + names).joined(separator: "\n"))
     }
 
     /// Converts a failed Gradle test invocation into a snapshot of its failed tests so they can be

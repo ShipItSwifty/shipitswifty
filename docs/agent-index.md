@@ -116,7 +116,7 @@ How ShipIt resolves build systems and versioning, and what agents should suggest
   `PlatformSelection` applies `--platform` > Shipfile > `SHIPIT_PLATFORM` first. Rules:
   [configuration reference](configuration-reference.md#platform-detection). Don't add a second detector.
 - `build`, `archive`, `test` and `lint` dispatch on the framework. Later actions (`sign`, `export`, `testflight`,
-  `play-store`, `upload`, `dsym`, `frame`, `screenshot`) keep platform checks and work on artifact paths.
+  `play-store`, `upload`, `dsym`, `frame`, `snapshot`) keep platform checks and work on artifact paths.
 - KMP iOS builds run `gradlew :<shared-module>:link…Framework…` before `xcodebuild`. Defaults:
   `ios.kmp_shared_module: shared`, `kmp_build_target: IosSimulatorArm64`, `kmp_archive_target: IosArm64`,
   `kmp_test_task: iosSimulatorArm64Test`.

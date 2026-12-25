@@ -20,7 +20,7 @@ struct MetadataCommand: AsyncParsableCommand {
     @Option(name: .long, help: "Local directory containing metadata files")
     var directory: String?
 
-    @Flag(name: .long, help: "Submit for App Review after pushing metadata, with the build already attached")
+    @Flag(name: .long, help: "Submit for App Review after pushing metadata, with the build already attached to the version")
     var submitForReview: Bool = false
 
     @Flag(name: .long, help: "Release automatically after approval instead of by hand")

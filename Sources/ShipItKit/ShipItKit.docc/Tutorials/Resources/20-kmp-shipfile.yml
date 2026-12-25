@@ -1,3 +1,5 @@
+platform: ios
+
 app:
   scheme: iosApp
   workspace: iosApp/iosApp.xcworkspace
@@ -6,11 +8,6 @@ app:
 
 ios:
   build_system: kmp
-
-android:
-  build_system: kmp
-  module: androidApp
-  package_name: com.example.androidapp
 
 versioning:
   source: kmp

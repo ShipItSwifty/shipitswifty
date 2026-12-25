@@ -1,0 +1,17 @@
+platform: android
+
+android:
+  build_system: kmp
+  module: androidApp
+  package_name: com.example.androidapp
+
+versioning:
+  source: kmp
+  spec_path: gradle.properties
+
+workflows:
+  beta:
+    - action: test
+    - action: archive
+    - action: play-store
+      options: { track: internal }

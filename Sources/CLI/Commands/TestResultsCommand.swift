@@ -28,6 +28,12 @@ struct TestResultsCommand: AsyncParsableCommand {
         help: "Project build system, since a bare result file does not say: native | kmp | flutter | react_native"
     )
     var buildSystem: String?
+    @Option(
+        name: .long,
+        help:
+            "What several JUnit entries with one name are: automatic (retries if the Gradle project around the file configures them) | attempts | separate"
+    )
+    var repeatedCases: String?
     @Option(name: .customLong("coverage-input"), help: "Coverage artifact (repeatable)")
     var coverageInputs: [String] = []
     @Option(name: .long, help: "Coverage format: lcov | swift | jacoco | kover")
@@ -58,6 +64,9 @@ struct TestResultsCommand: AsyncParsableCommand {
     mutating func validate() throws {
         if let buildSystem, AppFramework(rawValue: buildSystem) == nil {
             throw ValidationError("Unknown build system: \(buildSystem). Use native, kmp, flutter or react_native.")
+        }
+        if let repeatedCases, RepeatedTestEntries(rawValue: repeatedCases) == nil {
+            throw ValidationError("Unknown repeated cases: \(repeatedCases). Use automatic, attempts or separate.")
         }
         if let inputFormat, TestInputFormat(rawValue: inputFormat) == nil { throw ValidationError("Unknown input format: \(inputFormat)") }
         if let coverageFormat, CoverageInputFormat(rawValue: coverageFormat) == nil {
@@ -101,6 +110,7 @@ struct TestResultsCommand: AsyncParsableCommand {
                 inputs: inputs.isEmpty ? nil : inputs, inputFormat: inputFormat.flatMap(TestInputFormat.init(rawValue:)),
                 runner: runner.map(TestRunner.init(rawValue:)),
                 buildSystem: buildSystem.flatMap(AppFramework.init(rawValue:)),
+                repeatedCases: repeatedCases.flatMap(RepeatedTestEntries.init(rawValue:)),
                 coverageInputs: coverageInputs, coverageFormat: coverageFormat.flatMap(CoverageInputFormat.init(rawValue:)),
                 evidencePaths: evidencePaths, exportDirectory: exportDirectory,
                 format: resolvedFormat,
@@ -175,6 +185,8 @@ struct TestResultsCommand: AsyncParsableCommand {
             }
         }
 
+        for warning in Self.warnings(result.parsedRun) { formatter.printWarning(warning) }
+
         if let reportPath {
             formatter.print("")
             formatter.print("Report written to: \(reportPath)")
@@ -182,7 +194,12 @@ struct TestResultsCommand: AsyncParsableCommand {
     }
 
     private func printMarkdown(result: TestResultsAction.Result) {
-        print(Self.markdown(source: result.parsedRun.source, summary: result.parsedRun.summary))
+        print(Self.markdown(source: result.parsedRun.source, summary: result.parsedRun.summary, warnings: Self.warnings(result.parsedRun)))
+    }
+
+    /// What the reader could not settle, such as whether repeated names are retries.
+    private static func warnings(_ run: ParsedTestRun) -> [String] {
+        run.diagnostics.filter { $0.severity == .warning }.map(\.message)
     }
 
     /// One-line human summary. Flaky tests (failed, then passed on rerun) are counted separately from
@@ -193,13 +210,13 @@ struct TestResultsCommand: AsyncParsableCommand {
     }
 
     /// Markdown summary table for PR comments and CI job summaries.
-    static func markdown(source: String, summary: TestSummary) -> String {
-        [
+    static func markdown(source: String, summary: TestSummary, warnings: [String] = []) -> String {
+        ([
             "## Test Results", "", "> Source: `\(source)`", "",
             "| Metric | Count |", "|---|---:|",
             "| Passed | \(summary.passed) |", "| Failed | \(summary.failed) |",
             "| Skipped | \(summary.skipped) |", "| Errored | \(summary.errored) |",
             "| Flaky | \(summary.flaky) |",
-        ].joined(separator: "\n")
+        ] + warnings.flatMap { ["", "> Warning: \($0)"] }).joined(separator: "\n")
     }
 }

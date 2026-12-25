@@ -5,7 +5,7 @@ android:
   build_variant: release
   package_name: com.example.myapp
   test_kind: unit
-  test_scope: module
+  scope: module
   test_devices:
     strategy: none
 

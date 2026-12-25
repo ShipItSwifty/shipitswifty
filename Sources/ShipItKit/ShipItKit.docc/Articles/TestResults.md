@@ -46,6 +46,9 @@ say where it ran (saved Flutter events, an LCOV file) has no destination rather 
 
 Retry plugins write one entry per attempt. When the Gradle project configures retries, those entries are folded
 into one test, and the totals the suite declares (which count every attempt) are restated for the folded view.
+A report read without its project cannot say whether repeated names are retries. They then count as separate tests,
+with a warning when one failed. Say what they are with `--repeated-cases attempts` or `separate`
+(``RepeatedTestEntries``).
 
 ## Attempts, flakiness and where the time went
 
@@ -60,7 +63,8 @@ retry, whether the workflow's own rerun or the runner's retry plugin recovered i
 one is written from the attempts recorded so far, with one extra `errored` so it can never read as a pass.
 
 A run that exits 0 without reporting any results is a failure, not a passing zero-test run. So is a Gradle run
-that exits 0 while its results hold failures, as it does with `ignoreFailures`. Gradle's
+that exits 0 while its results hold failures, as it does with `ignoreFailures`, and any run whose results count
+failures without naming the tests. Gradle's
 `NO-SOURCE` or `SKIPPED` for the test task is the one legitimate empty run.
 
 ## Reading saved artifacts
@@ -71,6 +75,7 @@ that exits 0 while its results hold failures, as it does with `ignoreFailures`. 
 shipit test-results --input results.xcresult --export-directory artifacts/ios
 shipit test-results --input app/build/test-results/testDebugUnitTest --runner gradle
 shipit test-results --input shared/build/test-results --runner gradle --build-system kmp
+shipit test-results --input downloaded/TEST-CartTest.xml --repeated-cases attempts
 shipit test-results --input flutter-events.jsonl --input-format flutter
 shipit test-results --input swift-events.jsonl --input-format swift
 shipit test-results --input jest.json --input-format jest

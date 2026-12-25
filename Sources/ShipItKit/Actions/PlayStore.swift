@@ -77,8 +77,9 @@ public struct PlayStoreAction: Action {
         /// If nil, Google Play defaults to showing the versionCode.
         public var releaseName: String?
 
-        /// Upload even when the track has a draft, staged or halted release. A full rollout replaces
-        /// every release on the track, a staged one only a staged or halted release. When `false` or `nil`, such a track stops the upload before the artifact is sent.
+        /// Upload even when the track has a draft, staged or halted release, and replace all of those. A staged rollout
+        /// keeps the completed release that users already have, a full one replaces that too. When `false` or `nil`, such a
+        /// track stops the upload before the artifact is sent.
         public var replaceUnfinishedRelease: Bool?
 
         /// Creates `Options` for the Play Store action.
@@ -356,9 +357,11 @@ public struct PlayStoreAction: Action {
             "Uploading to Google Play — package: '\(plan.packageName)', track: '\(plan.track)', artifact: '\(plan.artifactPath)' (\(plan.artifactSource.rawValue))"
         )
 
-        let uploader = GooglePlayUploadService(client: googlePlay, packageName: plan.packageName)
         let versionCode = try await mappingGoogleErrors {
-            try await uploader.uploadAndRelease(
+            if plan.replaceUnfinishedRelease, plan.releaseStatus == .inProgress {
+                return try await replaceUnfinishedReleases(plan: plan, notes: notes, client: googlePlay)
+            }
+            return try await GooglePlayUploadService(client: googlePlay, packageName: plan.packageName).uploadAndRelease(
                 aabPath: plan.artifactKind == .aab ? plan.artifactPath : nil,
                 apkPath: plan.artifactKind == .apk ? plan.artifactPath : nil,
                 track: plan.track,
@@ -385,10 +388,56 @@ public struct PlayStoreAction: Action {
 
     // MARK: - Private
 
+    /// Uploads the artifact and stages it on the track beside the completed release alone, in one edit.
+    ///
+    /// `GooglePlayUploadService` would leave a draft on the track next to the new staged release.
+    private func replaceUnfinishedReleases(
+        plan: Plan, notes: [GooglePlayReleaseNote], client: GooglePlayClient
+    ) async throws -> Int {
+        let artifact = URL(fileURLWithPath: plan.artifactPath)
+        guard FileManager.default.isReadableFile(atPath: artifact.path) else {
+            throw ShipItError.invalidConfiguration(reason: "play-store: the artifact at '\(plan.artifactPath)' is not readable.")
+        }
+        var uploaded: Int?
+        do {
+            return try await client.withCommittedEdit(packageName: plan.packageName) { edit in
+                let root = "/applications/\(plan.packageName)/edits/\(try GooglePlayClient.pathSegment(edit, name: "editId"))"
+                let isBundle = plan.artifactKind == .aab
+                let response = try await client.uploadFile(
+                    path: root + (isBundle ? "/bundles" : "/apks"), fileURL: artifact,
+                    contentType: isBundle ? "application/octet-stream" : "application/vnd.android.package-archive")
+                let versionCode = try JSONDecoder().decode(UploadedArtifact.self, from: response).versionCode
+                uploaded = versionCode
+                logger.info("Uploaded versionCode=\(versionCode)")
+
+                let track = try GooglePlayClient.pathSegment(plan.track, name: "track")
+                let current: GooglePlayTrack = try await client.get("\(root)/tracks/\(track)")
+                let releases = current.releases ?? []
+                let kept = releases.filter { $0.status == .completed }
+                logger.info("Replacing \(releases.count - kept.count) unfinished release(s) on track '\(plan.track)'")
+                let staged = GooglePlayRelease(
+                    name: plan.releaseName, versionCodes: ["\(versionCode)"], status: .inProgress, userFraction: plan.rolloutFraction,
+                    releaseNotes: notes.isEmpty ? nil : notes)
+                _ = try await client.setTrack(
+                    packageName: plan.packageName, editId: edit, track: GooglePlayTrack(track: plan.track, releases: kept + [staged]))
+                return versionCode
+            }
+        } catch let error as GooglePlayEditCommitUnconfirmedError {
+            guard let uploaded else { throw error }
+            throw GooglePlayCommitUnconfirmedError(
+                packageName: plan.packageName, track: plan.track, versionCode: uploaded, editID: error.editID, underlying: error.underlying)
+        }
+    }
+
     private func buildReleaseNotes(from map: [String: String]?) -> [GooglePlayReleaseNote] {
         guard let map, !map.isEmpty else { return [] }
         return map.sorted { $0.key < $1.key }.map { language, text in
             GooglePlayReleaseNote(language: language, text: text)
         }
     }
+}
+
+/// The part of Play's answer to a bundle or APK upload that a release needs.
+private struct UploadedArtifact: Decodable {
+    let versionCode: Int
 }

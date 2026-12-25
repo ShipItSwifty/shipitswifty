@@ -1,4 +1,4 @@
-$ shipit build --platform android
+$ shipit build --shipfile Shipfile.android.yml
 
 [ShipIt] Resolved platform: android
 [ShipIt] Resolved build systems — iOS: kmp, Android: kmp

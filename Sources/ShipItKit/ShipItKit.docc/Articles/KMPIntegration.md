@@ -56,9 +56,14 @@ JVM stays two tests and you can see which target failed. Gradle's `--tests` filt
 tests, so a rerun for them is reported as unsupported. To inspect saved XML outside a Shipfile, pass
 `--runner gradle --build-system kmp` to `shipit test-results`. See <doc:TestResults>.
 
-## Minimal Shipfile
+## Minimal Shipfiles
+
+A Shipfile targets one platform, and steps take no `platform` option, so keep one Shipfile per store.
 
 ```yaml
+# Shipfile.yml — iOS
+platform: ios
+
 app:
   scheme: iosApp
   workspace: iosApp/iosApp.xcworkspace
@@ -71,6 +76,23 @@ ios:
   kmp_build_target: IosSimulatorArm64
   kmp_archive_target: IosArm64
   kmp_test_task: iosSimulatorArm64Test
+
+versioning:
+  source: kmp
+  spec_path: gradle.properties
+
+workflows:
+  beta:
+    - action: test
+    - action: archive
+    - action: export
+    - action: testflight
+```
+
+```yaml
+# Shipfile.android.yml — Android
+platform: android
+
 android:
   build_system: kmp
   module: androidApp
@@ -82,20 +104,14 @@ versioning:
   spec_path: gradle.properties
 
 workflows:
-  beta-ios:
+  beta:
     - action: test
-      options: { platform: ios }
     - action: archive
-      options: { platform: ios }
-    - action: export
-    - action: testflight
-  beta-android:
-    - action: test
-      options: { platform: android }
-    - action: archive
-      options: { platform: android }
     - action: play-store
+      options: { track: internal }
 ```
+
+Run the Android one with `shipit run beta --shipfile Shipfile.android.yml`.
 
 ## Auto-detection
 

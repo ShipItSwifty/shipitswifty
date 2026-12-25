@@ -15,7 +15,7 @@
 
         @Steps {
             @Step {
-                Run `shipit inspect` from the Flutter project root. Confirm
+                Run `shipit inspect project` from the Flutter project root. Confirm
                 `detectedBuildSystem: flutter` in the JSON output.
 
                 @Code(name: "Terminal", file: 22-flutter-inspect.sh)
@@ -39,15 +39,15 @@
 
         @Steps {
             @Step {
-                Generate a beta-goal Shipfile. The generator emits separate
-                `beta-ios` and `beta-android` workflows.
+                Generate a beta-goal Shipfile for each platform. A Shipfile
+                targets one platform, and each has a `beta` workflow.
 
                 @Code(name: "Terminal", file: 22-flutter-generate.sh)
             }
 
             @Step {
-                Review the generated Shipfile. Note that both platforms have
-                `build_system: flutter` and the iOS workflow omits `export`
+                Review the generated Shipfile. Note that the iOS one has
+                `build_system: flutter` and its workflow omits `export`
                 — `flutter build ipa` produces the IPA directly.
 
                 @Code(name: "Shipfile.yml", file: 22-flutter-shipfile.yml)

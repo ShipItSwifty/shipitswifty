@@ -169,9 +169,9 @@ With `type: manual`, `shipit sign sync` installs the configured `.p12` certifica
 | Key | Type | Default | Description |
 |---|---|---|---|
 | `skip_waiting_for_build_processing` | bool | `false` | Skip Apple's processing wait. Cannot be combined with `groups` |
-| `distribute_external` | bool | `false` | Distribute to external testers |
+| `distribute_external` | bool | `false` | Submit the build for beta app review, unless Apple approved it or is reviewing it, and distribute it to external testers. Needs an external group in `groups`; an external group without it stops the step before the upload |
 | `groups` | list | `[]` | Beta group names. An unknown name fails before the upload |
-| `changelog` | string | — | Release notes |
+| `changelog` | string | — | What testers read as "What to Test", set in the app's primary language. At most 4000 characters |
 
 ## `screenshots`
 
@@ -206,7 +206,7 @@ option is removed: frameit always overwrites.
 | Key | Type | Default | Description |
 |---|---|---|---|
 | `directory` | string | `./metadata` | Metadata directory |
-| `submit_for_review` | bool | `false` | Submit for review after `upload`, which waits up to 30 minutes for Apple to process the build and then submits that build. A `metadata` push submits only when its own step sets `submit_for_review`, with the build already attached to the version |
+| `submit_for_review` | bool | `false` | Submit for review after `upload`, which waits up to 30 minutes for App Store Connect to list the build and up to 30 more for Apple to process it, then submits exactly that build. A `metadata` push submits only when its own step sets `submit_for_review`: the build this run uploaded, or the one already attached to the version when the run uploaded none |
 | `automatic_release` | bool | `false` | Release after approval. When `false`, someone releases the version by hand, also with `phased_release` |
 | `phased_release` | bool | `false` | Roll the version out in phases once it is released. It does not release the version; set `automatic_release` for that |
 
@@ -416,6 +416,7 @@ Use `test-results` to parse xcresult, JUnit (Android/KMP), Swift Testing events,
 | `input_format` | string | detect | `xcresult`, `junit`, `swift`, `flutter`, `jest`, `shipit`, `manifest`. Ambiguous input requires an override. |
 | `runner` | string | from the artifact | Tool that produced the results: `xcodebuild`, `gradle`, `swift-test`, `flutter-test` or `jest`. Needed only for JUnit XML, which Gradle and `swift test` both write. |
 | `build_system` | string | from the Shipfile | `native`, `kmp`, `flutter` or `react_native`, for results read outside a Shipfile. A framework is a build system, never a platform. |
+| `repeated_cases` | string | `automatic` | What several JUnit XML entries with one name are. `attempts`: tries of one test, as a retry plugin writes them; the last one decides. `separate`: tests of their own, as in a parameterized test. `automatic` looks for retries in the Gradle project around the file. When that project is not there, it cannot be known: the entries count as separate, and a warning says so if one of them failed. |
 | `coverage_inputs` / `coverage_format` | list / string | — | Preserve coverage separately; format is `swift`, `lcov`, `jacoco`, or `kover`. |
 | `evidence_paths` | list | — | Additional screenshots, videos, logs and native artifacts to copy. |
 | `export_directory` | string | — | Create a new portable export with originals, extracted evidence, manifest and relative index links. |
@@ -673,6 +674,8 @@ Test steps can also supply `{{test_output_directory}}`, `{{test_report_path}}`, 
 ### Example: tag the released version
 
 ```yaml
+platform: android
+
 workflows:
   release:
     - action: version
@@ -722,10 +725,8 @@ Platform-specific Android configuration. These values are merged on top of share
 | `build_variant` | string | `release` | — | Gradle build variant (e.g. `release`, `debug`) |
 | `build_type` | string | `aab` | — | `aab` (Android App Bundle) or `apk` |
 | `package_name` | string | — | `SHIPIT_ANDROID__PACKAGE_NAME` | Android application ID (e.g. `com.example.app`) |
-| `keystore_path` | string | — | — | Path to the release keystore |
-| `keystore_password` | string | — | `ANDROID_KEYSTORE_PASSWORD` | Keystore password |
-| `keystore_alias` | string | — | `ANDROID_KEY_ALIAS` | Key alias in the keystore |
-| `key_password` | string | — | `ANDROID_KEY_PASSWORD` | Key password |
+| `keystore_path` | string | — | `SHIPIT_ANDROID__KEYSTORE_PATH` | Path to the release keystore |
+| `keystore_alias` | string | — | `SHIPIT_ANDROID__KEY_ALIAS` | Key alias in the keystore |
 | `rollout_fraction` | float | — | — | Staged rollout fraction, greater than 0 and less than 1 (Play rejects 0 and 1; omit for a full rollout). A `play-store` step's own `rollout_fraction` option overrides it, and the `play-store` CLI inherits it when `--rollout` is omitted. `shipit validate yml` and `--dry-run` both reject an out-of-range value. A staged release stays unfinished until it is completed in Play Console, so the next upload to that track [stops](#unfinished-releases-on-the-track) |
 | `gradle_properties` | map | `{}` | — | Extra `-P key=value` properties passed to Gradle |
 | `gradlew_path` | string | — | `SHIPIT_ANDROID__GRADLEW_PATH` | Explicit path to the `gradlew` script (auto-detected when omitted) |
@@ -736,8 +737,8 @@ Platform-specific Android configuration. These values are merged on top of share
 
 A `play-store` upload stops when the track has a draft, staged or halted release, because the new release can
 take its place. Set `replace_unfinished_release: true` on the step to upload anyway. A full rollout then replaces
-every release on the track. A staged one (`rollout_fraction`) replaces only a staged or halted release, and keeps
-the completed release that users already have.
+every release on the track. A staged one (`rollout_fraction`) replaces every unfinished release, drafts included,
+and keeps the completed release that users already have.
 
 ### Which artifact `play-store` and `validate_bundle` use
 
@@ -795,11 +796,11 @@ Lookup notes:
 - Create the service account in Google Cloud, enable the `Google Play Developer API`, then invite that service account in Play Console `Users and permissions`
 - Give the service account Play Console permissions that match the rollout you want to perform
 
-> **Env var naming:** Android keystore variables support both the short form (`ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_PASSWORD`, `ANDROID_KEY_ALIAS`) and the standard `SHIPIT_` prefix form (`SHIPIT_ANDROID__KEYSTORE_PASSWORD`, `SHIPIT_ANDROID__KEY_PASSWORD`, `SHIPIT_ANDROID__KEY_ALIAS`). The short forms are checked as a compatibility fallback when the `SHIPIT_`-prefixed forms are not set.
+> **Keystore passwords:** set `SHIPIT_ANDROID__KEYSTORE_PASSWORD` and `SHIPIT_ANDROID__KEY_PASSWORD` in the environment or `.env`. They have no Shipfile key: `shipit validate yml` rejects `android.keystore_password` and `android.key_password`.
 
 ## `ios`
 
-Platform-specific iOS overrides. Merged on top of shared config when `--platform ios` is active. All top-level `app`, `code_signing`, `archive`, `export`, `testflight`, and `screenshots` keys can appear here to override the shared defaults for iOS only.
+Platform-specific iOS settings, used when the platform is iOS. Only the keys below are accepted; everything else stays at the top level.
 
 | Key | Type | Default | Env Var | Description |
 |---|---|---|---|---|
@@ -808,9 +809,9 @@ Platform-specific iOS overrides. Merged on top of shared config when `--platform
 | `kmp_build_target` | string | `IosSimulatorArm64` | `SHIPIT_IOS__KMP_BUILD_TARGET` | KMP target linked before local `xcodebuild build` |
 | `kmp_archive_target` | string | `IosArm64` | `SHIPIT_IOS__KMP_ARCHIVE_TARGET` | KMP target linked before `xcodebuild archive` |
 | `kmp_test_task` | string | `iosSimulatorArm64Test` | `SHIPIT_IOS__KMP_TEST_TASK` | KMP Gradle task used by `shipit test --platform ios` |
-| `scheme` | string | — | `SHIPIT_IOS__SCHEME` | iOS-specific Xcode scheme override |
-| `workspace` | string | — | `SHIPIT_IOS__WORKSPACE` | iOS-specific Xcode workspace override |
-| `project` | string | — | `SHIPIT_IOS__PROJECT` | iOS-specific Xcode project override |
+| `scheme` | string | — | — | iOS-specific Xcode scheme override |
+| `workspace` | string | — | — | iOS-specific Xcode workspace override |
+| `project` | string | — | — | iOS-specific Xcode project override |
 
 ```yaml
 ios:

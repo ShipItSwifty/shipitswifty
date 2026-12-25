@@ -469,7 +469,7 @@ struct TestWorkflowTests {
         let shell = ShellContext(executor: MockExecutor { _, _ in .init(stdout: "", stderr: "", exitCode: 0) })
         let store = DeviceClaimStore(directory: scratch.url)
         let dead = try deadPID()
-        _ = try store.acquire(platform: .ios, deviceID: "crashed", owner: "shipit pid \(dead)", holderPID: dead)
+        _ = try store.acquire(platform: .ios, deviceID: "crashed", owner: ClaimOwner(pid: dead).label, holderPID: dead)
         let other = try store.acquire(platform: .ios, deviceID: "foreign", owner: "another tool", holderPID: dead)
 
         let lease = try await SimulatorLease.acquire(device: "crashed", shell: shell, directory: scratch.url)

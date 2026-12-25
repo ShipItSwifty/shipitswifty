@@ -37,6 +37,15 @@ struct TestResultsCommandTests {
         #expect(command.excludePassed)
     }
 
+    @Test("Test-results takes what repeated JUnit names are, and rejects anything else")
+    func parsesRepeatedCases() throws {
+        let command = try TestResultsCommand.parse(["--input", "a.xml", "--repeated-cases", "attempts"])
+        #expect(command.repeatedCases == "attempts")
+        #expect(throws: Error.self) { try TestResultsCommand.parseAsRoot(["--input", "a.xml", "--repeated-cases", "retries"]) }
+        let markdown = TestResultsCommand.markdown(source: "a.xml", summary: .init(failed: 1), warnings: ["cannot tell"])
+        #expect(markdown.hasSuffix("> Warning: cannot tell"))
+    }
+
     @Test("Test-results rejects conflicting artifact options")
     func rejectsConflictingArtifacts() {
         #expect(throws: Error.self) {

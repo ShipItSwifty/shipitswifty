@@ -9,6 +9,28 @@ public enum TestInputFormat: String, Codable, Sendable {
     case xcresult, junit, flutter, jest, swift, shipit, manifest
 }
 
+/// What several entries with one name in a JUnit XML report are: the attempts of a retried test, or separate tests.
+///
+/// Gradle writes the same XML for a test that a retry plugin ran again and for a parameterized test, so the file does
+/// not say.
+public enum RepeatedTestEntries: String, Codable, Sendable, CaseIterable {
+    /// Attempts when the Gradle project around the file configures retries, separate tests otherwise. Without that
+    /// project it cannot be known: the entries stay separate, and the result says so when one of them failed.
+    case automatic
+    /// Attempts of one test. The last one decides, if every entry before it failed; other repeats stay separate.
+    case attempts
+    /// Separate tests, each with its own result.
+    case separate
+
+    fileprivate var testCases: RepeatedTestCases {
+        switch self {
+        case .automatic: .automatic
+        case .attempts: .attempts
+        case .separate: .separate
+        }
+    }
+}
+
 /// Shared reader used by offline inspection and test workflows.
 ///
 /// ## Usage
@@ -17,6 +39,7 @@ public enum TestInputFormat: String, Codable, Sendable {
 /// ```
 public struct ResultInspection: Sendable {
     public let shell: ShellContext
+    private let logger = Logger.forType(subsystem: "ShipItSwifty", ResultInspection.self)
     public init(shell: ShellContext) { self.shell = shell }
 
     /// - Parameters:
@@ -26,10 +49,16 @@ public struct ResultInspection: Sendable {
     ///     `swift test` alike).
     ///   - buildSystem: The project's build system, for runs read outside a Shipfile (`.kmp` for Kotlin
     ///     Multiplatform), since a bare result file does not say.
+    ///   - repeatedEntries: What several entries with one name in JUnit XML are.
     public func read(
-        _ path: String, format: TestInputFormat? = nil, runner: TestRunner? = nil, buildSystem: AppFramework? = nil
+        _ path: String, format: TestInputFormat? = nil, runner: TestRunner? = nil, buildSystem: AppFramework? = nil,
+        repeatedEntries: RepeatedTestEntries = .automatic
     ) async throws -> ParsedTestRun {
         let kind = try format ?? detect(path)
+        guard kind == .junit || repeatedEntries == .automatic else {
+            throw ShipItError.invalidConfiguration(
+                reason: "repeated_cases applies only to JUnit XML, and '\(path)' is \(kind.rawValue). Remove it for this input.")
+        }
         switch kind {
         case .manifest:
             let url = URL(fileURLWithPath: path)
@@ -54,8 +83,17 @@ public struct ResultInspection: Sendable {
                 summary: report.summary, testCases: report.testCases ?? (report.persistentFailedTests + report.flakyTests))
         case .xcresult, .junit, .flutter, .jest, .swift:
             do {
-                return try await NativeResultReader(shell: shell).read(
+                if kind == .junit {
+                    return try await readJUnit(path, runner: runner, buildSystem: buildSystem, repeatedEntries: repeatedEntries)
+                }
+                let run = try await NativeResultReader(shell: shell).read(
                     path, format: NativeResultFormat(rawValue: kind.rawValue), runner: runner, framework: buildSystem)
+                #if os(macOS)
+                if kind == .xcresult {
+                    return await run.countingDeclaredFailures(inResultBundle: path, shell: shell, logger: logger)
+                }
+                #endif
+                return run
             } catch MobileKitError.unsupportedHost {
                 throw ShipItError.invalidConfiguration(reason: "iOS test-result parsing requires macOS.")
             } catch let error as MobileKitError {
@@ -63,6 +101,30 @@ public struct ResultInspection: Sendable {
                 throw ShipItError.invalidConfiguration(reason: error.localizedDescription)
             }
         }
+    }
+
+    private func readJUnit(
+        _ path: String, runner: TestRunner?, buildSystem: AppFramework?, repeatedEntries: RepeatedTestEntries
+    ) async throws -> ParsedTestRun {
+        let gradleRoot = NativeResultReader.gradleProjectRoot(containing: path)
+        let run = try await JUnitTestParser(logger: logger).parse(
+            reportDirectory: path, runner: runner ?? .gradle, framework: buildSystem, identityRoot: gradleRoot,
+            repeatedCases: repeatedEntries.testCases)
+        guard run.hasResults else {
+            throw ShipItError.invalidConfiguration(
+                reason: "No test results found in '\(path)'" + (run.diagnostics.first.map { ": \($0.message)" } ?? "."))
+        }
+        let isUnknown = repeatedEntries == .automatic && run.runner == .gradle && gradleRoot == nil
+        guard isUnknown, run.failures.contains(where: { $0.metadata?["occurrence"] != nil }) else { return run }
+        let message =
+            "Some failed tests have several entries with one name, and the Gradle project that would say whether they are retries is not "
+            + "there. They count as separate tests. If a retry plugin wrote them, set repeated_cases to attempts "
+            + "(--repeated-cases attempts); to confirm that they are separate, set it to separate."
+        logger.warning("\(message)")
+        return ParsedTestRun(
+            runner: run.runner, framework: run.framework, source: run.source, destinations: run.destinations, summary: run.summary,
+            suites: run.suites, testCases: run.testCases,
+            diagnostics: run.diagnostics + [.init(severity: .warning, message: message, source: path)])
     }
 
     /// ShipIt's own envelopes first (a directory or JSON with `report.json`, `results.json`, or a

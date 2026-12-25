@@ -28,8 +28,16 @@ public struct MetadataAction: Action {
 
     private let logger = Logger.forType(subsystem: "ShipItSwifty", MetadataAction.self)
 
-    /// Creates a `MetadataAction`.
-    public init() {}
+    private let processingWait: BuildProcessingWait
+
+    /// Creates a `MetadataAction` that waits up to 30 minutes for Apple's processing of a build it submits.
+    public init() {
+        self.init(processingWait: .standard)
+    }
+
+    init(processingWait: BuildProcessingWait) {
+        self.processingWait = processingWait
+    }
 
     /// Configuration for the metadata action.
     public struct Options: Codable, Sendable {
@@ -42,7 +50,10 @@ public struct MetadataAction: Action {
         /// Local directory containing metadata files.
         public var directory: String?
 
-        /// Submit the version the push synced for App Review, with the build that is attached to it already.
+        /// Submit the version the push synced for App Review.
+        ///
+        /// The build is the one an earlier `upload` or `testflight` step of the same workflow run uploaded. Without such a
+        /// step it is the one attached to the version in App Store Connect already.
         public var submitForReview: Bool?
 
         /// Whether to release automatically after approval. Otherwise someone releases the version by hand.
@@ -153,12 +164,21 @@ public struct MetadataAction: Action {
                 reason: "Metadata push requires app.bundle_id. Set app.bundle_id in Shipfile.yml or export SHIPIT_APP__BUNDLE_ID.")
         }
 
+        let uploaded = plan.submitForReview ? try context.artifactLedger?.uploadedBuild() : nil
+        var target: SubmissionTarget?
+        if let uploaded {
+            target = try await prepare(buildID: uploaded.id, version: uploaded.version, bundleID: bundleID, context: context)
+        }
+
         let releaseService = AppStoreReleaseService(client: context.appStoreConnect)
         let syncResult = try await mappingASCErrors {
             try await releaseService.pushMetadata(
                 bundleID: bundleID,
                 directory: directory,
-                resolveVersionString: { try await VersionBumper(context: context).readVersion() }
+                resolveVersionString: {
+                    if let uploaded { return uploaded.version }
+                    return try await VersionBumper(context: context).readVersion()
+                }
             )
         }
 
@@ -170,13 +190,20 @@ public struct MetadataAction: Action {
                         statusCode: 0,
                         body: "Metadata was pushed, but no App Store version id came back, so nothing was submitted for review.")
                 }
+                if case .existing(let id) = target, id != syncedVersionID {
+                    throw ShipItError.apiError(
+                        statusCode: 0,
+                        body:
+                            "The metadata went to App Store version \(syncedVersionID), but the uploaded build was checked against \(id). Nothing was submitted for review."
+                    )
+                }
                 let submission = try await mappingASCErrors {
                     try await releaseService.submitForReview(
                         bundleID: bundleID,
                         appStoreVersionID: syncedVersionID,
                         automaticRelease: plan.automaticRelease,
                         phasedRelease: plan.phasedRelease,
-                        build: .alreadyAttached
+                        build: uploaded.map { .attach(buildID: $0.id) } ?? .alreadyAttached
                     )
                 }
                 reviewSubmissionID = submission.reviewSubmissionID
@@ -198,6 +225,31 @@ public struct MetadataAction: Action {
             submittedForReview: reviewSubmissionID != nil,
             reviewSubmissionID: reviewSubmissionID
         )
+    }
+
+    /// Makes sure that the build this run uploaded can be submitted, before the push changes anything.
+    ///
+    /// The build number is used up, so every failure is an upload failure that says not to upload the build again.
+    private func prepare(buildID: String, version: String, bundleID: String, context: ActionContext) async throws -> SubmissionTarget {
+        func notSubmitted(_ reason: String) -> ShipItError {
+            logger.error("Build \(buildID) was uploaded, but not submitted for review: \(reason)")
+            return .uploadFailed(
+                asset: buildID,
+                reason:
+                    "the build was uploaded, but no metadata was pushed and nothing was submitted for App Review: \(reason) Do not upload the build again."
+            )
+        }
+        do {
+            let target = try await SubmissionTarget.find(forBuildOf: version, bundleID: bundleID, client: context.appStoreConnect)
+            guard try await processingWait(buildID: buildID, client: context.appStoreConnect, logger: logger) else {
+                throw notSubmitted("Apple had not finished processing it after \(processingWait.limit).")
+            }
+            return target
+        } catch ShipItError.uploadFailed(let asset, let reason) {
+            throw ShipItError.uploadFailed(asset: asset, reason: reason)
+        } catch let error as ShipItError {
+            throw notSubmitted(error.localizedDescription)
+        }
     }
 
     /// Rejects a push that would send nothing or cannot read its input, before any remote call.

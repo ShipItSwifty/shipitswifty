@@ -16,7 +16,7 @@
 
         @Steps {
             @Step {
-                Run `shipit inspect` from the project root. Confirm
+                Run `shipit inspect project` from the project root. Confirm
                 `detectedBuildSystem: react_native` in the JSON output.
 
                 @Code(name: "Terminal", file: 24-rn-inspect.sh)

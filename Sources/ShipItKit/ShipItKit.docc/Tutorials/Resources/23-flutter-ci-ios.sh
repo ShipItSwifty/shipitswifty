@@ -1,2 +1,2 @@
 #!/bin/sh
-shipit run beta-ios --ci --output json
+shipit run beta --ci --output json

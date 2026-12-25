@@ -23,6 +23,9 @@ ShipItKit provides first-class runtime support for Flutter and React Native proj
 there is **no** separate `export` step. The generated workflow omits `ExportAction`:
 
 ```yaml
+ios:
+  build_system: flutter
+
 workflows:
   beta:
     - action: test
@@ -112,6 +115,9 @@ A Shipfile targets one platform. Use the top-level `platform:` key (or `--platfo
 # Shipfile.yml — iOS
 platform: ios
 
+app:
+  bundle_id: com.example.app
+
 ios:
   build_system: flutter
 
@@ -140,6 +146,7 @@ workflows:
     - action: test
     - action: archive      # flutter build appbundle
     - action: play-store
+      options: { track: internal }
 ```
 
 Run the Android one with `shipit run beta --shipfile Shipfile.android.yml`. Run `shipit validate yml` after editing; it reports unknown step options.
@@ -171,7 +178,9 @@ workflows:
 ## Minimal Shipfile — React Native (Android)
 
 ```yaml
-# Shipfile.yml
+# Shipfile.android.yml
+platform: android
+
 android:
   build_system: react_native
   package_name: ${SHIPIT_ANDROID__PACKAGE_NAME}
@@ -183,7 +192,7 @@ workflows:
     - action: archive
     - action: play-store
       options:
-        track: qa
+        track: internal
 ```
 
 ## CLI usage

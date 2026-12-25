@@ -157,7 +157,7 @@ shipit run release --ci --output json | tee result.json
 test "$(jq -r '.status' result.json)" = "success"
 ```
 
-Give the job time for the submission: `upload` with `submit_for_review: true` waits up to 30 minutes for Apple to process the build, on top of the build itself, and so does `testflight` unless it skips the wait. On GitHub Actions, set `timeout-minutes` accordingly. A job that is stopped during the wait has uploaded the build but not submitted it: submit it in App Store Connect, because the same build number cannot be uploaded again.
+Give the job time for the submission: `upload` with `submit_for_review: true` waits up to 30 minutes for App Store Connect to list the build and up to 30 more for Apple to process it, on top of the build itself, and so does `testflight` unless it skips the wait. Both log progress every minute, so a no-output timeout does not stop them. On GitHub Actions, set `timeout-minutes` accordingly. A job that is stopped during the wait has uploaded the build but not submitted it: submit it in App Store Connect, because the same build number cannot be uploaded again.
 
 A non-zero exit from `shipit run` already fails the job; the `jq` status check is a belt-and-suspenders guard for pipelines that swallow exit codes.
 
@@ -248,7 +248,7 @@ jobs:
             ~/.gradle/wrapper
           key: gradle-${{ hashFiles('**/*.gradle.kts', 'gradle.properties') }}
       - run: shipit doctor --ci
-      - run: shipit run beta-ios --ci --output json
+      - run: shipit run beta --ci --output json
         env:
           ASC_KEY_ID:    ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
@@ -261,7 +261,7 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@v3
-      - run: shipit run beta-android --ci --output json
+      - run: shipit run beta --shipfile Shipfile.android.yml --ci --output json
         env:
           GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
 ```
@@ -286,7 +286,7 @@ jobs:
       - uses: subosito/flutter-action@v2
         with: { channel: stable }
       - run: flutter pub get
-      - run: shipit run beta-android --ci --output json
+      - run: shipit run beta --shipfile Shipfile.android.yml --ci --output json
 
   react-native-android:
     runs-on: ubuntu-latest
@@ -297,7 +297,7 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 17 }
       - run: npm ci
-      - run: shipit run beta-android --ci --output json
+      - run: shipit run beta --shipfile Shipfile.android.yml --ci --output json
 ```
 
 Use macOS runners for Flutter iOS or React Native iOS distribution because both require Xcode and Apple signing tooling.

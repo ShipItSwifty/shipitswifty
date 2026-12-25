@@ -78,7 +78,7 @@ print("Build ID: \(result.buildID)")
 - Toggle phased release / automatic release.
 - Submit for App Review, either the editable version or, after a metadata push, exactly the version that was synced.
 
-`upload` waits up to 30 minutes for Apple to process the build, attaches it to the version and submits it. A metadata push submits the build that is attached to the version already, so `shipit validate yml` warns about a `metadata` step that submits after an `upload` or `testflight` step. A phased release starts when the version is released: with `automatic_release` that is after approval, otherwise when someone releases it by hand, which `shipit validate yml` warns about.
+`upload` checks that the IPA's version matches the version being prepared, waits up to 30 minutes for App Store Connect to list the build and up to 30 more for Apple to process it, attaches it and submits it. A metadata push submits the build uploaded earlier in the same workflow run or, with none, the build already attached to the version; after several uploads it is an error. A phased release starts when the version is released: with `automatic_release` that is after approval, otherwise when someone releases it by hand, which `shipit validate yml` warns about.
 
 ```bash
 shipit upload --submit-for-review --phased-release

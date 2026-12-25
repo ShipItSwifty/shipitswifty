@@ -826,7 +826,7 @@ public struct AISessionBuilder: Sendable {
                     "The Android release workflow targets the production track on Google Play (options: { track: production }).",
                     "The `track` option is REQUIRED on every play-store step. Valid tracks: internal, alpha, beta, production.",
                     "Staged rollout is supported via android.rollout_fraction (greater than 0 and less than 1) in Shipfile.yml.",
-                    "A staged release stays unfinished until completed in Play Console, so the next play-store run on that track stops unless the step sets replace_unfinished_release: true.",
+                    "A staged release stays unfinished until completed in Play Console, so the next play-store run on that track stops unless the step sets replace_unfinished_release: true, which replaces every unfinished release (draft, staged or halted) and, for a staged upload, keeps the completed one.",
                     "",
                     "Tag the released version inside the workflow — do NOT compute it with external shell/jq glue.",
                     "After the `version` step, later steps can reference `{{version}}` and `{{build_number}}` in their options (e.g. git tag_name: \"v{{version}}\").",
@@ -901,6 +901,7 @@ public struct AISessionBuilder: Sendable {
                     "App Store Connect credentials are NOT required for local-only beta.",
                     "Only ask about ASC credentials (ASC_KEY_ID, ASC_ISSUER_ID, ASC_PRIVATE_KEY_PATH) after",
                     "the user confirms they want to upload to TestFlight.",
+                    "On `testflight`, `changelog` sets What to Test. External groups need `distribute_external: true`, which submits the build for beta app review. Ask the user before setting it.",
                 ]
             } else if goal == .release {
                 lines += [
@@ -913,8 +914,8 @@ public struct AISessionBuilder: Sendable {
                     "  or the `target: source_of_truth` option on the version step to write to the spec file.",
                     "",
                     "App Review submission:",
-                    "  Submit with `submit_for_review: true` on the `upload` step. It waits up to 30 minutes for Apple to process the build, then submits that build, so give the CI job enough time.",
-                    "  A `metadata` step submits the build already attached to the version. Do not submit from one that follows `upload` or `testflight`.",
+                    "  Submit with `submit_for_review: true` on the `upload` step. It waits up to 30 minutes for App Store Connect to list the build and up to 30 more for Apple to process it, then submits that build, so give the CI job enough time.",
+                    "  A `metadata` step with `push: true` and `submit_for_review: true` submits the build uploaded earlier in the same run, or the build already attached to the version when the run uploaded none. It is an error after several uploads.",
                     "  phased_release does not release the version. With metadata.automatic_release: false (the default) someone releases it by hand after approval, and the phased rollout starts then. Ask the user before setting automatic_release: true.",
                     "",
                     "Tag the released version inside the workflow — do NOT compute it with external shell/jq glue.",

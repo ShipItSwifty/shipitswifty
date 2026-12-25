@@ -2,7 +2,7 @@
 
 > **DocC mirror:** Also available as the `KMPIntegration` article and tutorial chapters 9 ("KMP Setup") and 10 ("KMP Dual-Store Release") in the `ShipItKit` DocC archive.
 
-Ship a Kotlin Multiplatform Mobile (KMP) app to both the App Store and Google Play from a single Shipfile.
+Ship a Kotlin Multiplatform Mobile (KMP) app to both the App Store and Google Play from one source tree.
 
 ## What you get
 
@@ -36,7 +36,7 @@ Ship a Kotlin Multiplatform Mobile (KMP) app to both the App Store and Google Pl
 From the project root, run:
 
 ```bash
-shipit inspect
+shipit inspect project
 ```
 
 You should see:
@@ -51,10 +51,14 @@ buildSystemFiles:
 
 If `detectedBuildSystem` is empty, ensure your root `build.gradle.kts` applies `kotlin("multiplatform")` or the `org.jetbrains.kotlin.multiplatform` plugin.
 
-## 2. Write a Shipfile
+## 2. Write the Shipfiles
+
+A Shipfile targets one platform, and steps take no `platform` option, so keep one Shipfile per store.
 
 ```yaml
-# Shipfile.yml
+# Shipfile.yml — iOS
+platform: ios
+
 app:
   scheme: iosApp                  # the Xcode scheme for the iOS wrapper
   workspace: iosApp/iosApp.xcworkspace
@@ -67,6 +71,23 @@ ios:
   kmp_build_target: IosSimulatorArm64
   kmp_archive_target: IosArm64
   kmp_test_task: iosSimulatorArm64Test
+
+versioning:
+  source: kmp                     # read versionName/versionCode from gradle.properties
+  spec_path: gradle.properties
+
+workflows:
+  beta:
+    - action: test
+    - action: archive
+    - action: export
+    - action: testflight
+```
+
+```yaml
+# Shipfile.android.yml — Android
+platform: android
+
 android:
   build_system: kmp
   module: androidApp
@@ -74,25 +95,15 @@ android:
   package_name: com.example.androidapp
 
 versioning:
-  source: kmp                     # read versionName/versionCode from gradle.properties
+  source: kmp
   spec_path: gradle.properties
 
 workflows:
-  beta-ios:
+  beta:
     - action: test
-      options: { platform: ios }
     - action: archive
-      options: { platform: ios }
-    - action: export
-    - action: testflight
-  beta-android:
-    - action: test
-      options: { platform: android }
-    - action: archive
-      options: { platform: android }
     - action: play-store
-      options:
-        track: internal
+      options: { track: internal }
 ```
 
 And make sure your `gradle.properties` contains the version keys:
@@ -128,15 +139,15 @@ If `java` or `./gradlew` is missing, fix that before proceeding — neither the 
 shipit build --platform ios
 
 # Android — regular Gradle path against the android module
-shipit build --platform android
+shipit build --shipfile Shipfile.android.yml
 ```
 
 The iOS build path links the simulator framework target first, then invokes `xcodebuild` against the wrapper `iosApp.xcworkspace`. Archives link the device target (`IosArm64`) before `xcodebuild archive`. The Android path is identical to a module-qualified native Android Gradle build.
 
-You can also run direct binary commands without editing the Shipfile:
+You can also override Shipfile values on the command line:
 
 ```bash
-shipit build --platform android --module androidApp --build-variant release
+shipit build --shipfile Shipfile.android.yml --module androidApp --build-variant release
 shipit test --platform ios --module shared
 shipit archive --platform ios --module shared
 ```
@@ -144,7 +155,7 @@ shipit archive --platform ios --module shared
 ## 5. Bump the shared version
 
 ```bash
-shipit version bump --component build
+shipit version --bump build
 ```
 
 With `versioning.source: kmp`, this writes to `gradle.properties` instead of `Info.plist` / `agvtool` / `.xcodeproj`. Both targets pick up the new value on the next build.
@@ -152,8 +163,11 @@ With `versioning.source: kmp`, this writes to `gradle.properties` instead of `In
 ## 6. Run a full release workflow
 
 ```bash
-shipit run beta-ios       # test → archive (.ipa) → TestFlight
-shipit run beta-android   # test → archive (.aab) → Play Store
+# test → archive → export (.ipa) → TestFlight
+shipit run beta
+
+# test → archive (.aab) → Play Store
+shipit run beta --shipfile Shipfile.android.yml
 ```
 
 ## Common pitfalls

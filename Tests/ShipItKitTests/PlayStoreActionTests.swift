@@ -330,6 +330,78 @@ struct PlayStoreActionTests {
         }
     }
 
+    /// Uploads over a track with a completed, a draft, a staged and a halted release.
+    private func replaceOnBusyTrack(
+        rolloutFraction: Double?, commitStatus: Int = 200, uploadStatus: Int = 200
+    ) async throws -> (error: ShipItError?, sent: [[String: Any]]?, routes: [String]) {
+        let scratch = try TemporaryDirectory(prefix: "PlayStoreTests")
+        defer { try? scratch.remove() }
+        let aab = scratch.url.appendingPathComponent("app.aab")
+        try Data("fake-aab".utf8).write(to: aab)
+        let body = Mutex<Data?>(nil)
+        let stub = try StubbedURLSession { request in
+            let path = request.url?.path ?? ""
+            if path.hasSuffix(":commit") { return .json(["id": "edit-123"], statusCode: commitStatus) }
+            if path.hasSuffix("/edits") { return .json(["id": "edit-123"]) }
+            if path.contains("/bundles") { return .json(["versionCode": 99], statusCode: uploadStatus) }
+            if request.httpMethod == "DELETE" { return .empty() }
+            if request.httpMethod == "PUT" {
+                body.withLock { $0 = try? request.bodyData() }
+                return .json(["track": "wear:production"])
+            }
+            return .json([
+                "track": "wear:production",
+                "releases": [
+                    ["versionCodes": ["90"], "status": "completed"],
+                    ["versionCodes": ["91"], "status": "draft"],
+                    ["versionCodes": ["92"], "status": "inProgress", "userFraction": 0.2],
+                    ["versionCodes": ["93"], "status": "halted", "userFraction": 0.2],
+                ],
+            ])
+        }
+        defer { stub.invalidate() }
+        var failure: ShipItError?
+        do {
+            let result = try await PlayStoreAction().run(
+                with: .init(
+                    aabPath: aab.path, track: "wear:production", releaseNotes: ["en-US": "Fixes"], rolloutFraction: rolloutFraction,
+                    replaceUnfinishedRelease: true),
+                context: makeAndroidContext(workingDirectory: scratch.url.path, googlePlay: makeGooglePlayClient(session: stub.session)))
+            #expect(result.versionCode == 99)
+        } catch let error as ShipItError { failure = error }
+        let sent = try body.withLock { $0 }.map { try JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+        return (
+            failure, sent??["releases"] as? [[String: Any]],
+            stub.requests.map { "\($0.httpMethod ?? "") \($0.url?.lastPathComponent ?? "")" }
+        )
+    }
+
+    @Test("Replacing unfinished releases leaves none of them, staged or not", arguments: [0.1, nil])
+    func replacesEveryUnfinishedRelease(rolloutFraction: Double?) async throws {
+        let run = try await replaceOnBusyTrack(rolloutFraction: rolloutFraction)
+        #expect(run.error == nil)
+        let sent = try #require(run.sent)
+        #expect(sent.compactMap { $0["status"] as? String } == (rolloutFraction == nil ? ["completed"] : ["completed", "inProgress"]))
+        #expect(sent.first?["versionCodes"] as? [String] == [rolloutFraction == nil ? "99" : "90"])
+        #expect(sent.last?["versionCodes"] as? [String] == ["99"])
+        #expect(sent.last?["userFraction"] as? Double == rolloutFraction)
+        let notes = sent.last?["releaseNotes"] as? [[String: String]]
+        #expect(notes?.first?["text"] == "Fixes")
+    }
+
+    @Test("A staged replacement that fails leaves no edit behind, and one with no clear answer names the version code")
+    func failedReplacement() async throws {
+        let refused = try await replaceOnBusyTrack(rolloutFraction: 0.1, uploadStatus: 403)
+        #expect(refused.error != nil)
+        #expect(refused.routes.last == "DELETE edit-123")
+        #expect(!refused.routes.contains { $0.hasSuffix(":commit") })
+
+        let unknown = try await replaceOnBusyTrack(rolloutFraction: 0.1, commitStatus: 503)
+        #expect(unknown.error?.errorDescription?.contains("version code 99") == true)
+        #expect(unknown.error?.errorDescription?.contains("commit outcome unknown (edit edit-123)") == true)
+        #expect(!unknown.routes.contains { $0.hasPrefix("DELETE") })
+    }
+
     // MARK: - Plan
 
     @Test(

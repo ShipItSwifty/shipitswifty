@@ -9,8 +9,8 @@ import SwiftyShell
 ///
 /// ShipIt's policy on top of the store: refuse a simulator an uncooperative `xcodebuild test`
 /// already uses, hold the claim for a day, and never take over another tool's claim, even an
-/// expired one, because its companion may still be running. A claim left by a ShipIt run whose
-/// process is gone is replaced.
+/// expired one, because its companion may still be running. A claim left by a ShipIt run is replaced
+/// once it expired, or at once when that run's process is gone from this host.
 struct SimulatorLease: Sendable {
     let id: String
     let file: URL
@@ -31,7 +31,7 @@ struct SimulatorLease: Sendable {
         let pid = ProcessInfo.processInfo.processIdentifier
         do {
             let claim = try store.acquire(
-                platform: .ios, deviceID: device, owner: "\(DeviceClaimStore.shipItOwner) pid \(pid)", holderPID: pid)
+                platform: .ios, deviceID: device, owner: ClaimOwner(pid: pid).label, holderPID: pid)
             return Self(id: claim.id, file: store.fileURL(deviceID: device), claim: claim, store: store)
         } catch MobileKitError.deviceClaimed(_, let holder) {
             throw ShipItError.invalidConfiguration(
