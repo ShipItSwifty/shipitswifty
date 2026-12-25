@@ -1,14 +1,14 @@
 #if os(macOS)
 import AppStoreConnectKit
-import AppStoreConnectUploadKit
 import Foundation
 import Logging
 
 /// Uploads an IPA and metadata to App Store Connect.
 ///
 /// Uses the App Store Connect API to create a new app version,
-/// upload the IPA binary, and optionally submit for review. Submitting waits until Apple has
-/// processed the build, then submits exactly that build.
+/// upload the IPA binary, and optionally submit for review. Submitting first checks that the IPA is the version
+/// App Store Connect would submit, and uploads nothing if not. It then waits until Apple has
+/// processed the build, and submits exactly that build.
 ///
 /// ## Usage
 /// ```swift
@@ -25,14 +25,16 @@ public struct UploadAction: Action {
     private let logger = Logger.forType(subsystem: "ShipItSwifty", UploadAction.self)
 
     private let processingWait: BuildProcessingWait
+    private let listingWait: BuildListingWait
 
     /// Creates an `UploadAction` that waits up to 30 minutes for Apple's build processing before submitting.
     public init() {
         self.init(processingWait: .standard)
     }
 
-    init(processingWait: BuildProcessingWait) {
+    init(processingWait: BuildProcessingWait, listingWait: BuildListingWait = .standard) {
         self.processingWait = processingWait
+        self.listingWait = listingWait
     }
 
     /// Configuration for the upload action.
@@ -65,6 +67,9 @@ public struct UploadAction: Action {
         /// The App Store Connect build ID, if available.
         public let buildID: String?
 
+        /// The version of the uploaded build, as the IPA says it.
+        public let version: String?
+
         /// The App Store Connect review submission ID, if one was created.
         public let reviewSubmissionID: String?
 
@@ -72,8 +77,9 @@ public struct UploadAction: Action {
         public let message: String
 
         /// Creates a `Result`.
-        public init(buildID: String? = nil, reviewSubmissionID: String? = nil, message: String) {
+        public init(buildID: String? = nil, version: String? = nil, reviewSubmissionID: String? = nil, message: String) {
             self.buildID = buildID
+            self.version = version
             self.reviewSubmissionID = reviewSubmissionID
             self.message = message
         }
@@ -98,27 +104,27 @@ public struct UploadAction: Action {
             )
         }
 
-        logger.info("Uploading IPA: \(ipaPath)")
-        let uploadResult = try await mappingASCErrors {
-            try await IPAUploadService(client: context.appStoreConnect).uploadIPA(
-                at: URL(fileURLWithPath: ipaPath),
-                bundleID: bundleID,
-                credentials: credentials,
-                shell: context.shell
-            )
-        }
+        let upload = IPAUpload(
+            url: URL(fileURLWithPath: ipaPath), bundleID: bundleID, credentials: credentials, listingWait: listingWait, context: context,
+            logger: logger)
+        let version = try await upload.readVersion()
+        let shouldSubmit = options.submitForReview ?? context.config.submitForReview
+        // A build number can be uploaded only once, so a build that could not be submitted must not be uploaded.
+        if shouldSubmit { try await checkSubmittable(version: version, ipaPath: ipaPath, bundleID: bundleID, context: context) }
+
+        let uploadResult = try await upload()
 
         var reviewSubmissionID: String?
-        let shouldSubmit = options.submitForReview ?? context.config.submitForReview
-        if shouldSubmit {
+        if shouldSubmit, let version {
             reviewSubmissionID = try await submit(
-                buildID: uploadResult.buildID, asset: ipaPath, bundleID: bundleID,
+                buildID: uploadResult.buildID, version: version, asset: ipaPath, bundleID: bundleID,
                 phasedRelease: options.phasedRelease ?? context.config.phasedRelease, context: context)
         }
 
         logger.info("Upload complete for build \(uploadResult.buildID ?? "unknown")")
         return Result(
             buildID: uploadResult.buildID,
+            version: version,
             reviewSubmissionID: reviewSubmissionID,
             message: reviewSubmissionID == nil
                 ? "Successfully uploaded IPA to App Store Connect"
@@ -126,12 +132,24 @@ public struct UploadAction: Action {
         )
     }
 
+    private func checkSubmittable(version: String?, ipaPath: String, bundleID: String, context: ActionContext) async throws {
+        guard let version else {
+            throw ShipItError.invalidConfiguration(
+                reason: "Could not read the version of \(ipaPath), which has to match the App Store version it is submitted with. Nothing was uploaded.")
+        }
+        do {
+            _ = try await SubmissionTarget.find(forBuildOf: version, bundleID: bundleID, client: context.appStoreConnect)
+        } catch ShipItError.invalidConfiguration(let reason) {
+            throw ShipItError.invalidConfiguration(reason: "\(reason) Nothing was uploaded.")
+        }
+    }
+
     /// Submits the uploaded build for App Review once Apple has processed it.
     ///
     /// The build number is used up by now, so a failure is an upload failure that says not to upload the build again,
     /// whatever its cause. Cancellation passes through.
     private func submit(
-        buildID: String?, asset: String, bundleID: String, phasedRelease: Bool, context: ActionContext
+        buildID: String?, version: String, asset: String, bundleID: String, phasedRelease: Bool, context: ActionContext
     ) async throws -> String {
         func notSubmitted(_ reason: String) -> ShipItError {
             logger.error("Build \(buildID ?? "unknown") was uploaded, but not submitted for review: \(reason)")
@@ -148,15 +166,9 @@ public struct UploadAction: Action {
                 throw notSubmitted("Apple had not finished processing it after \(processingWait.limit).")
             }
             logger.info("Submitting build \(buildID) for App Review")
-            return try await mappingASCErrors {
-                try await AppStoreReleaseService(client: context.appStoreConnect).submitForReview(
-                    bundleID: bundleID,
-                    automaticRelease: context.config.automaticRelease,
-                    phasedRelease: phasedRelease,
-                    build: .attach(buildID: buildID),
-                    resolveVersionString: { try await VersionBumper(context: context).readVersion() }
-                ).reviewSubmissionID
-            }
+            return try await SubmissionTarget.find(forBuildOf: version, bundleID: bundleID, client: context.appStoreConnect).submit(
+                buildID: buildID, version: version, bundleID: bundleID, automaticRelease: context.config.automaticRelease,
+                phasedRelease: phasedRelease, client: context.appStoreConnect)
         } catch ShipItError.uploadFailed(let asset, let reason) {
             // Already says what became of the build, such as that Apple rejected it.
             throw ShipItError.uploadFailed(asset: asset, reason: reason)

@@ -405,23 +405,45 @@ struct ActionValidationRulesIOSTests {
 
     private let reviewConfig = ResolvedConfig(bundleID: "com.example.app", platform: .ios)
 
-    @Test("A metadata submission after an upload warns that it submits another build", arguments: ["upload", "testflight"])
-    func metadataSubmitAfterUploadWarns(uploader: String) {
-        func issue(_ options: [String: JSONValue], after first: String) -> ValidationIssue? {
-            firstIssue(
+    @Test("A metadata submission after uploads needs exactly one build that is not submitted yet")
+    func metadataSubmitAfterUploads() {
+        func issue(
+            after steps: [WorkflowStepConfig], submits: Bool = true, config: ResolvedConfig? = nil
+        ) -> ValidationIssue? {
+            let options: [String: JSONValue] = ["push": .bool(true), "submit_for_review": .bool(submits)]
+            return firstIssue(
                 MetadataAction.validationRules,
                 makeContext(
-                    options: options, config: reviewConfig, stepIndex: 1,
-                    allSteps: [.init(action: first), .init(action: "metadata", options: .object(options))]))
+                    options: options, config: config ?? reviewConfig, stepIndex: steps.count,
+                    allSteps: steps + [.init(action: "metadata", options: .object(options))]))
         }
-        let submit: [String: JSONValue] = ["push": .bool(true), "submit_for_review": .bool(true)]
-        let warning = issue(submit, after: uploader)
-        #expect(warning?.severity == .warning)
-        #expect(warning?.path == ".options.submit_for_review")
-        #expect(warning?.message.contains("already attached") == true)
+        let skipping = JSONValue.object(["skip_waiting_for_build_processing": .bool(true)])
+        #expect(issue(after: [.init(action: "upload")]) == nil)
+        #expect(issue(after: [.init(action: "testflight")]) == nil)
+        #expect(issue(after: [.init(action: "archive")]) == nil)
+        #expect(issue(after: [.init(action: "upload"), .init(action: "testflight")], submits: false) == nil)
 
-        #expect(issue(submit, after: "archive") == nil)
-        #expect(issue(["push": .bool(true)], after: uploader) == nil)
+        let two = issue(after: [.init(action: "upload"), .init(action: "testflight")])
+        #expect(two?.severity == .error)
+        #expect(two?.path == ".options.submit_for_review")
+        #expect(issue(after: [.init(action: "testflight", options: skipping)])?.severity == .error)
+        let inherits = ResolvedConfig(bundleID: "com.example.app", submitForReview: true, platform: .ios)
+        #expect(issue(after: [.init(action: "upload")], config: inherits)?.message.contains("already") == true)
+    }
+
+    @Test("TestFlight settings App Store Connect would refuse are errors before a run")
+    func testFlightSettings() {
+        func issue(_ options: [String: JSONValue], _ config: ResolvedConfig? = nil) -> ValidationIssue? {
+            firstIssue(
+                TestFlightAction.validationRules,
+                makeContext(options: options.merging(["ipa": .string("a.ipa")]) { $1 }, config: config ?? reviewConfig))
+        }
+        #expect(issue(["changelog": .string(" ")])?.path == ".options.changelog")
+        #expect(issue(["changelog": .string("${NOTES}")]) == nil)
+        #expect(issue(["distribute_external": .bool(true)])?.message.contains("external group") == true)
+        #expect(issue(["distribute_external": .bool(true), "groups": .array([.string("Public")])]) == nil)
+        let external = ResolvedConfig(bundleID: "com.example.app", distributeExternal: true, platform: .ios)
+        #expect(issue([:], external) != nil)
     }
 
     @Test("An upload after a submission is not told to move the metadata step behind it")

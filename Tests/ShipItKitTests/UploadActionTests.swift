@@ -26,6 +26,7 @@ struct UploadActionTests {
                 return ShellOutput(stdout: "", stderr: "", exitCode: 0)
             }
             // Typed plutil pipeline stage returns the build version.
+            if command.arguments.contains("CFBundleIdentifier") { return ShellOutput(stdout: "com.example.app\n", exitCode: 0) }
             if command.executableName == "plutil" {
                 return ShellOutput(stdout: "1\n", stderr: "", exitCode: 0)
             }
@@ -78,6 +79,7 @@ struct UploadActionTests {
         nonisolated(unsafe) var uploads = 0
         let executor = MockExecutor { command, _ in
             if command.arguments.first == "altool" { uploads += 1 }
+            if command.arguments.contains("CFBundleIdentifier") { return ShellOutput(stdout: "com.example.app\n", exitCode: 0) }
             return ShellOutput(stdout: command.executableName == "plutil" ? "2\n" : "", stderr: "", exitCode: 0)
         }
         let stub = try StubbedURLSession { request in
@@ -95,7 +97,7 @@ struct UploadActionTests {
                 return .json(["data": [version]])
             case ("PATCH", "/v1/appStoreVersions/version-1/relationships/build"):
                 return .empty(statusCode: 204)
-            case ("PATCH", "/v1/appStoreVersions/version-1"):
+            case ("GET", "/v1/appStoreVersions/version-1"), ("PATCH", "/v1/appStoreVersions/version-1"):
                 return .json(["data": version])
             case ("GET", "/v1/appStoreVersions/version-1/appStoreVersionPhasedRelease"):
                 return .error(statusCode: 404, body: "none")
@@ -173,14 +175,42 @@ struct UploadActionTests {
     }
 
     @Test(
-        "A submission that fails after the upload is never reported as safe to retry",
-        arguments: [("WAITING_FOR_REVIEW", 200), ("PREPARE_FOR_SUBMISSION", 409)])
-    func failedSubmission(versionState: String, submitStatus: Int) async throws {
-        let run = try await submit(versionState: versionState, submitStatus: submitStatus)
+        "A submission that fails after the upload is never reported as safe to retry")
+    func failedSubmission() async throws {
+        let run = try await submit(submitStatus: 409)
 
         let error = try #require(run.error)
         #expect(error.retryPolicy == "verify_remote_state_first")
         #expect(error.localizedDescription.contains("do not upload it again"))
+    }
+
+    @Test("A build that App Store Connect lists only after ten checks is still found")
+    func slowListing() async throws {
+        let scratch = try TemporaryDirectory()
+        defer { try? scratch.remove() }
+        let ipaURL = scratch.url.appendingPathComponent("Example.ipa")
+        try Data("ipa-data".utf8).write(to: ipaURL)
+        let executor = MockExecutor { command, _ in
+            if command.arguments.contains("CFBundleIdentifier") { return ShellOutput(stdout: "com.example.app\n", exitCode: 0) }
+            return ShellOutput(stdout: command.executableName == "plutil" ? "1\n" : "", exitCode: 0)
+        }
+        nonisolated(unsafe) var checks = 0
+        let stub = try StubbedURLSession { request in
+            if request.url?.path == "/v1/apps" {
+                return .json(["data": [["id": "app-1", "attributes": ["bundleId": "com.example.app"]]]])
+            }
+            checks += 1
+            return checks < 40 ? .json(["data": []]) : .uploadedBuild(id: "build-1", version: "1", buildNumber: "1")
+        }
+        defer { stub.invalidate() }
+
+        let standard = BuildListingWait.standard
+        #expect(standard.attempts * Int(standard.delaySeconds) == 1800)
+        let result = try await UploadAction(
+            processingWait: .standard, listingWait: .init(attempts: standard.attempts, delaySeconds: 0)
+        ).run(
+            with: .init(ipaPath: ipaURL.path), context: makeContext(executor: executor, session: stub.session, bundleID: "com.example.app"))
+        #expect(result.buildID == "build-1")
     }
 
     @Test("UploadAction discovers Flutter IPA output when export directory is absent")
@@ -197,6 +227,7 @@ struct UploadActionTests {
             if command.arguments.first == "altool" {
                 return ShellOutput(stdout: "", stderr: "", exitCode: 0)
             }
+            if command.arguments.contains("CFBundleIdentifier") { return ShellOutput(stdout: "com.example.app\n", exitCode: 0) }
             if command.executableName == "plutil" {
                 return ShellOutput(stdout: "3\n", stderr: "", exitCode: 0)
             }

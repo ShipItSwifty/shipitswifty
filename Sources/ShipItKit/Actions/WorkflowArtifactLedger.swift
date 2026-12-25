@@ -73,6 +73,22 @@ public struct WorkflowArtifactLedger: Sendable, Equatable {
     /// Tags that `git` steps created, which a later `git` push step sends.
     private(set) var tags: [String] = []
 
+    /// A build that an `upload` or `testflight` step sent to App Store Connect.
+    struct UploadedBuild: Sendable, Equatable {
+        /// `nil` when the step did not wait until App Store Connect listed the build.
+        let id: String?
+        let version: String?
+        let producer: AndroidArtifactProducer
+    }
+
+    /// Actions that send a build to App Store Connect.
+    static let uploaderActions: Set<String> = ["upload", "testflight"]
+
+    private var uploadedBuilds: [UploadedBuild] = []
+
+    /// The upload step that failed or was skipped, if any.
+    private var incompleteUpload: MissingOutput?
+
     /// Whether a `git` step was skipped or failed.
     private(set) var hasIncompleteGitStep = false
 
@@ -126,6 +142,9 @@ public struct WorkflowArtifactLedger: Sendable, Equatable {
         if Self.isProducer(action: action, customActions: customActions, producers: ["archive", "export"]) {
             incompleteIPA = true
         }
+        if Self.isProducer(action: action, customActions: customActions, producers: Self.uploaderActions) {
+            incompleteUpload = .init(producer: .init(action: action, step: step), reason: reason)
+        }
         if Self.isProducer(action: action, customActions: customActions, producers: [GitAction.name]) {
             hasIncompleteGitStep = true
         }
@@ -163,6 +182,12 @@ public struct WorkflowArtifactLedger: Sendable, Equatable {
         }
         if status == "success", action == GitAction.name, let tag = object["tagName"]?.stringValue {
             tags.append(tag)
+        }
+        if status == "success", Self.uploaderActions.contains(action) {
+            uploadedBuilds.append(
+                .init(
+                    id: object["buildID"]?.stringValue, version: object["version"]?.stringValue,
+                    producer: .init(action: action, step: step)))
         }
         if action == "export" || action == "archive" {
             if status == "success", let path = object["ipaPath"]?.stringValue, path.hasSuffix(".ipa") {
@@ -210,6 +235,33 @@ public struct WorkflowArtifactLedger: Sendable, Equatable {
     }
 
     // MARK: - Selection
+
+    /// The build this run sent to App Store Connect, for a later step that submits one.
+    ///
+    /// - Returns: `nil` when the run has no `upload` or `testflight` step so far.
+    /// - Throws: ``ShipItError/invalidConfiguration(reason:)`` when it is not clear which build is meant: a step failed or
+    ///   was skipped, several builds were uploaded, or the step did not learn the build's ID or version.
+    func uploadedBuild() throws -> (id: String, version: String)? {
+        func unclear(_ reason: String) -> ShipItError {
+            .invalidConfiguration(
+                reason:
+                    "metadata submit_for_review: \(reason) Nothing was changed. Set submit_for_review on the upload step whose build App Review should get, or submit it in App Store Connect."
+            )
+        }
+        if let incompleteUpload {
+            throw unclear(
+                "\(incompleteUpload.producer.label) \(Self.describe(incompleteUpload.reason)), so this run has no new build to submit, and the one attached in App Store Connect may be an older one."
+            )
+        }
+        guard let build = uploadedBuilds.last else { return nil }
+        guard uploadedBuilds.count == 1 else {
+            throw unclear("this run uploaded \(uploadedBuilds.count) builds (\(uploadedBuilds.map(\.producer.label).joined(separator: ", "))).")
+        }
+        guard let id = build.id, let version = build.version else {
+            throw unclear("\(build.producer.label) uploaded a build without waiting for its ID.")
+        }
+        return (id, version)
+    }
 
     /// The artifact an upload or validation without an explicit path should use.
     ///

@@ -28,6 +28,7 @@ struct TestFlightActionTests {
                 return ShellOutput(stdout: "", stderr: "", exitCode: 0)
             }
             // Typed plutil pipeline stage returns build version "1".
+            if command.arguments.contains("CFBundleIdentifier") { return ShellOutput(stdout: "com.example.app\n", exitCode: 0) }
             if command.executableName == "plutil" {
                 return ShellOutput(stdout: "1\n", stderr: "", exitCode: 0)
             }
@@ -200,6 +201,7 @@ struct TestFlightActionTests {
             if command.arguments.first == "altool" {
                 return ShellOutput(stdout: "", stderr: "", exitCode: 0)
             }
+            if command.arguments.contains("CFBundleIdentifier") { return ShellOutput(stdout: "com.example.app\n", exitCode: 0) }
             if command.executableName == "plutil" {
                 return ShellOutput(stdout: "1\n", stderr: "", exitCode: 0)
             }
@@ -277,6 +279,7 @@ struct TestFlightActionTests {
         nonisolated(unsafe) var attached: [String] = []
         let executor = MockExecutor { command, _ in
             if command.arguments.first == "altool" { uploaded = true }
+            if command.arguments.contains("CFBundleIdentifier") { return ShellOutput(stdout: "com.example.app\n", exitCode: 0) }
             return ShellOutput(stdout: command.executableName == "plutil" ? "1\n" : "", stderr: "", exitCode: 0)
         }
         let stub = try StubbedURLSession { request in

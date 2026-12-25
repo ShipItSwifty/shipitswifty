@@ -17,7 +17,13 @@ struct BuildProcessingWait: Sendable {
     /// - Returns: `true` when the build is processed, `false` when Apple had not finished in time.
     /// - Throws: ``ShipItError/uploadFailed(asset:reason:)`` when Apple rejected the build.
     func callAsFunction(buildID: String, client: AppStoreConnectClient, logger: Logger) async throws -> Bool {
-        logger.info("Waiting for build processing (build: \(buildID))...")
+        logger.info("Waiting up to \(limit) for Apple to process build \(buildID)")
+        return try await withProgressLog("waiting for Apple to process build \(buildID)", logger: logger) {
+            try await check(buildID: buildID, client: client, logger: logger)
+        }
+    }
+
+    private func check(buildID: String, client: AppStoreConnectClient, logger: Logger) async throws -> Bool {
         for attempt in 1...attempts {
             logger.debug("Checking build processing status (attempt \(attempt)/\(attempts))")
 
