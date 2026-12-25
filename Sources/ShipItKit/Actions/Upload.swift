@@ -85,16 +85,60 @@ public struct UploadAction: Action {
         }
     }
 
-    public func run(with options: Options, context: ActionContext) async throws -> Result {
+    /// What a run would do, as far as it can be known without App Store Connect.
+    public struct Plan: Codable, Sendable {
+        /// The IPA to upload. `nil` when none is set and none was exported yet.
+        public let ipa: String?
+        /// Whether that IPA exists.
+        public let ipaExists: Bool
+        /// The IPA's version, when it exists and says so.
+        public let version: String?
+        /// Whether the build is submitted for App Review.
+        public let submitForReview: Bool
+        /// Whether the version is released after approval without anyone's action. `false` without a submission.
+        public let automaticRelease: Bool
+        /// Whether the release is phased. `false` without a submission.
+        public let phasedRelease: Bool
+    }
+
+    /// Runs the pre-upload checks that need no store: the settings, and an existing IPA's bundle ID.
+    ///
+    /// Whether the IPA's version can be submitted is known only to App Store Connect.
+    ///
+    /// - Throws: ``ShipItError/invalidConfiguration(reason:)`` for what a run would refuse.
+    public static func plan(options: Options, context: ActionContext) async throws -> Plan {
+        let bundleID = try requiredBundleID(context)
+        let ipa = try options.ipaPath ?? CrossPlatformArtifactPaths.locateExportedIPA(context: context)
+        let exists = ipa.map { FileManager.default.fileExists(atPath: $0) } ?? false
+        var version: String?
+        if let ipa, exists {
+            version = try await IPAInfo(
+                url: URL(fileURLWithPath: ipa), context: context, logger: Logger.forType(subsystem: "ShipItSwifty", UploadAction.self)
+            ).version(ofApp: bundleID)
+        }
+        let submits = options.submitForReview ?? context.config.submitForReview
+        return Plan(
+            ipa: ipa, ipaExists: exists, version: version, submitForReview: submits,
+            automaticRelease: submits && context.config.automaticRelease,
+            phasedRelease: submits && (options.phasedRelease ?? context.config.phasedRelease))
+    }
+
+    /// The app's bundle ID, after a check that this is an iOS run.
+    private static func requiredBundleID(_ context: ActionContext) throws -> String {
         guard context.platform == .ios else {
             throw ShipItError.invalidConfiguration(reason: "UploadAction requires iOS platform")
-        }
-        guard let ipaPath = try options.ipaPath ?? CrossPlatformArtifactPaths.locateExportedIPA(context: context) else {
-            throw ShipItError.invalidConfiguration(reason: "Upload requires an IPA path. Pass --ipa /path/to/App.ipa.")
         }
         guard let bundleID = context.config.bundleID else {
             throw ShipItError.invalidConfiguration(
                 reason: "Upload requires app.bundle_id. Set app.bundle_id in Shipfile.yml or export SHIPIT_APP__BUNDLE_ID.")
+        }
+        return bundleID
+    }
+
+    public func run(with options: Options, context: ActionContext) async throws -> Result {
+        let bundleID = try Self.requiredBundleID(context)
+        guard let ipaPath = try options.ipaPath ?? CrossPlatformArtifactPaths.locateExportedIPA(context: context) else {
+            throw ShipItError.invalidConfiguration(reason: "Upload requires an IPA path. Pass --ipa /path/to/App.ipa.")
         }
 
         guard let credentials = context.ascCredentials else {

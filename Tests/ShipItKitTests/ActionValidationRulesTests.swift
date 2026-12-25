@@ -194,6 +194,29 @@ struct ActionValidationRulesPlayStoreTests {
         #expect(issues(["track": .string("{{param.track}}")]).isEmpty)
     }
 
+    @Test("an unset variable in the release notes or name is a warning")
+    func unsetVariables() {
+        let notes = issues(["track": .string("beta"), "release_notes": .object(["en-US": .string("${NOTES}"), "fr-FR": .string("Bon")])])
+        #expect(notes.map(\.severity) == [.warning])
+        #expect(notes.first?.path == ".options.release_notes")
+        #expect(notes.first?.message.contains("NOTES") == true)
+        let name = issues(["track": .string("beta"), "release_name": .string("${NAME}")])
+        #expect(name.map(\.path) == [".options.release_name"])
+        #expect(issues(["track": .string("beta"), "release_name": .string("{{version}}")]).isEmpty)
+    }
+
+    @Test("an unset variable in the Firebase release notes is a warning")
+    func unsetFirebaseVariables() {
+        let options: [String: JSONValue] = [
+            "app_id": .string("${APP_ID}"), "artifact_path": .string("App.ipa"), "groups": .array([.string("qa")]),
+            "release_notes": .string("Fixes: ${NOTES}"),
+        ]
+        let context = makeContext(options: options, config: ResolvedConfig(platform: .ios))
+        let found = FirebaseAppDistributionAction.validationRules.compactMap { $0.evaluate(context: context) }
+        #expect(found.map(\.severity) == [.warning])
+        #expect(found.first?.path == ".options.release_notes")
+    }
+
     @Test("rollout_fraction outside the open interval is an error for ints and doubles")
     func rolloutOutOfRange() {
         for value: JSONValue in [.int(0), .int(1), .double(0), .double(1), .double(1.5), .double(-0.1)] {

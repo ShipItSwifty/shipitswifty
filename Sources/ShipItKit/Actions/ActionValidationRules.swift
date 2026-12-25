@@ -461,6 +461,12 @@ extension FirebaseAppDistributionAction {
                     message:
                         "firebase-app-distribution can only distribute .ipa, .apk, or .aab artifacts — '\(path)' is not one.")
             },
+            // CI may set the variable, so this is an error only when the step runs.
+            ActionValidationRule { ctx in
+                FirebaseAppDistributionAction.unsetVariables(in: ctx.options["release_notes"]?.stringValue).map {
+                    ValidationIssue(severity: .warning, path: ".options.release_notes", message: $0)
+                }
+            },
             // Credentials must come from CI, never from the committed Shipfile.
             ActionValidationRule { ctx in
                 guard let path = ctx.options["service_account_path"]?.stringValue,
@@ -543,6 +549,18 @@ extension PlayStoreAction {
                     severity: .error,
                     path: ".options",
                     message: "play-store `aab_path` and `apk_path` are mutually exclusive. Set only one.")
+            },
+            // CI may set the variables, so these are errors only when the step runs.
+            ActionValidationRule { ctx in
+                let notes = (ctx.options["release_notes"]?.objectValue ?? [:]).compactMapValues(\.stringValue)
+                return PlayStoreAction.unsetVariables(inNotes: notes).map {
+                    ValidationIssue(severity: .warning, path: ".options.release_notes", message: $0)
+                }
+            },
+            ActionValidationRule { ctx in
+                PlayStoreAction.unsetVariables(inName: ctx.options["release_name"]?.stringValue).map {
+                    ValidationIssue(severity: .warning, path: ".options.release_name", message: $0)
+                }
             },
         ]
     }

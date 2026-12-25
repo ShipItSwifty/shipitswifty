@@ -486,7 +486,7 @@ workflows:
 | `artifact_path` | string | — | Required signed `.ipa`, `.apk`, or `.aab` path. Its platform must match `app_id`. |
 | `groups` | string array | `[]` | Firebase tester-group aliases. At least one group or tester is required. |
 | `testers` | string array | `[]` | Individual tester email addresses. |
-| `release_notes` | string | — | Release notes shown to testers. |
+| `release_notes` | string | — | Release notes shown to testers. A `${VAR}` that is not set stops the step before the upload. |
 | `service_account_path` | string | — | Path to a Google service-account JSON key. Inline key JSON in Shipfile is rejected. |
 | `workload_identity_provider` | string | — | Full Workload Identity provider resource name for keyless GitHub Actions authentication. Must be paired with `service_account_email`. |
 | `service_account_email` | string | — | Service account to impersonate through Workload Identity Federation. Must be paired with `workload_identity_provider`. |

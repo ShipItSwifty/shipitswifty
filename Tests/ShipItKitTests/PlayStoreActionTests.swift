@@ -426,6 +426,27 @@ struct PlayStoreActionTests {
         #expect(runError?.errorDescription?.contains("credentials") == false)
     }
 
+    @Test("Unset variables in the release notes or name stop the upload")
+    func unsetVariables() async throws {
+        let scratch = try TemporaryDirectory(prefix: "PlayStoreTests")
+        defer { try? scratch.remove() }
+        let context = makeAndroidContext(workingDirectory: scratch.url.path, googlePlay: nil)
+
+        for (options, field) in [
+            (PlayStoreAction.Options(track: "internal", releaseNotes: ["en-US": "Fixes", "de-DE": "Neu: ${NOTES}"]), "de-DE"),
+            (PlayStoreAction.Options(track: "internal", releaseName: "Build ${NOTES}"), "release name"),
+        ] {
+            let planError = #expect(throws: ShipItError.self) {
+                _ = try PlayStoreAction.plan(options: options, context: context)
+            }
+            #expect(planError?.errorDescription?.contains(field) == true)
+            let runError = await #expect(throws: ShipItError.self) {
+                _ = try await PlayStoreAction().run(with: options, context: context)
+            }
+            #expect(runError?.errorDescription?.contains("NOTES") == true)
+        }
+    }
+
     @Test("plan maps a staged fraction to an in-progress release")
     func planStagedRollout() throws {
         let scratch = try TemporaryDirectory(prefix: "PlayStoreTests")

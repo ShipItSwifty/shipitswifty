@@ -245,7 +245,7 @@ public struct PlayStoreAction: Action {
     /// - Returns: The resolved plan.
     /// - Throws: ``ShipItError/invalidConfiguration(reason:)`` for a non-Android platform, a missing
     ///   package name or track, an out-of-range rollout, both artifact options, a blank note language,
-    ///   several candidate artifacts in this workflow run, or a producer step that ended without one.
+    ///   release notes or a release name with an unset `${VAR}`, several candidate artifacts in this workflow run, or a producer step that ended without one.
     public static func plan(options: Options, context: ActionContext) throws -> Plan {
         guard context.platform == .android else {
             throw ShipItError.invalidConfiguration(
@@ -292,6 +292,10 @@ public struct PlayStoreAction: Action {
             )
         }
 
+        if let reason = unsetVariables(inNotes: options.releaseNotes ?? [:]) ?? unsetVariables(inName: options.releaseName) {
+            throw ShipItError.invalidConfiguration(reason: reason)
+        }
+
         let artifact = try AndroidArtifactResolver.resolve(
             aabPath: options.aabPath,
             apkPath: options.apkPath,
@@ -321,6 +325,21 @@ public struct PlayStoreAction: Action {
             releaseName: options.releaseName,
             replaceUnfinishedRelease: options.replaceUnfinishedRelease ?? false
         )
+    }
+
+    /// Says which `${VAR}` references the release notes still hold, for the first language that has any.
+    static func unsetVariables(inNotes notes: [String: String]) -> String? {
+        for (language, text) in notes.sorted(by: { $0.key < $1.key }) {
+            if let reason = Environment.unsetVariables(in: text, of: "play-store: the \(language) release note", readBy: "Users") {
+                return reason
+            }
+        }
+        return nil
+    }
+
+    /// Says which `${VAR}` references the release name still holds.
+    static func unsetVariables(inName name: String?) -> String? {
+        Environment.unsetVariables(in: name, of: "play-store: the release name", readBy: "People in Play Console")
     }
 
     /// Execute the Play Store upload action.

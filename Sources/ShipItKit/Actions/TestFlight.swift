@@ -280,12 +280,7 @@ public struct TestFlightAction: Action {
 
     /// Says which `${VAR}` references the changelog still holds. Testers would read them as they are.
     static func unsetVariables(in changelog: String?) -> String? {
-        guard let changelog else { return nil }
-        var unset: Set<String> = []
-        _ = Environment(env: [:]).expanding(changelog, undefined: &unset)
-        guard !unset.isEmpty else { return nil }
-        return
-            "The TestFlight changelog refers to environment variables that are not set: \(unset.sorted().joined(separator: ", ")). Testers would read the reference itself. Set them, or remove the changelog."
+        Environment.unsetVariables(in: changelog, of: "The TestFlight changelog", readBy: "Testers")
     }
 
     static let externalWithoutGroups =

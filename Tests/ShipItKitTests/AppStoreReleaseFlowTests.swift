@@ -192,6 +192,25 @@ struct UploadedVersionTests {
         #expect(run.error?.localizedDescription.contains("com.example.other") == true)
         #expect(run.uploads == 0)
     }
+
+    @Test("A plan checks the IPA's bundle ID and sends nothing")
+    func plan() async throws {
+        var plans: [UploadAction.Plan] = []
+        let run = try await Store().run { context, ipa, _ in
+            plans.append(try await UploadAction.plan(options: .init(ipaPath: ipa, submitForReview: true), context: context))
+            plans.append(try await UploadAction.plan(options: .init(ipaPath: "/missing/App.ipa"), context: context))
+        }
+        #expect(run.error == nil)
+        #expect(plans.map(\.ipaExists) == [true, false])
+        #expect(plans.map(\.submitForReview) == [true, false])
+        #expect(plans.first?.version == "2.0")
+        #expect(run.uploads == 0 && run.writes.isEmpty)
+
+        let other = try await Store(ipaBundleID: "com.example.other").run { context, ipa, _ in
+            _ = try await UploadAction.plan(options: .init(ipaPath: ipa), context: context)
+        }
+        #expect(other.error?.localizedDescription.contains("com.example.other") == true)
+    }
 }
 
 @Suite("Submitting with metadata after an upload", .serialized)

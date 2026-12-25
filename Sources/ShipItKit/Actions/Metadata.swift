@@ -252,7 +252,15 @@ public struct MetadataAction: Action {
         }
     }
 
-    /// Rejects a push that would send nothing or cannot read its input, before any remote call.
+    /// Says which `${VAR}` references a metadata file holds. Files are sent as written, so the store page would show them.
+    static func unfilledVariables(in text: String) -> String? {
+        let names = Environment.references(in: text)
+        guard !names.isEmpty else { return nil }
+        return
+            "contains ${\(names.joined(separator: "}, ${"))}. Metadata files are sent as written, so the store page would show it. Write the value into the file."
+    }
+
+    /// Rejects a push that would send nothing, would publish an unfilled `${VAR}`, or cannot read its input, before any remote call.
     ///
     /// Errors name the locale and file, never file contents.
     static func preflightPush(directory: String) throws {
@@ -269,7 +277,10 @@ public struct MetadataAction: Action {
                 case .unreadable:
                     throw ShipItError.invalidConfiguration(
                         reason: "Metadata file cannot be read: \(locale.locale)/\(field.fileName)")
-                case .value:
+                case .value(let text):
+                    if let reason = Self.unfilledVariables(in: text) {
+                        throw ShipItError.invalidConfiguration(reason: "\(locale.locale)/\(field.fileName) \(reason)")
+                    }
                     hasValue = true
                 case .absent, .empty:
                     break
