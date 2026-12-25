@@ -416,6 +416,7 @@ Use `test-results` to parse xcresult, JUnit (Android/KMP), Swift Testing events,
 | `input_format` | string | detect | `xcresult`, `junit`, `swift`, `flutter`, `jest`, `shipit`, `manifest`. Ambiguous input requires an override. |
 | `runner` | string | from the artifact | Tool that produced the results: `xcodebuild`, `gradle`, `swift-test`, `flutter-test` or `jest`. Needed only for JUnit XML, which Gradle and `swift test` both write. |
 | `build_system` | string | from the Shipfile | `native`, `kmp`, `flutter` or `react_native`, for results read outside a Shipfile. A framework is a build system, never a platform. |
+| `repeated_cases` | string | `automatic` | What several JUnit XML entries with one name are. `attempts`: tries of one test, as a retry plugin writes them; the last one decides. `separate`: tests of their own, as in a parameterized test. `automatic` looks for retries in the Gradle project around the file. When that project is not there, it cannot be known: the entries count as separate, and a warning says so if one of them failed. |
 | `coverage_inputs` / `coverage_format` | list / string | — | Preserve coverage separately; format is `swift`, `lcov`, `jacoco`, or `kover`. |
 | `evidence_paths` | list | — | Additional screenshots, videos, logs and native artifacts to copy. |
 | `export_directory` | string | — | Create a new portable export with originals, extracted evidence, manifest and relative index links. |

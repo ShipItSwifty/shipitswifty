@@ -1522,6 +1522,11 @@ public enum BuiltInSchemaCatalog {
                 description:
                     "Project build system for results read outside a Shipfile, since a bare result file does not say.",
                 allowedValues: ["native", "kmp", "flutter", "react_native"]),
+            .string(
+                "repeated_cases",
+                description:
+                    "What several JUnit XML entries with one name are: attempts of a retried test, or separate (parameterized) tests. automatic looks for retries in the Gradle project around the file; without that project the entries count as separate, with a warning when one failed.",
+                defaultValue: .string("automatic"), allowedValues: ["automatic", "attempts", "separate"]),
             .array(
                 "coverage_inputs", description: "Coverage artifacts retained independently",
                 items: .string("path", description: "Coverage path")),

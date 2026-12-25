@@ -233,6 +233,46 @@ struct JUnitFidelityTests {
         #expect(!run.diagnostics.contains { $0.message.contains("declare") })
     }
 
+    // MARK: Repeated names read outside their project
+
+    @Test("Repeated names outside their Gradle project are retries only when the caller says so")
+    func repeatedNamesWithoutProject() async throws {
+        let scratch = try TemporaryDirectory()
+        defer { try? scratch.remove() }
+        let file = scratch.url.appendingPathComponent("TEST-C.xml")
+        try """
+        <testsuite name="C" tests="2" failures="1"><testcase classname="C" name="m"><failure message="boom"/></testcase>
+        <testcase classname="C" name="m"/></testsuite>
+        """.write(to: file, atomically: true, encoding: .utf8)
+        func read(_ entries: RepeatedTestEntries?, input: String = file.path) async throws -> TestResultsAction.Result {
+            try await TestResultsAction().run(
+                with: .init(inputs: [input], repeatedCases: entries), context: .mock(executor: MockExecutor(stdout: "")))
+        }
+
+        let unknown = try await read(nil)
+        #expect(unknown.parsedRun.summary.failed == 1)
+        #expect(unknown.parsedRun.diagnostics.contains { $0.severity == .warning && $0.message.contains("--repeated-cases attempts") })
+
+        let attempts = try await read(.attempts)
+        #expect(attempts.parsedRun.summary == .init(passed: 1, flaky: 1))
+        #expect(attempts.report.flakyTests.map(\.name) == ["m"])
+        #expect(attempts.parsedRun.diagnostics.isEmpty)
+
+        let separate = try await read(.separate)
+        #expect(separate.parsedRun.summary.failed == 1)
+        #expect(separate.parsedRun.diagnostics.isEmpty)
+
+        // With the project there, its build files say that nothing retries.
+        try "".write(to: scratch.url.appendingPathComponent("settings.gradle"), atomically: true, encoding: .utf8)
+        let known = try await read(nil)
+        #expect(known.parsedRun.summary.failed == 1)
+        #expect(known.parsedRun.diagnostics.isEmpty)
+
+        let jest = scratch.url.appendingPathComponent("jest.json")
+        try #"{"testResults":[]}"#.write(to: jest, atomically: true, encoding: .utf8)
+        await #expect(throws: ShipItError.self) { _ = try await read(.attempts, input: jest.path) }
+    }
+
     // MARK: The stack trace survives every path that rebuilds a test case
 
     @Test("stackTrace survives export, relocation, multi-input aggregation and reconciliation")
