@@ -71,6 +71,19 @@ struct PrecheckActionTests {
         #expect(failure.violations == ["[en-US] description.txt is not valid UTF-8"])
     }
 
+    @Test("an unfilled variable is a violation, as push refuses it")
+    func unfilledVariable() async throws {
+        let scratch = try TemporaryDirectory()
+        defer { try? scratch.remove() }
+        try write("Now with ${FEATURE}, for $5 {off}", "en-US/description.txt", in: scratch)
+
+        let failure = try await capturePrecheckError(.init(directory: scratch.url.path))
+
+        #expect(failure.violations.count == 1)
+        #expect(failure.violations.first?.contains("description.txt") == true)
+        #expect(failure.violations.first?.contains("FEATURE") == true)
+    }
+
     @Test("a directory with no locales is a violation")
     func noLocalesViolation() async throws {
         let scratch = try TemporaryDirectory()

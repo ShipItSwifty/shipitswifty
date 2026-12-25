@@ -106,6 +106,9 @@ public struct PrecheckAction: Action {
                             "[\(locale)] \(Self.overLimitLabel(for: field)) \(Self.overLimitVerb(for: field)) \(limit) characters (\(text.count))"
                         )
                     }
+                    if let reason = MetadataAction.unfilledVariables(in: text) {
+                        violations.append("[\(locale)] \(field.fileName) \(reason)")
+                    }
                     if field == .name {
                         warnings.append(contentsOf: Self.advisoryWarnings(forName: text, locale: locale))
                     }

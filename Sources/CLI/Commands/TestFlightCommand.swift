@@ -1,5 +1,6 @@
 #if os(macOS)
 import ArgumentParser
+import Foundation
 import MobileCore
 import ShipItKit
 
@@ -37,23 +38,24 @@ struct TestFlightCommand: AsyncParsableCommand {
         )
     }
 
-    /// What this command would do with the flags and the Shipfile's `testflight` defaults.
-    func dryRunPreview(config: ResolvedConfig) -> (message: String, payload: [String: JSONValue]) {
-        let options = makeOptions()
-        let groups = options.groups ?? config.testFlightGroups
-        let changelog = options.changelog ?? config.testFlightChangelog
-        let external = options.distributeExternal ?? config.distributeExternal
-        var message = "Would upload '\(ipa ?? "the exported IPA")' to TestFlight"
-        if changelog != nil { message += ", set What to Test" }
-        if external { message += ", submit it for beta app review" }
-        if !groups.isEmpty { message += ", distribute it to: \(groups.joined(separator: ", "))" }
-        var payload: [String: JSONValue] = [
-            "groups": .array(groups.map(JSONValue.string)),
-            "distributeExternal": .bool(external),
-        ]
-        if let ipa { payload["ipa"] = .string(ipa) }
-        if let changelog { payload["changelog"] = .string(changelog) }
-        return (message, payload)
+    /// The one-line human summary of a dry run.
+    static func dryRunMessage(for plan: TestFlightAction.Plan) -> String {
+        var message = "Would upload "
+        if let ipa = plan.ipa {
+            message += "'\(ipa)' (\(plan.ipaExists ? plan.version.map { "version \($0)" } ?? "found" : "not found"))"
+        } else {
+            message += "the exported IPA (none found yet)"
+        }
+        message += " to TestFlight"
+        if plan.changelog != nil { message += ", set What to Test" }
+        if plan.distributeExternal { message += ", submit it for beta app review" }
+        if !plan.groups.isEmpty { message += ", distribute it to: \(plan.groups.joined(separator: ", "))" }
+        return message
+    }
+
+    /// The JSON payload of a dry run: every plan field.
+    static func dryRunPayload(for plan: TestFlightAction.Plan) throws -> [String: JSONValue] {
+        try JSONDecoder().decode([String: JSONValue].self, from: JSONEncoder().encode(plan))
     }
 
     func run() async throws {
@@ -65,8 +67,10 @@ struct TestFlightCommand: AsyncParsableCommand {
             let context = try await buildActionContext(config: config, verbose: global.verbose)
 
             if global.dryRun {
-                let preview = dryRunPreview(config: config)
-                try outputDryRun(action: "testflight", message: preview.message, payload: preview.payload, global: global)
+                let plan = try await TestFlightAction.plan(options: makeOptions(), context: context)
+                try outputDryRun(
+                    action: "testflight", message: Self.dryRunMessage(for: plan), payload: try Self.dryRunPayload(for: plan), global: global
+                )
                 return
             }
 

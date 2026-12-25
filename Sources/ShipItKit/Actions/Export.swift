@@ -69,16 +69,17 @@ public struct ExportAction: Action {
         }
     }
 
+    static let flutterNeedsNoExport =
+        "Flutter iOS archives do not use a separate export step. "
+        + "'flutter build ipa' (run by the archive action) already produces a distributable IPA. "
+        + "Remove 'export' from your workflow and proceed directly to 'testflight' or 'upload'."
+
     public func run(with options: Options, context: ActionContext) async throws -> Result {
         guard context.platform == .ios else {
             throw ShipItError.invalidConfiguration(reason: "ExportAction requires iOS platform")
         }
         if context.config.iosBuildSystem == .flutter {
-            throw ShipItError.invalidConfiguration(
-                reason: "Flutter iOS archives do not use a separate export step. "
-                    + "'flutter build ipa' (run by the archive action) already produces a distributable IPA. "
-                    + "Remove 'export' from your workflow and proceed directly to 'testflight' or 'upload'."
-            )
+            throw ShipItError.invalidConfiguration(reason: Self.flutterNeedsNoExport)
         }
         let defaultArchivePath: String? =
             context.config.appScheme.map { "./build/\($0).xcarchive" }

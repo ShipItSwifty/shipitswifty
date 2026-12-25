@@ -194,6 +194,29 @@ struct ActionValidationRulesPlayStoreTests {
         #expect(issues(["track": .string("{{param.track}}")]).isEmpty)
     }
 
+    @Test("an unset variable in the release notes or name is a warning")
+    func unsetVariables() {
+        let notes = issues(["track": .string("beta"), "release_notes": .object(["en-US": .string("${NOTES}"), "fr-FR": .string("Bon")])])
+        #expect(notes.map(\.severity) == [.warning])
+        #expect(notes.first?.path == ".options.release_notes")
+        #expect(notes.first?.message.contains("NOTES") == true)
+        let name = issues(["track": .string("beta"), "release_name": .string("${NAME}")])
+        #expect(name.map(\.path) == [".options.release_name"])
+        #expect(issues(["track": .string("beta"), "release_name": .string("{{version}}")]).isEmpty)
+    }
+
+    @Test("an unset variable in the Firebase release notes is a warning")
+    func unsetFirebaseVariables() {
+        let options: [String: JSONValue] = [
+            "app_id": .string("${APP_ID}"), "artifact_path": .string("App.ipa"), "groups": .array([.string("qa")]),
+            "release_notes": .string("Fixes: ${NOTES}"),
+        ]
+        let context = makeContext(options: options, config: ResolvedConfig(platform: .ios))
+        let found = FirebaseAppDistributionAction.validationRules.compactMap { $0.evaluate(context: context) }
+        #expect(found.map(\.severity) == [.warning])
+        #expect(found.first?.path == ".options.release_notes")
+    }
+
     @Test("rollout_fraction outside the open interval is an error for ints and doubles")
     func rolloutOutOfRange() {
         for value: JSONValue in [.int(0), .int(1), .double(0), .double(1), .double(1.5), .double(-0.1)] {
@@ -270,6 +293,35 @@ struct ActionValidationRulesIOSTests {
         // The archive goes somewhere the export step would not look.
         #expect(issue(archive: ["output_path": .string("./dist/App.xcarchive")])?.path == ".options.archive_path")
         #expect(issue(archive: ["scheme": .string("Other")])?.path == ".options.archive_path")
+    }
+
+    @Test("export reads where the archive step wrote, also when a custom action wraps that step")
+    func exportFollowsWrappedArchive() {
+        func issue(_ options: [String: JSONValue], archiveOutputPath: String? = nil) -> ValidationIssue? {
+            let custom = CustomActionConfig(steps: [.init(action: "archive", options: .object(options))])
+            let config = ResolvedConfig(
+                appScheme: "ExampleApp", archiveOutputPath: archiveOutputPath, customActions: ["pack": custom], platform: .ios)
+            return firstIssue(
+                ExportAction.validationRules,
+                makeContext(config: config, stepIndex: 1, allSteps: [.init(action: "pack"), .init(action: "export")]))
+        }
+        #expect(issue([:]) == nil)
+        #expect(issue(["scheme": .string("ExampleApp")]) == nil)
+        #expect(issue(["output_path": .string("dist/App.xcarchive")])?.path == ".options.archive_path")
+        #expect(issue(["scheme": .string("Other")])?.message.contains("Other.xcarchive") == true)
+        // A configured path is used by both steps, unless the archive step overrides it.
+        #expect(issue(["scheme": .string("Other")], archiveOutputPath: "/work/dist/App.xcarchive") == nil)
+        #expect(issue(["output_path": .string("./dist/App.xcarchive")], archiveOutputPath: "/work/dist/App.xcarchive") == nil)
+        #expect(issue(["output_path": .string("./new/App.xcarchive")], archiveOutputPath: "/work/dist/App.xcarchive") != nil)
+    }
+
+    @Test("A Flutter workflow has no export step, whatever paths are set")
+    func flutterExport() {
+        let config = ResolvedConfig(appScheme: "Runner", platform: .ios, iosBuildSystem: .flutter)
+        let issue = firstIssue(
+            ExportAction.validationRules, makeContext(options: ["archive_path": .string("a.xcarchive")], config: config))
+        #expect(issue?.severity == .error)
+        #expect(issue?.message.contains("Remove 'export'") == true)
     }
 
     @Test("export passes when archive_path option is present")
@@ -456,7 +508,9 @@ struct ActionValidationRulesIOSTests {
                 makeContext(options: options.merging(["ipa": .string("a.ipa")]) { $1 }, config: config ?? reviewConfig))
         }
         #expect(issue(["changelog": .string(" ")])?.path == ".options.changelog")
-        #expect(issue(["changelog": .string("${NOTES}")]) == nil)
+        let unset = issue(["changelog": .string("Fixes: ${NOTES}")])
+        #expect(unset?.severity == .warning)
+        #expect(unset?.message.contains("NOTES") == true)
         #expect(issue(["distribute_external": .bool(true)])?.message.contains("external group") == true)
         #expect(issue(["distribute_external": .bool(true), "groups": .array([.string("Public")])]) == nil)
         let external = ResolvedConfig(bundleID: "com.example.app", distributeExternal: true, platform: .ios)

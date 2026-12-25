@@ -126,8 +126,7 @@ public struct TestFlightAction: Action {
             throw ShipItError.invalidConfiguration(reason: "TestFlight requires an IPA path. Pass --ipa /path/to/App.ipa.")
         }
         guard let bundleID = context.config.bundleID else {
-            throw ShipItError.invalidConfiguration(
-                reason: "TestFlight requires app.bundle_id. Set app.bundle_id in Shipfile.yml or export SHIPIT_APP__BUNDLE_ID.")
+            throw ShipItError.invalidConfiguration(reason: Self.missingBundleID)
         }
 
         let ipaURL = URL(fileURLWithPath: ipaPath)
@@ -135,18 +134,9 @@ public struct TestFlightAction: Action {
             throw ShipItError.uploadFailed(asset: ipaPath, reason: "IPA not found: \(ipaPath)")
         }
 
-        let skipWaiting =
-            options.skipWaitingForBuildProcessing
-            ?? context.config.skipWaitingForBuildProcessing
-        let groups = options.groups ?? context.config.testFlightGroups
-        guard groups.isEmpty || !skipWaiting else {
-            throw ShipItError.invalidConfiguration(reason: Self.skippedProcessingWithGroups)
-        }
-
-        let changelog = options.changelog ?? context.config.testFlightChangelog
-        let external = options.distributeExternal ?? context.config.distributeExternal
-        if let reason = Self.changelogError(changelog) { throw ShipItError.invalidConfiguration(reason: reason) }
-        guard !external || !groups.isEmpty else { throw ShipItError.invalidConfiguration(reason: Self.externalWithoutGroups) }
+        let settings = try Settings(options: options, config: context.config)
+        let (skipWaiting, groups) = (settings.skipWaiting, settings.groups)
+        let (changelog, external) = (settings.changelog, settings.external)
 
         guard let credentials = context.ascCredentials else {
             throw ShipItError.invalidConfiguration(
@@ -217,7 +207,81 @@ public struct TestFlightAction: Action {
         )
     }
 
+    // MARK: - Plan
+
+    /// What a run would do, as far as that is known without App Store Connect.
+    public struct Plan: Codable, Sendable {
+        /// The IPA to upload. `nil` when none is set and none was exported yet.
+        public let ipa: String?
+        /// Whether that IPA exists.
+        public let ipaExists: Bool
+        /// The IPA's version, when it exists and says so.
+        public let version: String?
+        /// The beta groups that get the build.
+        public let groups: [String]
+        /// The text set as What to Test.
+        public let changelog: String?
+        /// Whether the build is submitted for beta app review.
+        public let distributeExternal: Bool
+    }
+
+    /// Runs the pre-upload checks that need no store: the settings, and an existing IPA's bundle ID.
+    ///
+    /// Whether the groups exist, and which are external, is known only to App Store Connect.
+    ///
+    /// - Throws: ``ShipItError/invalidConfiguration(reason:)`` for what a run would refuse.
+    public static func plan(options: Options, context: ActionContext) async throws -> Plan {
+        guard context.platform == .ios else {
+            throw ShipItError.invalidConfiguration(reason: "TestFlightAction requires iOS platform")
+        }
+        guard let bundleID = context.config.bundleID else { throw ShipItError.invalidConfiguration(reason: missingBundleID) }
+        let settings = try Settings(options: options, config: context.config)
+        let ipa = try options.ipa ?? CrossPlatformArtifactPaths.locateExportedIPA(context: context)
+        let exists = ipa.map { FileManager.default.fileExists(atPath: $0) } ?? false
+        var version: String?
+        if let ipa, exists {
+            version = try await IPAInfo(
+                url: URL(fileURLWithPath: ipa), context: context, logger: Logger.forType(subsystem: "ShipItSwifty", TestFlightAction.self)
+            ).version(ofApp: bundleID)
+        }
+        return Plan(
+            ipa: ipa, ipaExists: exists, version: version, groups: settings.groups, changelog: settings.changelog,
+            distributeExternal: settings.external)
+    }
+
+    /// The step's options with the Shipfile's defaults, checked for what App Store Connect would refuse.
+    private struct Settings {
+        let skipWaiting: Bool
+        let groups: [String]
+        let changelog: String?
+        let external: Bool
+
+        init(options: Options, config: ResolvedConfig) throws {
+            skipWaiting = options.skipWaitingForBuildProcessing ?? config.skipWaitingForBuildProcessing
+            groups = options.groups ?? config.testFlightGroups
+            changelog = options.changelog ?? config.testFlightChangelog
+            external = options.distributeExternal ?? config.distributeExternal
+            guard groups.isEmpty || !skipWaiting else {
+                throw ShipItError.invalidConfiguration(reason: TestFlightAction.skippedProcessingWithGroups)
+            }
+            if let reason = TestFlightAction.unsetVariables(in: changelog) ?? TestFlightAction.changelogError(changelog) {
+                throw ShipItError.invalidConfiguration(reason: reason)
+            }
+            guard !external || !groups.isEmpty else {
+                throw ShipItError.invalidConfiguration(reason: TestFlightAction.externalWithoutGroups)
+            }
+        }
+    }
+
     // MARK: - Private Helpers
+
+    private static let missingBundleID =
+        "TestFlight requires app.bundle_id. Set app.bundle_id in Shipfile.yml or export SHIPIT_APP__BUNDLE_ID."
+
+    /// Says which `${VAR}` references the changelog still holds. Testers would read them as they are.
+    static func unsetVariables(in changelog: String?) -> String? {
+        Environment.unsetVariables(in: changelog, of: "The TestFlight changelog", readBy: "Testers")
+    }
 
     static let externalWithoutGroups =
         "TestFlight distribute_external needs at least one external group in groups: external testers get builds only through one."
@@ -317,16 +381,13 @@ public struct TestFlightAction: Action {
     private func submitForBetaReview(buildID: String, groups: [BetaGroup], context: ActionContext) async throws -> String? {
         let pending = "It was not distributed to: \(groups.map(\.name).joined(separator: ", "))"
         do {
-            var state: String?
-            // Right after processing, the TestFlight state can trail the build's own.
-            for attempt in 1...processingWait.attempts {
-                state = try await mappingASCErrors {
-                    try await context.appStoreConnect.buildBetaDetail(buildID: buildID).data.attributes?.externalBuildState
-                }
-                guard state == "PROCESSING", attempt < processingWait.attempts else { break }
-                try await Task.sleep(for: processingWait.delay)
-            }
+            let state = try await externalBuildState(buildID: buildID, client: context.appStoreConnect)
             switch state {
+            case "PROCESSING":
+                throw unfinished(
+                    buildID,
+                    "TestFlight had not finished preparing it for external testing after \(processingWait.limit). \(pending). Submit it for beta app review in App Store Connect once it is ready"
+                )
             case "READY_FOR_BETA_SUBMISSION":
                 logger.info("Submitting build \(buildID) for beta app review")
                 let submission: ASCResponse<BetaReviewSubmission> = try await mappingASCErrors {
@@ -353,6 +414,24 @@ public struct TestFlightAction: Action {
             throw unfinished(
                 buildID,
                 "submitting it for beta app review failed: \(error.localizedDescription) \(pending). Finish it in App Store Connect")
+        }
+    }
+
+    /// The build's TestFlight state for external testers, once it is no longer `PROCESSING` or the wait is over.
+    ///
+    /// Right after processing, this state can trail the build's own.
+    private func externalBuildState(buildID: String, client: AppStoreConnectClient) async throws -> String? {
+        let wait = processingWait
+        logger.info("Waiting up to \(wait.limit) for TestFlight to prepare build \(buildID) for external testing")
+        return try await withProgressLog("waiting for TestFlight to prepare build \(buildID) for external testing", logger: logger) {
+            for _ in 1...wait.attempts {
+                let state = try await mappingASCErrors {
+                    try await client.buildBetaDetail(buildID: buildID).data.attributes?.externalBuildState
+                }
+                guard state == "PROCESSING" else { return state }
+                try await Task.sleep(for: wait.delay)
+            }
+            return "PROCESSING"
         }
     }
 

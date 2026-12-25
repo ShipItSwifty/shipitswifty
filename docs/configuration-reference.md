@@ -161,7 +161,7 @@ With `type: manual`, `shipit sign sync` installs the configured `.p12` certifica
 
 | Key | Type | Description |
 |---|---|---|
-| `archive_path` | string | Path to `.xcarchive` |
+| `archive_path` | string | Path to `.xcarchive`. Defaults to `archive.output_path`, then `./build/<app.scheme>.xcarchive`. Needed when the archive step sets its own `output_path` or `scheme` |
 | `output_directory` | string | Output directory for IPA |
 
 ## `testflight`
@@ -171,7 +171,7 @@ With `type: manual`, `shipit sign sync` installs the configured `.p12` certifica
 | `skip_waiting_for_build_processing` | bool | `false` | Skip Apple's processing wait. Cannot be combined with `groups` |
 | `distribute_external` | bool | `false` | Submit the build for beta app review, unless Apple approved it or is reviewing it, and distribute it to external testers. Needs an external group in `groups`; an external group without it stops the step before the upload |
 | `groups` | list | `[]` | Beta group names. An unknown name fails before the upload |
-| `changelog` | string | — | What testers read as "What to Test", set in the app's primary language. At most 4000 characters |
+| `changelog` | string | — | What testers read as "What to Test", set in the app's primary language. At most 4000 characters. A `${VAR}` that is not set stops the step before the upload |
 
 ## `screenshots`
 
@@ -486,7 +486,7 @@ workflows:
 | `artifact_path` | string | — | Required signed `.ipa`, `.apk`, or `.aab` path. Its platform must match `app_id`. |
 | `groups` | string array | `[]` | Firebase tester-group aliases. At least one group or tester is required. |
 | `testers` | string array | `[]` | Individual tester email addresses. |
-| `release_notes` | string | — | Release notes shown to testers. |
+| `release_notes` | string | — | Release notes shown to testers. A `${VAR}` that is not set stops the step before the upload. |
 | `service_account_path` | string | — | Path to a Google service-account JSON key. Inline key JSON in Shipfile is rejected. |
 | `workload_identity_provider` | string | — | Full Workload Identity provider resource name for keyless GitHub Actions authentication. Must be paired with `service_account_email`. |
 | `service_account_email` | string | — | Service account to impersonate through Workload Identity Federation. Must be paired with `workload_identity_provider`. |

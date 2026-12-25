@@ -40,6 +40,24 @@ public struct Environment: Sendable {
         self.env = env
     }
 
+    /// The names of the `${VAR}` references in `text`, sorted.
+    ///
+    /// In a loaded Shipfile only references to unset variables are left. Text for a store or for testers must have none,
+    /// because people would read the reference itself.
+    static func references(in text: String) -> [String] {
+        var names: Set<String> = []
+        _ = Environment(env: [:]).expanding(text, undefined: &names)
+        return names.sorted()
+    }
+
+    /// Says that `subject` still refers to unset variables, or `nil` when it does not.
+    static func unsetVariables(in text: String?, of subject: String, readBy readers: String) -> String? {
+        let names = references(in: text ?? "")
+        guard !names.isEmpty else { return nil }
+        return
+            "\(subject) refers to environment variables that are not set: \(names.joined(separator: ", ")). \(readers) would read the reference itself. Set them, or remove the text."
+    }
+
     func expanding(_ text: String, undefined: inout Set<String>) -> String {
         let pattern = #"\$\{([A-Za-z_][A-Za-z0-9_]*)\}"#
         guard let regex = try? NSRegularExpression(pattern: pattern) else { return text }

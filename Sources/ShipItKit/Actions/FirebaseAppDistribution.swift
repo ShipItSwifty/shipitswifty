@@ -231,6 +231,8 @@ public struct FirebaseAppDistributionAction: Action {
             )
         }
 
+        if let reason = Self.unsetVariables(in: options.releaseNotes) { throw ShipItError.invalidConfiguration(reason: reason) }
+
         if options.dryRun == true {
             logger.info(
                 "Dry run — would upload \(URL(fileURLWithPath: artifactPath).lastPathComponent) to \(appID.platform.rawValue) app \(appID.rawValue) for \(groups.count) group(s) and \(testers.count) tester(s)"
@@ -311,6 +313,11 @@ public struct FirebaseAppDistributionAction: Action {
     }
 
     // MARK: - Private
+
+    /// Says which `${VAR}` references the release notes still hold.
+    static func unsetVariables(in notes: String?) -> String? {
+        Environment.unsetVariables(in: notes, of: "firebase-app-distribution: the release notes", readBy: "Testers")
+    }
 
     /// Validates that the artifact exists and its extension matches the app ID's platform.
     static func validateArtifact(at path: String, matches appID: FirebaseAppID) throws {

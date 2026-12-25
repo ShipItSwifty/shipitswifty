@@ -187,7 +187,7 @@ public enum BuiltInSchemaCatalog {
                     .string(
                         "changelog",
                         description:
-                            "What testers read as \"What to Test\", set in the app's primary language. At most 4000 characters.",
+                            "What testers read as \"What to Test\", set in the app's primary language. At most 4000 characters. A ${VAR} that is not set stops the step before the upload.",
                         example: .string("Bug fixes and improvements")),
                 ]
             ),
@@ -344,14 +344,13 @@ public enum BuiltInSchemaCatalog {
                         description: "KMP Gradle task used for iOS-side Kotlin tests.",
                         example: .string("iosSimulatorArm64Test"), envVar: "SHIPIT_IOS__KMP_TEST_TASK"),
                     .string(
-                        "scheme", description: "iOS-specific Xcode scheme override.", example: .string("MyApp"),
-                        envVar: "SHIPIT_IOS__SCHEME"),
+                        "scheme", description: "iOS-specific Xcode scheme override.", example: .string("MyApp")),
                     .string(
                         "workspace", description: "iOS-specific Xcode workspace override.",
-                        example: .string("MyApp.xcworkspace"), envVar: "SHIPIT_IOS__WORKSPACE"),
+                        example: .string("MyApp.xcworkspace")),
                     .string(
                         "project", description: "iOS-specific Xcode project override.",
-                        example: .string("MyApp.xcodeproj"), envVar: "SHIPIT_IOS__PROJECT"),
+                        example: .string("MyApp.xcodeproj")),
                 ]
             ),
             .object(
@@ -1261,7 +1260,8 @@ public enum BuiltInSchemaCatalog {
                 items: .string("group", description: "Beta group name.")),
             .string(
                 "changelog",
-                description: "What testers read as \"What to Test\", set in the app's primary language. At most 4000 characters.",
+                description:
+                    "What testers read as \"What to Test\", set in the app's primary language. At most 4000 characters. A ${VAR} that is not set stops the step before the upload.",
                 example: .string("Bug fixes and improvements")),
             .boolean(
                 "skip_waiting_for_build_processing",
@@ -1786,7 +1786,8 @@ public enum BuiltInSchemaCatalog {
                 allowedValues: ["internal", "alpha", "beta", "production"], example: .string("beta")),
             .object(
                 "release_notes",
-                description: "Per-language release notes. Keys are BCP-47 language tags.",
+                description:
+                    "Per-language release notes. Keys are BCP-47 language tags. A ${VAR} that is not set stops the step before the upload.",
                 example: .object(["en-US": .string("Bug fixes and improvements")]),
                 allowsAdditionalProperties: true,
                 additionalProperties: .string(
@@ -1799,7 +1800,8 @@ public enum BuiltInSchemaCatalog {
                 example: .double(0.1)),
             .string(
                 "release_name",
-                description: "Release name shown in the Play Console. Google Play shows the version code when omitted.",
+                description:
+                    "Release name shown in the Play Console. Google Play shows the version code when omitted. A ${VAR} that is not set stops the step before the upload.",
                 example: .string("2.4.0")),
             .string(
                 "package_name",
@@ -1857,7 +1859,8 @@ public enum BuiltInSchemaCatalog {
                 description: "Individual tester email addresses to release to.",
                 items: .string("<email>", description: "A tester email address.")),
             .string(
-                "release_notes", description: "Release notes shown to testers.",
+                "release_notes",
+                description: "Release notes shown to testers. A ${VAR} that is not set stops the step before the upload.",
                 example: .string("Staging candidate")),
             .string(
                 "service_account_path",

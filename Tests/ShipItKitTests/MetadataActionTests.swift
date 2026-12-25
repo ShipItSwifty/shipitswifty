@@ -418,6 +418,26 @@ struct MetadataActionTests {
         #expect(stub.requests.isEmpty)
     }
 
+    @Test("MetadataAction push rejects a file with an unfilled variable before any request")
+    func pushRejectsUnfilledVariable() async throws {
+        let (client, stub) = try makeClient(responses: [])
+        defer { stub.invalidate() }
+        let scratch = try TemporaryDirectory()
+        defer { try? scratch.remove() }
+        try write("Name", to: "name.txt", locale: "en-US", in: scratch.url)
+        try write("Neu: ${NOTES}", to: "release_notes.txt", locale: "de-DE", in: scratch.url)
+
+        let error = await #expect(throws: ShipItError.self) {
+            _ = try await MetadataAction().run(
+                with: .init(push: true, directory: scratch.url.path), context: pushContext(client: client, directory: scratch.url))
+        }
+        let message = try #require(error).localizedDescription
+        #expect(message.contains("de-DE/release_notes.txt"))
+        #expect(message.contains("NOTES"))
+        #expect(!message.contains("Neu"))
+        #expect(stub.requests.isEmpty)
+    }
+
     @Test("MetadataAction push result reports version without submission")
     func pushResultWithoutSubmission() async throws {
         let scratch = try TemporaryDirectory()

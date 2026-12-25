@@ -25,16 +25,9 @@ struct IPAUpload: Sendable {
     let context: ActionContext
     let logger: Logger
 
-    /// Reads the IPA's `CFBundleShortVersionString`.
-    ///
-    /// - Returns: `nil` when the IPA does not say.
-    /// - Throws: ``ShipItError/invalidConfiguration(reason:)`` when the IPA is another app's.
+    /// The IPA's version, after a check that it is this app's.
     func readVersion() async throws -> String? {
-        if let found = try await infoValue("CFBundleIdentifier"), found.caseInsensitiveCompare(bundleID) != .orderedSame {
-            throw ShipItError.invalidConfiguration(
-                reason: "\(url.lastPathComponent) is \(found), but app.bundle_id is \(bundleID). Nothing was uploaded.")
-        }
-        return try await infoValue("CFBundleShortVersionString")
+        try await IPAInfo(url: url, context: context, logger: logger).version(ofApp: bundleID)
     }
 
     /// Uploads the IPA and, with `resolveBuildID`, waits until App Store Connect lists the build.
@@ -49,6 +42,25 @@ struct IPAUpload: Sendable {
                     at: url, bundleID: bundleID, credentials: credentials, shell: context.shell, resolveBuildID: resolveBuildID)
             }
         }
+    }
+}
+
+/// What an IPA says about itself. Reads the file only.
+struct IPAInfo: Sendable {
+    let url: URL
+    let context: ActionContext
+    let logger: Logger
+
+    /// Reads the IPA's `CFBundleShortVersionString`.
+    ///
+    /// - Returns: `nil` when the IPA does not say.
+    /// - Throws: ``ShipItError/invalidConfiguration(reason:)`` when the IPA is another app's.
+    func version(ofApp bundleID: String) async throws -> String? {
+        if let found = try await infoValue("CFBundleIdentifier"), found.caseInsensitiveCompare(bundleID) != .orderedSame {
+            throw ShipItError.invalidConfiguration(
+                reason: "\(url.lastPathComponent) is \(found), but app.bundle_id is \(bundleID). Nothing was uploaded.")
+        }
+        return try await infoValue("CFBundleShortVersionString")
     }
 
     /// A string from the `Info.plist` of the IPA's app, or `nil` when it cannot be read.

@@ -269,6 +269,24 @@ struct FirebaseAppDistributionActionTests {
         }
     }
 
+    @Test("Unset variables in the release notes stop the step before any request", arguments: [false, true])
+    func unsetVariables(dryRun: Bool) async throws {
+        try await withArtifact(named: "App.ipa") { directory, path in
+            let stub = try makeQueuedSession(successResponses(releaseName: "projects/1/apps/a/releases/r"))
+            defer { stub.invalidate() }
+            let action = FirebaseAppDistributionAction(client: makeClient(session: stub.session))
+            let context = makeContext(workingDirectory: directory, platform: .ios)
+            let error = await #expect(throws: ShipItError.self) {
+                try await action.run(
+                    with: .init(
+                        appId: Self.iosAppID, artifactPath: path, groups: ["qa"], releaseNotes: "Fixes: ${NOTES}", dryRun: dryRun),
+                    context: context)
+            }
+            #expect(error?.errorDescription?.contains("NOTES") == true)
+            #expect(stub.requests.isEmpty)
+        }
+    }
+
     @Test("Dry run still rejects a mismatched artifact")
     func dryRunStillValidatesArtifact() async throws {
         try await withArtifact(named: "App.ipa") { directory, path in

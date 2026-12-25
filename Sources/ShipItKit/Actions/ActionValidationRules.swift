@@ -77,21 +77,30 @@ extension ExportAction {
     public static var validationRules: [ActionValidationRule] {
         [
             ActionValidationRule(platforms: [.ios]) { ctx in
-                guard
-                    ctx.options["archive_path"]?.stringValue == nil,
-                    ctx.config.exportArchivePath == nil,
-                    ctx.config.archiveOutputPath == nil
-                else { return nil }
-                // Without a configured path both actions use ./build/<app.scheme>.xcarchive, unless the archive step sets its own.
-                let archiveStep = ctx.allSteps.prefix(ctx.stepIndex).last { $0.action == "archive" }
-                let archiveOptions = archiveStep?.options?.objectValue ?? [:]
-                let archivesElsewhere = archiveOptions["output_path"] != nil || archiveOptions["scheme"] != nil
-                guard ctx.config.appScheme == nil || archivesElsewhere else { return nil }
+                guard ctx.config.iosBuildSystem != .flutter else {
+                    return ValidationIssue(severity: .error, path: "$", message: ExportAction.flutterNeedsNoExport)
+                }
+                guard ctx.options["archive_path"]?.stringValue == nil, ctx.config.exportArchivePath == nil else { return nil }
+                func defaultPath(_ scheme: String) -> String { "./build/\(scheme).xcarchive" }
+                guard let expected = ctx.config.archiveOutputPath ?? ctx.config.appScheme.map(defaultPath) else {
+                    return ValidationIssue(
+                        severity: .error,
+                        path: ".options.archive_path",
+                        message:
+                            "Export requires an archive path: archive_path on the step, export.archive_path, archive.output_path or app.scheme."
+                    )
+                }
+                // The archive step can write somewhere else, and an archive of an earlier run may be at the expected path.
+                let archive = ctx.precedingSteps.last { $0.action == "archive" }?.options?.objectValue ?? [:]
+                let written =
+                    archive["output_path"]?.stringValue ?? ctx.config.archiveOutputPath
+                    ?? archive["scheme"]?.stringValue.map(defaultPath) ?? expected
+                guard !isSamePath(written, expected) else { return nil }
                 return ValidationIssue(
                     severity: .error,
                     path: ".options.archive_path",
                     message:
-                        "Export requires an archive path: archive_path on the step, export.archive_path, archive.output_path or app.scheme."
+                        "The archive step writes \(written), but export would read \(expected). Set archive_path: \(written) on the export step."
                 )
             }
         ]
@@ -159,6 +168,10 @@ extension TestFlightAction {
                 case nil, .null?: changelog = ctx.config.testFlightChangelog
                 case .string(let text)?: changelog = text
                 default: return nil
+                }
+                // CI may set the variable, so this is an error only when the step runs.
+                if let reason = TestFlightAction.unsetVariables(in: changelog) {
+                    return ValidationIssue(severity: .warning, path: ".options.changelog", message: reason)
                 }
                 guard let changelog, !isUnresolvedPlaceholder(changelog),
                     let reason = TestFlightAction.changelogError(changelog)
@@ -448,6 +461,12 @@ extension FirebaseAppDistributionAction {
                     message:
                         "firebase-app-distribution can only distribute .ipa, .apk, or .aab artifacts — '\(path)' is not one.")
             },
+            // CI may set the variable, so this is an error only when the step runs.
+            ActionValidationRule { ctx in
+                FirebaseAppDistributionAction.unsetVariables(in: ctx.options["release_notes"]?.stringValue).map {
+                    ValidationIssue(severity: .warning, path: ".options.release_notes", message: $0)
+                }
+            },
             // Credentials must come from CI, never from the committed Shipfile.
             ActionValidationRule { ctx in
                 guard let path = ctx.options["service_account_path"]?.stringValue,
@@ -530,6 +549,18 @@ extension PlayStoreAction {
                     severity: .error,
                     path: ".options",
                     message: "play-store `aab_path` and `apk_path` are mutually exclusive. Set only one.")
+            },
+            // CI may set the variables, so these are errors only when the step runs.
+            ActionValidationRule { ctx in
+                let notes = (ctx.options["release_notes"]?.objectValue ?? [:]).compactMapValues(\.stringValue)
+                return PlayStoreAction.unsetVariables(inNotes: notes).map {
+                    ValidationIssue(severity: .warning, path: ".options.release_notes", message: $0)
+                }
+            },
+            ActionValidationRule { ctx in
+                PlayStoreAction.unsetVariables(inName: ctx.options["release_name"]?.stringValue).map {
+                    ValidationIssue(severity: .warning, path: ".options.release_name", message: $0)
+                }
             },
         ]
     }
@@ -707,6 +738,15 @@ private let unexportedArchiveMessage =
 /// that is only resolved at run time.
 private func isUnresolvedPlaceholder(_ value: String) -> Bool {
     value.contains("${") || value.contains("{{")
+}
+
+/// Whether two spellings name one file. Shipfile paths are absolute by now, while a step's option is as written.
+private func isSamePath(_ first: String, _ second: String) -> Bool {
+    let (first, second) = ((first as NSString).standardizingPath, (second as NSString).standardizingPath)
+    if first == second { return true }
+    if first.hasPrefix("/") == second.hasPrefix("/") { return false }
+    let (absolute, relative) = first.hasPrefix("/") ? (first, second) : (second, first)
+    return absolute.hasSuffix("/" + (relative.hasPrefix("./") ? String(relative.dropFirst(2)) : relative))
 }
 
 extension ActionValidationContext {

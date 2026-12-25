@@ -1,5 +1,6 @@
 #if os(macOS)
 import ArgumentParser
+import Foundation
 import MobileCore
 import ShipItKit
 
@@ -29,19 +30,14 @@ struct UploadCommand: AsyncParsableCommand {
             )
             let context = try await buildActionContext(config: config, verbose: global.verbose)
 
-            let options = UploadAction.Options(
-                ipaPath: ipa,
-                submitForReview: submitForReview ? true : nil,
-                phasedRelease: phasedRelease ? true : nil
-            )
-
             if global.dryRun {
-                let preview = dryRunPreview(config: config)
-                try outputDryRun(action: "upload", message: preview.message, payload: preview.payload, global: global)
+                let plan = try await UploadAction.plan(options: makeOptions(), context: context)
+                try outputDryRun(
+                    action: "upload", message: Self.dryRunMessage(for: plan), payload: try Self.dryRunPayload(for: plan), global: global)
                 return
             }
 
-            let result = try await UploadAction().run(with: options, context: context)
+            let result = try await UploadAction().run(with: makeOptions(), context: context)
             try outputResult(action: "upload", result: result, format: global.output, colorMode: global.effectiveColorMode)
         } catch let error as ShipItError {
             outputError(action: "upload", error: error, format: global.output, colorMode: global.effectiveColorMode)
@@ -49,24 +45,32 @@ struct UploadCommand: AsyncParsableCommand {
         }
     }
 
-    /// What this command would do, including whether and how the version is released after App Review.
-    func dryRunPreview(config: ResolvedConfig) -> (message: String, payload: [String: JSONValue]) {
-        let submits = submitForReview || config.submitForReview
-        let phased = submits && (phasedRelease || config.phasedRelease)
-        let automatic = submits && config.automaticRelease
-        var message = "Would upload IPA '\(ipa ?? "unknown")'"
-        if submits {
-            message += ", wait for Apple to process it and submit it for App Review. "
-            message += automatic ? "It is released after approval" : "After approval someone releases it by hand"
-            message += phased ? ", as a phased release" : ""
+    func makeOptions() -> UploadAction.Options {
+        UploadAction.Options(
+            ipaPath: ipa,
+            submitForReview: submitForReview ? true : nil,
+            phasedRelease: phasedRelease ? true : nil
+        )
+    }
+
+    /// The one-line human summary of a dry run, including whether and how the version is released after App Review.
+    static func dryRunMessage(for plan: UploadAction.Plan) -> String {
+        var message = "Would upload "
+        if let ipa = plan.ipa {
+            message += "'\(ipa)' (\(plan.ipaExists ? plan.version.map { "version \($0)" } ?? "found" : "not found"))"
+        } else {
+            message += "the exported IPA (none found yet)"
         }
-        var payload: [String: JSONValue] = [
-            "submitForReview": .bool(submits),
-            "automaticRelease": .bool(automatic),
-            "phasedRelease": .bool(phased),
-        ]
-        if let ipa { payload["ipa"] = .string(ipa) }
-        return (message, payload)
+        guard plan.submitForReview else { return message }
+        message += ", wait for Apple to process it and submit it for App Review. "
+        message += plan.automaticRelease ? "It is released after approval" : "After approval someone releases it by hand"
+        if plan.phasedRelease { message += ", as a phased release" }
+        return message
+    }
+
+    /// The JSON payload of a dry run: every plan field.
+    static func dryRunPayload(for plan: UploadAction.Plan) throws -> [String: JSONValue] {
+        try JSONDecoder().decode([String: JSONValue].self, from: JSONEncoder().encode(plan))
     }
 }
 #endif
