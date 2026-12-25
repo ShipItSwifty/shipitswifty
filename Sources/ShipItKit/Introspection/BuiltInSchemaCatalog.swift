@@ -344,14 +344,13 @@ public enum BuiltInSchemaCatalog {
                         description: "KMP Gradle task used for iOS-side Kotlin tests.",
                         example: .string("iosSimulatorArm64Test"), envVar: "SHIPIT_IOS__KMP_TEST_TASK"),
                     .string(
-                        "scheme", description: "iOS-specific Xcode scheme override.", example: .string("MyApp"),
-                        envVar: "SHIPIT_IOS__SCHEME"),
+                        "scheme", description: "iOS-specific Xcode scheme override.", example: .string("MyApp")),
                     .string(
                         "workspace", description: "iOS-specific Xcode workspace override.",
-                        example: .string("MyApp.xcworkspace"), envVar: "SHIPIT_IOS__WORKSPACE"),
+                        example: .string("MyApp.xcworkspace")),
                     .string(
                         "project", description: "iOS-specific Xcode project override.",
-                        example: .string("MyApp.xcodeproj"), envVar: "SHIPIT_IOS__PROJECT"),
+                        example: .string("MyApp.xcodeproj")),
                 ]
             ),
             .object(
