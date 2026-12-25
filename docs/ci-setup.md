@@ -157,7 +157,7 @@ shipit run release --ci --output json | tee result.json
 test "$(jq -r '.status' result.json)" = "success"
 ```
 
-Give the job time for the submission: `upload` with `submit_for_review: true` waits up to 30 minutes for App Store Connect to list the build and up to 30 more for Apple to process it, on top of the build itself, and so does `testflight` unless it skips the wait. Both log progress every minute, so a no-output timeout does not stop them. On GitHub Actions, set `timeout-minutes` accordingly. A job that is stopped during the wait has uploaded the build but not submitted it: submit it in App Store Connect, because the same build number cannot be uploaded again.
+Give the job time for the submission: `upload` with `submit_for_review: true` waits up to 30 minutes for App Store Connect to list the build and up to 30 more for Apple to process it, on top of the build itself, and so does `testflight` unless it skips the wait. `testflight` with `distribute_external: true` can wait up to 30 minutes more, 90 in all, for TestFlight to prepare the build for external testing. All of these waits log progress every minute, so a no-output timeout does not stop them. On GitHub Actions, set `timeout-minutes` accordingly. A job that is stopped during the wait has uploaded the build but not submitted it: submit it in App Store Connect, because the same build number cannot be uploaded again.
 
 A non-zero exit from `shipit run` already fails the job; the `jq` status check is a belt-and-suspenders guard for pipelines that swallow exit codes.
 

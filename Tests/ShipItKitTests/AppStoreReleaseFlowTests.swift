@@ -351,6 +351,7 @@ struct TestFlightDistributionTests {
             .init(distributeExternal: true),
             .init(skipWaitingForBuildProcessing: true, distributeExternal: true),
             .init(changelog: "  \n"),
+            .init(changelog: "Fixes: ${RELEASE_NOTES}"),
             .init(changelog: String(repeating: "x", count: 4001)),
         ]
         for options in refused {
@@ -374,6 +375,41 @@ struct TestFlightDistributionTests {
         }
         #expect(reason.contains("do not upload it again"))
         #expect(!run.writes.contains { $0.contains("/v1/betaGroups/") })
+    }
+
+    @Test("A build TestFlight is still preparing is reported as that, not as refused")
+    func stillPreparing() async throws {
+        let (run, _) = try await distribute(
+            Store(externalState: "PROCESSING"), .init(groups: ["Public"], distributeExternal: true))
+        let message = try #require(run.error).localizedDescription
+        #expect(message.contains("had not finished preparing it"))
+        #expect(!message.contains("does not take it"))
+        #expect(message.contains("do not upload it again"))
+        #expect(!run.writes.contains { $0.contains("/v1/beta") })
+    }
+
+    @Test("A plan runs the checks that need no store, and sends nothing")
+    func plan() async throws {
+        var plans: [TestFlightAction.Plan] = []
+        let run = try await Store().run { context, ipa, _ in
+            plans.append(try await TestFlightAction.plan(options: .init(ipa: ipa, groups: ["Staff"]), context: context))
+            plans.append(try await TestFlightAction.plan(options: .init(ipa: "/missing/App.ipa"), context: context))
+            for refused in [
+                TestFlightAction.Options(ipa: ipa, distributeExternal: true), .init(ipa: ipa, changelog: "${NOTES}"),
+                .init(ipa: ipa, groups: ["Staff"], skipWaitingForBuildProcessing: true),
+            ] {
+                await #expect(throws: ShipItError.self) { try await TestFlightAction.plan(options: refused, context: context) }
+            }
+        }
+        #expect(run.error == nil)
+        #expect(plans.map(\.ipaExists) == [true, false])
+        #expect(plans.first?.version == "2.0")
+        #expect(run.uploads == 0 && run.writes.isEmpty)
+
+        let other = try await Store(ipaBundleID: "com.example.other").run { context, ipa, _ in
+            _ = try await TestFlightAction.plan(options: .init(ipa: ipa), context: context)
+        }
+        #expect(other.error?.localizedDescription.contains("com.example.other") == true)
     }
 
     private func distribute(_ options: TestFlightAction.Options) async throws -> (run: Store.Run, result: TestFlightAction.Result?) {

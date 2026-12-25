@@ -1,5 +1,9 @@
 #if os(macOS)
+import AppStoreConnectKit
+import Foundation
+import Logging
 import MobileCore
+import SwiftyShell
 import Testing
 
 @testable import ShipItCLI
@@ -20,15 +24,27 @@ struct TestFlightCommandTests {
         #expect(absent.groups == nil)
     }
 
-    @Test("A dry run names everything the step would do, including Shipfile defaults")
-    func dryRun() throws {
-        let config = ResolvedConfig(distributeExternal: true, testFlightGroups: ["Public Beta"], platform: .ios)
-        let preview = try TestFlightCommand.parse(["--ipa", "App.ipa", "--changelog", "Fixes"]).dryRunPreview(config: config)
+    @Test("A dry run names everything the step would do, and refuses what a run would")
+    func dryRun() async throws {
+        let config = ResolvedConfig(
+            bundleID: "com.example.app", distributeExternal: true, testFlightGroups: ["Public Beta"], platform: .ios)
+        let context = ActionContext(
+            shell: ShellContext(), logger: Logger(label: "test"), config: config,
+            appStoreConnect: AppStoreConnectClient(keyID: "KEY", issuerID: "issuer", privateKeyData: Data()), platform: .ios)
+
+        let options = try TestFlightCommand.parse(["--ipa", "/missing/App.ipa", "--changelog", "Fixes"]).makeOptions()
+        let plan = try await TestFlightAction.plan(options: options, context: context)
         #expect(
-            preview.message
-                == "Would upload 'App.ipa' to TestFlight, set What to Test, submit it for beta app review, distribute it to: Public Beta")
-        #expect(preview.payload["distributeExternal"] == .bool(true))
-        #expect(preview.payload["changelog"] == .string("Fixes"))
+            TestFlightCommand.dryRunMessage(for: plan)
+                == "Would upload '/missing/App.ipa' (not found) to TestFlight, set What to Test, submit it for beta app review, distribute it to: Public Beta"
+        )
+        let payload = try TestFlightCommand.dryRunPayload(for: plan)
+        #expect(payload["distributeExternal"] == .bool(true))
+        #expect(payload["changelog"] == .string("Fixes"))
+        #expect(payload["ipaExists"] == .bool(false))
+
+        let refused = try TestFlightCommand.parse(["--groups", "Public Beta", "--skip-waiting"]).makeOptions()
+        await #expect(throws: ShipItError.self) { try await TestFlightAction.plan(options: refused, context: context) }
     }
 }
 #endif
