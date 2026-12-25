@@ -82,10 +82,17 @@ extension ExportAction {
                     ctx.config.exportArchivePath == nil,
                     ctx.config.archiveOutputPath == nil
                 else { return nil }
+                // Without a configured path both actions use ./build/<app.scheme>.xcarchive, unless the archive step sets its own.
+                let archiveStep = ctx.allSteps.prefix(ctx.stepIndex).last { $0.action == "archive" }
+                let archiveOptions = archiveStep?.options?.objectValue ?? [:]
+                let archivesElsewhere = archiveOptions["output_path"] != nil || archiveOptions["scheme"] != nil
+                guard ctx.config.appScheme == nil || archivesElsewhere else { return nil }
                 return ValidationIssue(
                     severity: .error,
                     path: ".options.archive_path",
-                    message: "Export requires an archive path or archive.output_path.")
+                    message:
+                        "Export requires an archive path: archive_path on the step, export.archive_path, archive.output_path or app.scheme."
+                )
             }
         ]
     }

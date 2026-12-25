@@ -255,6 +255,23 @@ struct ActionValidationRulesIOSTests {
         #expect(issue?.path == ".options.archive_path")
     }
 
+    @Test("export needs no path when it and the archive step share the scheme's default path")
+    func exportUsesSchemeDefault() {
+        func issue(archive: [String: JSONValue]?) -> ValidationIssue? {
+            let steps = [
+                WorkflowStepConfig(action: "archive", options: archive.map(JSONValue.object)), WorkflowStepConfig(action: "export"),
+            ]
+            return firstIssue(
+                ExportAction.validationRules,
+                makeContext(config: ResolvedConfig(appScheme: "ExampleApp", platform: .ios), stepIndex: 1, allSteps: steps))
+        }
+        #expect(issue(archive: nil) == nil)
+        #expect(issue(archive: ["export_method": .string("app-store")]) == nil)
+        // The archive goes somewhere the export step would not look.
+        #expect(issue(archive: ["output_path": .string("./dist/App.xcarchive")])?.path == ".options.archive_path")
+        #expect(issue(archive: ["scheme": .string("Other")])?.path == ".options.archive_path")
+    }
+
     @Test("export passes when archive_path option is present")
     func exportPassesWithOption() {
         let issue = firstIssue(
