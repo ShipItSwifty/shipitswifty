@@ -206,9 +206,11 @@ struct NativeTestExecution: Sendable {
                             let execution = try await runner.testWithoutBuilding(
                                 testProducts: products, destination: .custom(destination), selection: selection,
                                 resultBundlePath: resultPath, additionalOptions: extraOptions)
-                            (output, run, testSeconds, arguments) = (
-                                execution.output, execution.run, execution.durationSeconds, Array(execution.command.dropFirst())
+                            (output, testSeconds, arguments) = (
+                                execution.output, execution.durationSeconds, Array(execution.command.dropFirst())
                             )
+                            run = await execution.run.countingDeclaredFailures(
+                                inResultBundle: resultPath, shell: context.shell, logger: context.logger)
                         } catch let failure as TestExecutionFailure {
                             // Nothing usable came back (no result bundle, or one that cannot be read): an errored attempt.
                             context.logger.warning("Attempt \(number) of plan \(plan ?? "default"): \(failure.reason)")
