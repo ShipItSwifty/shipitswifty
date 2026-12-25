@@ -45,7 +45,7 @@ struct AndroidDeviceClaimTests {
         try process.run()
         process.waitUntilExit()
         let dead = process.processIdentifier
-        _ = try store.acquire(platform: .android, deviceID: "CRASHED", owner: "shipit", holderPID: dead)
+        _ = try store.acquire(platform: .android, deviceID: "CRASHED", owner: ClaimOwner(pid: dead).label, holderPID: dead)
         let other = try store.acquire(platform: .android, deviceID: "FOREIGN", owner: "another tool", holderPID: dead)
         let executor = MockExecutor(stdout: "List of devices attached\nCRASHED\tdevice\nFOREIGN\tdevice\n")
         let context = makeTestActionContext(executor: executor, config: ResolvedConfig(platform: .android))

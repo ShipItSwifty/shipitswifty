@@ -56,10 +56,9 @@ extension AndroidDeviceProvisioner {
     /// Refuses other tools' expired and abandoned claims too: their companions may still be alive.
     private static func claim(serial: String, store: DeviceClaimStore) throws -> (DeviceClaim, DeviceSessionLock)? {
         if store.blockingClaim(forDevice: serial) != nil { return nil }
+        let pid = ProcessInfo.processInfo.processIdentifier
         do {
-            let claim = try store.acquire(
-                platform: .android, deviceID: serial, owner: DeviceClaimStore.shipItOwner,
-                holderPID: ProcessInfo.processInfo.processIdentifier)
+            let claim = try store.acquire(platform: .android, deviceID: serial, owner: ClaimOwner(pid: pid).label, holderPID: pid)
             do { return (claim, try DeviceSessionLock(deviceID: serial, store: store)) } catch {
                 store.release(claim)
                 throw error
