@@ -12,8 +12,9 @@ let package = Package(
         .library(name: "ShipItKit", targets: ["ShipItKit"]),
     ],
     dependencies: [
+        // A 0.x minor release may break its API, so every 0.x package stays on one minor version.
         // Shell execution
-        .package(url: "https://github.com/maniramezan/SwiftyShell.git", from: "0.7.0"),
+        .package(url: "https://github.com/maniramezan/SwiftyShell.git", .upToNextMinor(from: "0.7.0")),
         .package(url: "https://github.com/maniramezan/SwiftyTerminal.git", .upToNextMinor(from: "0.1.0")),
         .package(url: "https://github.com/ShipItSwifty/cli-wrappers.git", .upToNextMinor(from: "0.3.3")),
         .package(url: "https://github.com/ShipItSwifty/mobile-kits.git", .upToNextMinor(from: "0.3.3")),
@@ -24,11 +25,11 @@ let package = Package(
         // App Store Connect API client + Xcode Cloud read API (extracted from this repo).
         // Includes the 0.1.6 write-encoding fix: earlier versions sent snake_case
         // POST/PATCH keys that ASC ignored in AppStoreReleaseService writes.
-        .package(url: "https://github.com/ShipItSwifty/app-store-connect-mcp.git", from: "0.7.0"),
+        .package(url: "https://github.com/ShipItSwifty/app-store-connect-mcp.git", .upToNextMinor(from: "0.7.0")),
         // Google service-account auth + Google Play Developer API client (extracted from this repo).
         // Includes the fixes through 0.1.3 for decoding draft releases in listTracks
         // and the live-verified write encoding.
-        .package(url: "https://github.com/ShipItSwifty/google-play-store-mcp.git", from: "0.5.2"),
+        .package(url: "https://github.com/ShipItSwifty/google-play-store-mcp.git", .upToNextMinor(from: "0.5.2")),
         // YAML config parsing
         .package(url: "https://github.com/jpsim/Yams", from: "6.2.1"),
         // Crypto for code signing operations
@@ -36,7 +37,7 @@ let package = Package(
         // Structured logging
         .package(url: "https://github.com/apple/swift-log", from: "1.12.0"),
         // Shared test helpers (test targets only)
-        .package(url: "https://github.com/maniramezan/SwiftTestCommons.git", from: "0.3.0"),
+        .package(url: "https://github.com/maniramezan/SwiftTestCommons.git", .upToNextMinor(from: "0.7.0")),
     ],
     targets: [
         // MARK: - ShipItKit

@@ -117,7 +117,7 @@ See `docs/configuration-reference.md#build-systems` for the user-facing referenc
 
 dependencies: [
     // Shell execution
-    .package(url: "https://github.com/maniramezan/SwiftyShell.git", from: "0.7.0"),
+    .package(url: "https://github.com/maniramezan/SwiftyShell.git", .upToNextMinor(from: "0.7.0")),
     .package(url: "https://github.com/maniramezan/SwiftyTerminal.git", .upToNextMinor(from: "0.1.0")),
     .package(url: "https://github.com/ShipItSwifty/cli-wrappers.git", .upToNextMinor(from: "0.3.3")),
     .package(url: "https://github.com/ShipItSwifty/mobile-kits.git", .upToNextMinor(from: "0.3.3")),
@@ -125,9 +125,9 @@ dependencies: [
     .package(url: "https://github.com/swiftlang/swift-docc-plugin", from: "1.5.0"),
     .package(url: "https://github.com/apple/swift-argument-parser", from: "1.7.1"),
     // App Store Connect + Xcode Cloud client (ES256 JWT lives here)
-    .package(url: "https://github.com/ShipItSwifty/app-store-connect-mcp.git", from: "0.7.0"),
+    .package(url: "https://github.com/ShipItSwifty/app-store-connect-mcp.git", .upToNextMinor(from: "0.7.0")),
     // Google service-account auth + Google Play Developer API
-    .package(url: "https://github.com/ShipItSwifty/google-play-store-mcp.git", from: "0.5.2"),
+    .package(url: "https://github.com/ShipItSwifty/google-play-store-mcp.git", .upToNextMinor(from: "0.5.2")),
     // YAML config
     .package(url: "https://github.com/jpsim/Yams", from: "6.2.1"),
     // Code signing
@@ -135,7 +135,7 @@ dependencies: [
     // Logging
     .package(url: "https://github.com/apple/swift-log", from: "1.12.0"),
     // Shared test helpers (test targets only)
-    .package(url: "https://github.com/maniramezan/SwiftTestCommons.git", from: "0.3.0"),
+    .package(url: "https://github.com/maniramezan/SwiftTestCommons.git", .upToNextMinor(from: "0.7.0")),
 ]
 ```
 
