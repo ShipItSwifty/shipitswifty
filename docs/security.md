@@ -29,6 +29,7 @@
 | JWT theft | 15-min expiry; scoped tokens; HTTPS-only |
 | Cert repo exposure | AES-256-GCM encryption; scrypt key derivation with per-file salt resists offline brute force of the passphrase |
 | `.p8` exposure to other local users | Staged altool key written with `0600` permissions inside a `0700` directory |
+| `.p8` left on disk after an upload | Each upload stages its own temporary copy and deletes it when `altool` exits. A process killed during `altool` leaves it until a later upload by the same user, with the same `TMPDIR` and at least a minute on. ShipIt 0.8.0 and earlier staged it at `~/.appstoreconnect/private_keys/`: after an interrupted upload there, delete `AuthKey_<KEY_ID>.p8` unless you put it there yourself |
 | CI log exposure | Workflow JSON previews redact option values. Treat external logs and evidence as sensitive. |
 
 ## Code signing storage (encrypted vault)

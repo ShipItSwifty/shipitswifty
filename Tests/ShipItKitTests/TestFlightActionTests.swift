@@ -226,7 +226,7 @@ struct TestFlightActionTests {
         let shell = ShellContext(
             executor: executor,
             searchPaths: base.shell.searchPaths,
-            environment: base.shell.environment,
+            environment: base.shell.environment.merging(["HOME": tempDirectory.path, "TMPDIR": tempDirectory.path]) { _, new in new },
             workingDirectory: tempDirectory.path,
             defaultTimeout: base.shell.defaultTimeout,
             defaultOutputLimit: base.shell.defaultOutputLimit
