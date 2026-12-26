@@ -25,7 +25,7 @@ let package = Package(
         // App Store Connect API client + Xcode Cloud read API (extracted from this repo).
         // Includes the 0.1.6 write-encoding fix: earlier versions sent snake_case
         // POST/PATCH keys that ASC ignored in AppStoreReleaseService writes.
-        .package(url: "https://github.com/ShipItSwifty/app-store-connect-mcp.git", .upToNextMinor(from: "0.7.0")),
+        .package(url: "https://github.com/ShipItSwifty/app-store-connect-mcp.git", .upToNextMinor(from: "0.7.1")),
         // Google service-account auth + Google Play Developer API client (extracted from this repo).
         // Includes the fixes through 0.1.3 for decoding draft releases in listTracks
         // and the live-verified write encoding.

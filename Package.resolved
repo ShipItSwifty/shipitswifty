@@ -1,13 +1,13 @@
 {
-  "originHash" : "b46b39277268f0c4cdad7d52eaa5894d498c321f5f4d9cf6f6beccd92070b36a",
+  "originHash" : "230df161197258e7c049ef57e466509457d50567eb8d78bb78fa94cd249ed813",
   "pins" : [
     {
       "identity" : "app-store-connect-mcp",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/ShipItSwifty/app-store-connect-mcp.git",
       "state" : {
-        "revision" : "d6faffb9787c9f4b25f33f85e4825385f6cdf329",
-        "version" : "0.7.0"
+        "revision" : "6fb9325fc34122d104a52c86990bc9e07e6abf21",
+        "version" : "0.7.1"
       }
     },
     {
